@@ -30,24 +30,13 @@ jobs:
           echo "Web JS module syntax OK"
 
       - name: Verify Android & Web share identical Firebase project and named DB
+        env:
+          GOOGLE_SERVICES_JSON_RAW: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           python3 - <<'PY'
-          import json, re, sys, xml.etree.ElementTree as ET
+          import base64, json, os, re, sys, xml.etree.ElementTree as ET
           from pathlib import Path
-
-          gs = json.loads(Path("app/google-services.json").read_text(encoding="utf-8"))
-          gs_project = gs["project_info"]["project_id"]
-          clients = gs.get("client", [])
-          pkg_clients = [
-              c for c in clients
-              if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.aistudio.phasesync.qvntxk"
-          ]
-          if not pkg_clients:
-              sys.exit("ERROR: app/google-services.json missing client for com.aistudio.phasesync.qvntxk")
-          oauth_clients = pkg_clients[0].get("oauth_client", [])
-          has_web_oauth = any(oc.get("client_type") == 3 for oc in oauth_clients)
-          if not has_web_oauth:
-              sys.exit("ERROR: app/google-services.json missing Web OAuth client (client_type == 3)")
 
           fb_json = json.loads(Path("firebase.json").read_text(encoding="utf-8"))
           fs_cfg = fb_json["firestore"]
@@ -56,7 +45,6 @@ jobs:
           xml_root = ET.fromstring(Path("app/src/main/res/values/firebase_applet_config.xml").read_text(encoding="utf-8"))
           xml_strings = {el.attrib["name"]: (el.text or "").strip() for el in xml_root.findall("string")}
           android_db = xml_strings.get("firestore_database_id") or xml_strings.get("firebase_firestore_database_id", "")
-          android_project = xml_strings.get("project_id") or xml_strings.get("google_app_project_id") or gs_project
 
           web_cfg = Path("web/config.js").read_text(encoding="utf-8")
           m_proj = re.search(r'projectId:\s*"([^"]+)"', web_cfg)
@@ -66,8 +54,35 @@ jobs:
           web_project, web_db = m_proj.group(1), m_db.group(1)
 
           assert fb_db == android_db == web_db, f"Database ID mismatch: firebase.json={fb_db}, android={android_db}, web={web_db}"
-          assert gs_project == web_project == android_project, f"Project ID mismatch: gs={gs_project}, android={android_project}, web={web_project}"
-          print(f"Verified shared Firebase project ({gs_project}) and named DB ({fb_db}).")
+
+          gs_path = Path("app/google-services.json")
+          raw_secret = os.environ.get("GOOGLE_SERVICES_JSON_RAW", "").strip()
+          b64_secret = os.environ.get("GOOGLE_SERVICES_JSON_B64", "").strip()
+          gs = None
+          if gs_path.is_file():
+              gs = json.loads(gs_path.read_text(encoding="utf-8"))
+          elif raw_secret:
+              gs = json.loads(raw_secret)
+          elif b64_secret:
+              gs = json.loads(base64.b64decode(b64_secret).decode("utf-8"))
+
+          if gs is not None:
+              gs_project = gs["project_info"]["project_id"]
+              clients = gs.get("client", [])
+              pkg_clients = [
+                  c for c in clients
+                  if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.aistudio.phasesync.qvntxk"
+              ]
+              if not pkg_clients:
+                  sys.exit("ERROR: app/google-services.json missing client for com.aistudio.phasesync.qvntxk")
+              oauth_clients = pkg_clients[0].get("oauth_client", [])
+              if not any(oc.get("client_type") == 3 for oc in oauth_clients):
+                  sys.exit("ERROR: app/google-services.json missing Web OAuth client (client_type == 3)")
+              android_project = xml_strings.get("project_id") or xml_strings.get("google_app_project_id") or gs_project
+              assert gs_project == web_project == android_project, f"Project ID mismatch: gs={gs_project}, android={android_project}, web={web_project}"
+              print(f"Verified shared Firebase project ({gs_project}) and named DB ({fb_db}).")
+          else:
+              print(f"::warning::app/google-services.json not in repo (checked web/XML/firebase.json DB parity: {fb_db}).")
           PY
 
       - name: Verify web DOM IDs and CSS custom properties
@@ -120,15 +135,31 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Validate app/google-services.json
+      - name: Restore & validate app/google-services.json
+        env:
+          GOOGLE_SERVICES_JSON_RAW: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           python3 - <<'PY'
-          import json, sys
+          import base64, json, os, sys
           from pathlib import Path
 
           path = Path("app/google-services.json")
+          raw_secret = os.environ.get("GOOGLE_SERVICES_JSON_RAW", "").strip()
+          b64_secret = os.environ.get("GOOGLE_SERVICES_JSON_B64", "").strip()
           if not path.is_file():
-              sys.exit("ERROR: app/google-services.json is missing. Firebase is mandatory for PhaseSync.")
+              if raw_secret:
+                  print("Restoring app/google-services.json from GOOGLE_SERVICES_JSON secret...")
+                  path.write_text(raw_secret, encoding="utf-8")
+              elif b64_secret:
+                  print("Restoring app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret...")
+                  path.write_bytes(base64.b64decode(b64_secret))
+              else:
+                  sys.exit(
+                      "ERROR: app/google-services.json is missing (and no GOOGLE_SERVICES_JSON / "
+                      "GOOGLE_SERVICES_JSON_BASE64 secret is set). Upload app/google-services.json to GitHub "
+                      "or add its contents as the GOOGLE_SERVICES_JSON repository secret."
+                  )
           data = json.loads(path.read_text(encoding="utf-8"))
           clients = data.get("client", [])
           matched = [
