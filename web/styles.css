@@ -994,6 +994,7 @@ select:focus {
 }
 
 .stage-pane:fullscreen,
+.stage-pane:-webkit-full-screen,
 .stage-pane.is-fullscreen {
   position: fixed;
   inset: 0;
@@ -1005,11 +1006,13 @@ select:focus {
 }
 
 .stage-pane:fullscreen .telemetry-bar,
+.stage-pane:-webkit-full-screen .telemetry-bar,
 .stage-pane.is-fullscreen .telemetry-bar {
   display: none;
 }
 
 .stage-pane:fullscreen .video-wrapper,
+.stage-pane:-webkit-full-screen .video-wrapper,
 .stage-pane.is-fullscreen .video-wrapper {
   width: 100vw;
   height: 100vh;
@@ -1017,43 +1020,59 @@ select:focus {
 }
 
 /* Cursor disappears completely when idle in fullscreen */
+.stage-pane:fullscreen.fs-hud-idle,
+.stage-pane:-webkit-full-screen.fs-hud-idle,
 .stage-pane.is-fullscreen.fs-hud-idle,
+.stage-pane:fullscreen.fs-hud-idle .video-wrapper,
+.stage-pane:-webkit-full-screen.fs-hud-idle .video-wrapper,
 .stage-pane.is-fullscreen.fs-hud-idle .video-wrapper {
   cursor: none;
 }
 
 /* Invisible top & bottom edge strips wake controls even when YouTube iframe covers center */
 .stage-pane:fullscreen .fs-wake-zone,
+.stage-pane:-webkit-full-screen .fs-wake-zone,
 .stage-pane.is-fullscreen .fs-wake-zone {
   display: block;
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 22px;
+  height: 28px;
   z-index: 20;
   background: transparent;
+  pointer-events: none;
+}
+
+.stage-pane:fullscreen.fs-hud-idle:not(.fs-composer-open) .fs-wake-zone,
+.stage-pane:-webkit-full-screen.fs-hud-idle:not(.fs-composer-open) .fs-wake-zone,
+.stage-pane.is-fullscreen.fs-hud-idle:not(.fs-composer-open) .fs-wake-zone {
+  pointer-events: auto;
 }
 
 .stage-pane:fullscreen .fs-wake-zone-bottom,
+.stage-pane:-webkit-full-screen .fs-wake-zone-bottom,
 .stage-pane.is-fullscreen .fs-wake-zone-bottom {
   display: block;
   position: absolute;
   bottom: 0;
   left: 0;
   right: 0;
-  height: 22px;
+  height: 28px;
   z-index: 20;
   background: transparent;
   pointer-events: none;
 }
 
+.stage-pane:fullscreen.fs-hud-idle:not(.fs-composer-open) .fs-wake-zone-bottom,
+.stage-pane:-webkit-full-screen.fs-hud-idle:not(.fs-composer-open) .fs-wake-zone-bottom,
 .stage-pane.is-fullscreen.fs-hud-idle:not(.fs-composer-open) .fs-wake-zone-bottom {
   pointer-events: auto;
 }
 
 /* Top Controls Bar — vanishes completely when idle */
 .stage-pane:fullscreen .fs-hud-top,
+.stage-pane:-webkit-full-screen .fs-hud-top,
 .stage-pane.is-fullscreen .fs-hud-top {
   display: flex;
   position: absolute;
@@ -1067,14 +1086,20 @@ select:focus {
   gap: 12px;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0) 100%);
   opacity: 1;
+  visibility: visible;
   transform: translateY(0);
-  transition: opacity 0.28s ease, transform 0.28s ease;
+  transition: opacity 0.24s ease, transform 0.24s ease, visibility 0s linear 0s;
   pointer-events: none;
 }
 
+.stage-pane:fullscreen.fs-hud-idle .fs-hud-top,
+.stage-pane:-webkit-full-screen.fs-hud-idle .fs-hud-top,
 .stage-pane.is-fullscreen.fs-hud-idle .fs-hud-top {
-  opacity: 0;
+  opacity: 0 !important;
+  visibility: hidden !important;
   transform: translateY(-10px);
+  pointer-events: none !important;
+  transition: opacity 0.24s ease, transform 0.24s ease, visibility 0s linear 0.24s;
 }
 
 .fs-hud-left,
@@ -1086,9 +1111,14 @@ select:focus {
   flex-wrap: wrap;
 }
 
+.stage-pane:fullscreen.fs-hud-idle .fs-hud-left,
+.stage-pane:-webkit-full-screen.fs-hud-idle .fs-hud-left,
 .stage-pane.is-fullscreen.fs-hud-idle .fs-hud-left,
-.stage-pane.is-fullscreen.fs-hud-idle .fs-hud-controls {
-  pointer-events: none;
+.stage-pane:fullscreen.fs-hud-idle .fs-hud-controls,
+.stage-pane:-webkit-full-screen.fs-hud-idle .fs-hud-controls,
+.stage-pane.is-fullscreen.fs-hud-idle .fs-hud-controls,
+.stage-pane.fs-hud-idle .fs-hud-top button {
+  pointer-events: none !important;
 }
 
 .fs-title {
@@ -1127,6 +1157,7 @@ select:focus {
 
 /* Pure Floating Broadcast Chat — NO distracting solid cards over the movie! */
 .stage-pane:fullscreen .fs-chat-overlay,
+.stage-pane:-webkit-full-screen .fs-chat-overlay,
 .stage-pane.is-fullscreen .fs-chat-overlay {
   display: flex;
   position: absolute;
@@ -1139,6 +1170,8 @@ select:focus {
   pointer-events: none;
 }
 
+.stage-pane:fullscreen.fs-composer-open .fs-chat-overlay,
+.stage-pane:-webkit-full-screen.fs-composer-open .fs-chat-overlay,
 .stage-pane.is-fullscreen.fs-composer-open .fs-chat-overlay {
   bottom: calc(var(--fs-dock-height, 260px) + 28px);
   max-height: 30vh;
@@ -1228,6 +1261,7 @@ select:focus {
 
 /* Tiny Auto-Hiding Corner Wake Trigger (hidden when idle AND hidden when composer is open) */
 .stage-pane:fullscreen .fs-wake-dock,
+.stage-pane:-webkit-full-screen .fs-wake-dock,
 .stage-pane.is-fullscreen .fs-wake-dock {
   display: flex;
   position: absolute;
@@ -1237,15 +1271,27 @@ select:focus {
   align-items: center;
   gap: 8px;
   opacity: 1;
+  visibility: visible;
   transform: translateY(0);
-  transition: opacity 0.28s ease, transform 0.28s ease;
+  transition: opacity 0.24s ease, transform 0.24s ease, visibility 0s linear 0s;
 }
 
+.stage-pane:fullscreen.fs-hud-idle .fs-wake-dock,
+.stage-pane:-webkit-full-screen.fs-hud-idle .fs-wake-dock,
 .stage-pane.is-fullscreen.fs-hud-idle .fs-wake-dock,
+.stage-pane:fullscreen.fs-composer-open .fs-wake-dock,
+.stage-pane:-webkit-full-screen.fs-composer-open .fs-wake-dock,
 .stage-pane.is-fullscreen.fs-composer-open .fs-wake-dock {
-  opacity: 0;
+  opacity: 0 !important;
+  visibility: hidden !important;
   transform: translateY(10px);
-  pointer-events: none;
+  pointer-events: none !important;
+  transition: opacity 0.24s ease, transform 0.24s ease, visibility 0s linear 0.24s;
+}
+
+.stage-pane.fs-hud-idle .fs-wake-dock button,
+.stage-pane.fs-composer-open .fs-wake-dock button {
+  pointer-events: none !important;
 }
 
 .fs-trigger-pill {
@@ -1284,6 +1330,7 @@ select:focus {
 
 /* Popup Floating Composer + Custom On-Screen EN/AR Keyboard */
 .stage-pane:fullscreen .fs-quick-bar:not(.hidden),
+.stage-pane:-webkit-full-screen .fs-quick-bar:not(.hidden),
 .stage-pane.is-fullscreen .fs-quick-bar:not(.hidden) {
   display: flex;
   position: absolute;

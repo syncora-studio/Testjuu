@@ -1125,16 +1125,14 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
   });
 });
 
-// --- Fullscreen Mode: True 2.5s Auto-Hide, Broadcast Chat & Custom EN/AR Keyboard ---
-const FS_IDLE_HIDE_MS = 2500;
+// --- Fullscreen Mode: True 2.2s Auto-Hide, Broadcast Chat & Custom EN/AR Keyboard ---
+const FS_IDLE_HIDE_MS = 2200;
 const QUICK_REACTIONS = ["🔥", "😂", "🤯", "❤️", "👏", "Pause?", "10/10", "Wait up"];
 
 function isFsChromePinned() {
   return (
-    fsHistoryMode ||
     fsComposerOpen ||
     isRecordingVoiceNote ||
-    fsHoveringChrome ||
     document.activeElement === $("fs-chat-input")
   );
 }
@@ -1145,6 +1143,7 @@ function scheduleFsHudHide() {
   if (!pane || !isFullscreenActive || isFsChromePinned()) return;
   fsHudTimer = setTimeout(() => {
     if (isFullscreenActive && !isFsChromePinned()) {
+      fsHoveringChrome = false;
       pane.classList.add("fs-hud-idle");
     }
   }, FS_IDLE_HIDE_MS);
@@ -1152,7 +1151,7 @@ function scheduleFsHudHide() {
 
 function bumpFsHudActivity() {
   const pane = $("stage-pane");
-  if (!pane) return;
+  if (!pane || !isFullscreenActive) return;
   pane.classList.remove("fs-hud-idle");
   scheduleFsHudHide();
 }
@@ -1420,29 +1419,65 @@ async function exitFullscreenMode() {
   }
 }
 
-$("stage-pane").addEventListener("mousemove", bumpFsHudActivity);
+$("stage-pane").addEventListener("pointermove", bumpFsHudActivity);
 $("stage-pane").addEventListener("pointerdown", bumpFsHudActivity);
-$("fs-wake-zone").addEventListener("mousemove", bumpFsHudActivity);
-$("fs-wake-zone").addEventListener("pointerdown", bumpFsHudActivity);
-$("fs-wake-zone-bottom").addEventListener("mousemove", bumpFsHudActivity);
-$("fs-wake-zone-bottom").addEventListener("pointerdown", bumpFsHudActivity);
+$("fs-wake-zone").addEventListener("pointermove", bumpFsHudActivity);
+$("fs-wake-zone").addEventListener("pointerdown", (e) => {
+  e.stopPropagation();
+  bumpFsHudActivity();
+});
+$("fs-wake-zone-bottom").addEventListener("pointermove", bumpFsHudActivity);
+$("fs-wake-zone-bottom").addEventListener("pointerdown", (e) => {
+  e.stopPropagation();
+  bumpFsHudActivity();
+});
 
+// Never pin controls forever on hover (breaks touch devices & YouTube iframe focus transitions).
+// Instead, moving over chrome refreshes the idle timer, and clicking a button blurs it cleanly.
 ["fs-hud-top", "fs-wake-dock", "fs-quick-bar"].forEach((id) => {
   const node = $(id);
   if (!node) return;
-  node.addEventListener("mouseenter", () => {
-    fsHoveringChrome = true;
-    $("stage-pane").classList.remove("fs-hud-idle");
-    clearTimeout(fsHudTimer);
+  node.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "mouse") bumpFsHudActivity();
   });
-  node.addEventListener("mouseleave", () => {
+  node.addEventListener("pointerleave", (e) => {
+    if (e.pointerType === "mouse") {
+      fsHoveringChrome = false;
+      scheduleFsHudHide();
+    }
+  });
+  node.addEventListener("click", (e) => {
+    const btn = e.target?.closest?.("button");
+    if (btn && btn !== $("fs-chat-input")) {
+      setTimeout(() => {
+        try {
+          btn.blur();
+        } catch {}
+      }, 0);
+    }
     fsHoveringChrome = false;
     scheduleFsHudHide();
   });
 });
 
-document.addEventListener("fullscreenchange", () => {
-  const active = Boolean(document.fullscreenElement);
+// When focus moves into the cross-origin YouTube iframe or another window, hide chrome after idle timeout.
+window.addEventListener("blur", () => {
+  if (isFullscreenActive && !isFsChromePinned()) {
+    fsHoveringChrome = false;
+    scheduleFsHudHide();
+  }
+});
+
+document.addEventListener("mouseleave", () => {
+  if (isFullscreenActive && !isFsChromePinned()) {
+    fsHoveringChrome = false;
+    scheduleFsHudHide();
+  }
+});
+
+function handleFullscreenChange() {
+  const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+  const active = Boolean(fsEl);
   isFullscreenActive = active;
   $("stage-pane").classList.toggle("is-fullscreen", active);
   if (active) {
@@ -1459,7 +1494,10 @@ document.addEventListener("fullscreenchange", () => {
     }
     $("stage-pane").classList.remove("fs-hud-idle", "fs-composer-open");
   }
-});
+}
+
+document.addEventListener("fullscreenchange", handleFullscreenChange);
+document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
 
 document.addEventListener("keydown", (e) => {
   const tag = (document.activeElement?.tagName || "").toLowerCase();
