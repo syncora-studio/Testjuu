@@ -31,6 +31,29 @@ class RoomRepository(private val db: FirebaseFirestore) {
     private val auth = Firebase.auth
     private val random = SecureRandom()
 
+    @Volatile
+    var serverClockOffsetMs: Long = 0L
+        private set
+
+    @Volatile
+    private var pendingWriteMidpointMs: Long = 0L
+
+    /**
+     * Calibrates server clock offset from the authoritative serverTimestamp returned
+     * right after our own write is acknowledged by the server.
+     */
+    fun recordServerAckForSelfWrite(serverTimestampMs: Long) {
+        val mid = pendingWriteMidpointMs
+        if (mid <= 0L || serverTimestampMs <= 0L) return
+        val sample = (serverTimestampMs - mid).coerceIn(-60_000L, 60_000L)
+        serverClockOffsetMs = if (serverClockOffsetMs == 0L) {
+            sample
+        } else {
+            ((serverClockOffsetMs * 0.65) + (sample * 0.35)).toLong()
+        }
+        pendingWriteMidpointMs = 0L
+    }
+
     private fun requireUserId(): String =
         auth.currentUser?.uid?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
@@ -93,6 +116,91 @@ class RoomRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    // --- Personal Movie & Video Library ---
+
+    fun observeLibrary(currentUserId: String): Flow<List<LibraryItem>> = flow {
+        require(currentUserId.isNotBlank()) { "Authenticated UID required." }
+        val path = "users/$currentUserId/library"
+        emitAll(
+            db.collection("users").document(currentUserId).collection("library")
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(LibraryItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .catch { error ->
+                    logStreamErrorIfActive(error, currentUserId, OperationType.LIST, path)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun addLibraryItem(
+        title: String,
+        rawUrl: String,
+        posterUrl: String,
+        category: LibraryCategory,
+        note: String = ""
+    ): Result<Unit> {
+        var path = "users/unknown/library"
+        return try {
+            val uid = requireUserId()
+            val parsed = MediaUrlParser.parse(rawUrl, title).getOrElse { return Result.failure(it) }
+            val cleanTitle = title.trim().ifBlank { parsed.suggestedTitle }.take(120)
+            val cleanPoster = sanitizePosterUrl(posterUrl, parsed)
+            val ref = db.collection("users").document(uid).collection("library").document()
+            path = ref.path
+            ref.set(
+                mapOf(
+                    "ownerUid" to uid,
+                    "title" to cleanTitle,
+                    "mediaUrl" to parsed.normalizedUrl.take(1000),
+                    "posterUrl" to cleanPoster,
+                    "mediaType" to parsed.type.wire,
+                    "youtubeId" to parsed.youtubeId.take(32),
+                    "category" to category.wire,
+                    "note" to note.trim().take(300),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteLibraryItem(itemId: String): Result<Unit> {
+        var path = "users/unknown/library/$itemId"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("users").document(uid).collection("library").document(itemId)
+            path = ref.path
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    private fun sanitizePosterUrl(rawPoster: String, parsed: ParsedMedia): String {
+        val trimmed = rawPoster.trim()
+        if (trimmed.isNotEmpty() && (trimmed.startsWith("https://") || trimmed.startsWith("http://"))) {
+            return trimmed.take(1000)
+        }
+        return if (parsed.type == MediaSourceType.YOUTUBE && parsed.youtubeId.isNotBlank()) {
+            MediaUrlParser.youtubeThumbnailUrl(parsed.youtubeId).orEmpty().take(1000)
+        } else {
+            ""
+        }
+    }
+
     // --- Rooms ---
 
     fun observeMyRooms(currentUserId: String): Flow<List<WatchRoom>> = flow {
@@ -121,7 +229,11 @@ class RoomRepository(private val db: FirebaseFirestore) {
                 .snapshots()
                 .map { snap ->
                     if (snap.exists()) {
-                        snap.toObject(WatchRoom::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        val room = snap.toObject(WatchRoom::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        if (room != null && !snap.metadata.hasPendingWrites() && room.stateUpdatedBy == currentUserId) {
+                            room.stateUpdatedAt?.toDate()?.time?.let(::recordServerAckForSelfWrite)
+                        }
+                        room
                     } else null
                 }
                 .catch { error ->
@@ -131,7 +243,11 @@ class RoomRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    suspend fun createRoom(title: String, initialMediaUrl: String = ""): Result<String> {
+    suspend fun createRoom(
+        title: String,
+        initialMediaUrl: String = "",
+        initialPosterUrl: String = ""
+    ): Result<String> {
         var path = "rooms"
         return try {
             val uid = requireUserId()
@@ -141,6 +257,7 @@ class RoomRepository(private val db: FirebaseFirestore) {
             } else {
                 null
             }
+            val cleanPoster = if (parsed != null) sanitizePosterUrl(initialPosterUrl, parsed) else ""
 
             var roomCode = generateRoomCode()
             var attempts = 0
@@ -161,6 +278,7 @@ class RoomRepository(private val db: FirebaseFirestore) {
                 "mediaTitle" to (parsed?.suggestedTitle ?: ""),
                 "mediaType" to (parsed?.type?.wire ?: MediaSourceType.NONE.wire),
                 "youtubeId" to (parsed?.youtubeId ?: ""),
+                "posterUrl" to cleanPoster,
                 "playing" to false,
                 "positionMs" to 0L,
                 "playbackRate" to 1.0,
@@ -266,6 +384,7 @@ class RoomRepository(private val db: FirebaseFirestore) {
             val safePos = positionMs.coerceIn(0L, 86_400_000L)
             val safeRate = playbackRate.coerceIn(0.25, 4.0)
             val safeSeq = nextSeq.coerceIn(1L, 100_000_000L)
+            val t0 = System.currentTimeMillis()
             db.collection("rooms").document(code).update(
                 mapOf(
                     "playing" to playing,
@@ -277,6 +396,8 @@ class RoomRepository(private val db: FirebaseFirestore) {
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            val t1 = System.currentTimeMillis()
+            pendingWriteMidpointMs = (t0 + t1) / 2L
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -290,18 +411,22 @@ class RoomRepository(private val db: FirebaseFirestore) {
         roomCode: String,
         parsed: ParsedMedia,
         nextSeq: Long,
-        autoPlay: Boolean = true
+        autoPlay: Boolean = true,
+        posterUrl: String = ""
     ): Result<Unit> {
         val code = normalizeRoomCode(roomCode)
         val path = "rooms/$code"
         return try {
             val uid = requireUserId()
+            val cleanPoster = sanitizePosterUrl(posterUrl, parsed)
+            val t0 = System.currentTimeMillis()
             db.collection("rooms").document(code).update(
                 mapOf(
                     "mediaUrl" to parsed.normalizedUrl.take(1000),
                     "mediaTitle" to parsed.suggestedTitle.take(120),
                     "mediaType" to parsed.type.wire,
                     "youtubeId" to parsed.youtubeId.take(32),
+                    "posterUrl" to cleanPoster,
                     "playing" to autoPlay,
                     "positionMs" to 0L,
                     "playbackRate" to 1.0,
@@ -311,6 +436,8 @@ class RoomRepository(private val db: FirebaseFirestore) {
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            val t1 = System.currentTimeMillis()
+            pendingWriteMidpointMs = (t0 + t1) / 2L
             sendMessage(code, "Loaded [${parsed.type.wire}] ${parsed.suggestedTitle}", kind = "SYSTEM")
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -397,7 +524,8 @@ class RoomRepository(private val db: FirebaseFirestore) {
         roomCode: String,
         text: String,
         kind: String = "CHAT",
-        videoPositionMs: Long? = null
+        videoPositionMs: Long? = null,
+        stickerId: String = ""
     ): Result<Unit> {
         val code = normalizeRoomCode(roomCode)
         val cleanText = text.trim()
@@ -407,16 +535,24 @@ class RoomRepository(private val db: FirebaseFirestore) {
             val uid = requireUserId()
             val ref = db.collection("rooms").document(code).collection("messages").document()
             val hasTs = videoPositionMs != null && videoPositionMs >= 0L
-            val payload = mapOf(
+            val safeKind = when {
+                kind == "SYSTEM" -> "SYSTEM"
+                kind == "STICKER" && stickerId.isNotBlank() -> "STICKER"
+                else -> "CHAT"
+            }
+            val payload = mutableMapOf<String, Any>(
                 "senderUid" to uid,
                 "senderName" to currentDisplayName(),
                 "senderPhotoUrl" to currentPhotoUrl(),
                 "text" to cleanText.take(500),
-                "kind" to if (kind == "SYSTEM") "SYSTEM" else "CHAT",
+                "kind" to safeKind,
                 "hasTimestamp" to hasTs,
                 "videoPositionMs" to (videoPositionMs?.coerceIn(0L, 86_400_000L) ?: 0L),
                 "createdAt" to FieldValue.serverTimestamp()
             )
+            if (safeKind == "STICKER") {
+                payload["stickerId"] = stickerId.take(48)
+            }
             ref.set(payload).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -446,7 +582,11 @@ class RoomRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    suspend fun addToQueue(roomCode: String, parsed: ParsedMedia): Result<Unit> {
+    suspend fun addToQueue(
+        roomCode: String,
+        parsed: ParsedMedia,
+        posterUrl: String = ""
+    ): Result<Unit> {
         val code = normalizeRoomCode(roomCode)
         if (parsed.type == MediaSourceType.NONE) {
             return Result.failure(IllegalArgumentException("Unsupported media link."))
@@ -454,6 +594,7 @@ class RoomRepository(private val db: FirebaseFirestore) {
         val path = "rooms/$code/queue"
         return try {
             val uid = requireUserId()
+            val cleanPoster = sanitizePosterUrl(posterUrl, parsed)
             val ref = db.collection("rooms").document(code).collection("queue").document()
             ref.set(
                 mapOf(
@@ -463,6 +604,7 @@ class RoomRepository(private val db: FirebaseFirestore) {
                     "mediaTitle" to parsed.suggestedTitle.take(120),
                     "mediaType" to parsed.type.wire,
                     "youtubeId" to parsed.youtubeId.take(32),
+                    "posterUrl" to cleanPoster,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
             ).await()

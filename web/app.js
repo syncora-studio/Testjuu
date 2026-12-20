@@ -36,31 +36,56 @@ const app = initializeApp({
 const auth = getAuth(app);
 const db = getFirestore(app, FIREBASE_CONFIG.databaseId);
 
-// --- Constants & Presets ---
+// --- Shared Sticker Pack (exact 1:1 parity with Android Stickers.kt) ---
+const STICKERS = [
+  { id: "fire", glyph: "🔥", label: "HYPE", accent: "#f97316" },
+  { id: "heart", glyph: "❤️", label: "LOVE", accent: "#ef4444" },
+  { id: "laugh", glyph: "😂", label: "LOL", accent: "#f59e0b" },
+  { id: "mindblown", glyph: "🤯", label: "WHOA", accent: "#a855f7" },
+  { id: "clap", glyph: "👏", label: "GG", accent: "#10b981" },
+  { id: "cry", glyph: "😭", label: "FEELS", accent: "#38bdf8" },
+  { id: "popcorn", glyph: "🍿", label: "MOVIE", accent: "#eab308" },
+  { id: "eyes", glyph: "👀", label: "WATCH", accent: "#00d4ff" },
+  { id: "rocket", glyph: "🚀", label: "LAUNCH", accent: "#06b6d4" },
+  { id: "star", glyph: "⭐", label: "10/10", accent: "#fbbf24" },
+  { id: "skull", glyph: "💀", label: "DEAD", accent: "#94a3b8" },
+  { id: "party", glyph: "🎉", label: "VIBE", accent: "#ec4899" },
+  { id: "sync", glyph: "🔒", label: "LOCKED", accent: "#10b981" },
+  { id: "alien", glyph: "🛸", label: "SCI-FI", accent: "#22d3ee" },
+  { id: "warning", glyph: "⚠️", label: "SPOILER", accent: "#f59e0b" },
+  { id: "coffee", glyph: "☕", label: "CHILL", accent: "#d97706" },
+];
+
+const LIBRARY_CATEGORIES = ["ALL", "MOVIE", "SERIES", "VIDEO", "STREAM"];
+
 const QUICK_PRESETS = [
   {
     title: "NASA ISS Earth View",
     subtitle: "YouTube · Orbital telemetry feed",
     url: "https://www.youtube.com/watch?v=fO9e9jnhYK8",
     type: "YOUTUBE",
+    posterUrl: "https://img.youtube.com/vi/fO9e9jnhYK8/hqdefault.jpg",
   },
   {
     title: "Sintel Open Film",
     subtitle: "Direct MP4 · Blender Foundation",
     url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
     type: "DIRECT",
+    posterUrl: "",
   },
   {
     title: "Big Buck Bunny",
     subtitle: "Direct MP4 · Reference 1080p stream",
     url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
     type: "DIRECT",
+    posterUrl: "",
   },
   {
     title: "Tears of Steel",
     subtitle: "Direct MP4 · Sci-Fi VFX benchmark",
     url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
     type: "DIRECT",
+    posterUrl: "",
   },
 ];
 
@@ -72,21 +97,37 @@ const ICE_SERVERS = [
 // --- App State ---
 let currentUser = null;
 let unsubRooms = null;
+let unsubLibrary = null;
+let libraryItems = [];
+let lobbyTab = "labs";
+let lobbyLibFilter = "ALL";
+let roomLibFilter = "ALL";
 let roomUnsubs = [];
 let activeRoomCode = null;
 let activeRoom = null;
+let currentMessages = [];
 let lastAppliedSeq = -1;
 let lastAutoCorrectMs = 0;
 let syncLockEnabled = true;
 let attachTimestamp = false;
+let fsAttachTimestamp = false;
 let localPosMs = 0;
 let localDurMs = 0;
 let localPlaying = false;
 let localRate = 1.0;
 let localDriftMs = 0;
+let isNudgingRate = false;
 let syncStatus = "STANDBY";
 let suppressEventsUntilMs = 0;
 let currentParticipants = [];
+
+// Server clock-offset calibration
+let serverClockOffsetMs = 0;
+let pendingWriteMidpointMs = null;
+
+// Fullscreen state
+let isFullscreenActive = false;
+let fsChatVisible = true;
 
 // Video player handles
 let ytApiReady = false;
@@ -124,11 +165,25 @@ function el(tag, className, text) {
 
 function safeHttpUrl(raw) {
   try {
-    const u = new URL(raw);
+    const u = new URL(String(raw || "").trim());
     return u.protocol === "https:" || u.protocol === "http:" ? u.href : "";
   } catch {
     return "";
   }
+}
+
+function findSticker(id) {
+  if (!id) return null;
+  return STICKERS.find((s) => s.id === id) || null;
+}
+
+function resolvedPosterUrl(item) {
+  const explicit = safeHttpUrl(item?.posterUrl || "");
+  if (explicit) return explicit;
+  if (item?.mediaType === "YOUTUBE" && /^[a-zA-Z0-9_-]{11}$/.test(item?.youtubeId || "")) {
+    return `https://img.youtube.com/vi/${item.youtubeId}/hqdefault.jpg`;
+  }
+  return "";
 }
 
 function showToast(msg) {
@@ -193,7 +248,7 @@ function photoUrl() {
 }
 
 function extractYoutubeId(input) {
-  const trimmed = input.trim();
+  const trimmed = String(input || "").trim();
   if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
   const match = trimmed.match(
     /(?:youtube\.com\/watch\?.*?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/|youtube\.com\/live\/)([a-zA-Z0-9_-]{11})/
@@ -233,10 +288,23 @@ function parseMediaUrl(raw, customTitle = "") {
 function expectedRoomPositionMs(room) {
   if (!room) return 0;
   if (!room.playing) return Math.max(0, room.positionMs || 0);
-  const anchor = room.stateUpdatedAt?.toMillis ? room.stateUpdatedAt.toMillis() : Date.now();
-  const elapsed = Math.max(0, Date.now() - anchor);
+  const nowServerMs = Date.now() + serverClockOffsetMs;
+  const anchor = room.stateUpdatedAt?.toMillis ? room.stateUpdatedAt.toMillis() : nowServerMs;
+  const elapsed = Math.max(0, nowServerMs - anchor);
   const rate = Math.max(0.25, Math.min(4.0, Number(room.playbackRate) || 1.0));
   return Math.min(86400000, Math.round((room.positionMs || 0) + elapsed * rate));
+}
+
+function recordServerAckIfSelfWrite(snap, room) {
+  if (snap.metadata?.hasPendingWrites || !room || room.stateUpdatedBy !== currentUser?.uid) return;
+  const serverMs = room.stateUpdatedAt?.toMillis?.();
+  if (!serverMs || !pendingWriteMidpointMs) return;
+  const delta = serverMs - pendingWriteMidpointMs;
+  pendingWriteMidpointMs = null;
+  if (Math.abs(delta) < 600000) {
+    // Smooth exponential moving average so transient latency spikes don't jitter sync
+    serverClockOffsetMs = serverClockOffsetMs === 0 ? delta : Math.round(serverClockOffsetMs * 0.65 + delta * 0.35);
+  }
 }
 
 // --- View Routing ---
@@ -259,6 +327,8 @@ $("google-signin-btn").addEventListener("click", async () => {
 
 $("signout-btn").addEventListener("click", async () => {
   await exitRoom();
+  cleanupLibrary();
+  cleanupLobby();
   await signOut(auth);
 });
 
@@ -266,12 +336,12 @@ onAuthStateChanged(auth, async (user) => {
   currentUser = user;
   if (!user) {
     cleanupLobby();
+    cleanupLibrary();
     await exitRoom();
     showView("auth");
     return;
   }
 
-  // Update lobby profile chip
   $("lobby-user-name").textContent = displayName();
   const p = photoUrl();
   if (p) {
@@ -285,6 +355,7 @@ onAuthStateChanged(auth, async (user) => {
   }
 
   await upsertUserProfile();
+  startLibraryListener();
   const urlRoom = normalizeCode(new URLSearchParams(location.search).get("room"));
   if (urlRoom.length === 6) {
     await joinAndOpenRoom(urlRoom);
@@ -322,6 +393,308 @@ async function upsertUserProfile(lastRoomCode = null) {
   }
 }
 
+// --- Personal Movie/Video Library (synced with Android) ---
+function cleanupLibrary() {
+  if (unsubLibrary) {
+    unsubLibrary();
+    unsubLibrary = null;
+  }
+  libraryItems = [];
+  updateLibraryBadges();
+}
+
+function startLibraryListener() {
+  if (unsubLibrary) unsubLibrary();
+  if (!currentUser) return;
+  const q = query(collection(db, "users", currentUser.uid, "library"), orderBy("createdAt", "desc"));
+  unsubLibrary = onSnapshot(
+    q,
+    (snap) => {
+      libraryItems = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      updateLibraryBadges();
+      renderLobbyLibrary();
+      renderRoomLibrary();
+    },
+    (err) => {
+      console.warn("Library listener error:", err);
+    }
+  );
+}
+
+function updateLibraryBadges() {
+  const badge = $("lobby-lib-badge");
+  if (libraryItems.length > 0) {
+    badge.textContent = String(libraryItems.length);
+    badge.classList.remove("hidden");
+  } else {
+    badge.classList.add("hidden");
+  }
+  $("lib-tab-btn").textContent = libraryItems.length > 0 ? `LIB (${libraryItems.length})` : "LIB";
+}
+
+function renderFilterChips(containerId, activeFilter, onSelect) {
+  const host = $(containerId);
+  if (!host) return;
+  host.replaceChildren();
+  for (const cat of LIBRARY_CATEGORIES) {
+    const btn = el("button", `filter-chip ${activeFilter === cat ? "active" : ""}`, cat);
+    btn.addEventListener("click", () => onSelect(cat));
+    host.appendChild(btn);
+  }
+}
+
+function buildPosterCard(item, { mode }) {
+  const card = el("article", "poster-card");
+  const art = el("div", "poster-art");
+  const poster = resolvedPosterUrl(item);
+  if (poster) {
+    const img = document.createElement("img");
+    img.src = poster;
+    img.alt = item.title || "Poster";
+    img.loading = "lazy";
+    img.onerror = () => {
+      img.remove();
+      const fb = el("div", "poster-fallback");
+      fb.appendChild(el("span", "", "🎬"));
+      art.prepend(fb);
+    };
+    art.appendChild(img);
+  } else {
+    const fb = el("div", "poster-fallback");
+    fb.appendChild(el("span", "", "🎬"));
+    fb.appendChild(el("span", "micro", item.mediaType || "LINK"));
+    art.appendChild(fb);
+  }
+
+  art.appendChild(el("span", "poster-badge", item.category || "VIDEO"));
+  const delBtn = el("button", "poster-delete-btn", "✕");
+  delBtn.title = "Remove from library";
+  delBtn.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    await deleteLibraryItem(item.id);
+  });
+  art.appendChild(delBtn);
+  card.appendChild(art);
+
+  const body = el("div", "poster-body");
+  body.appendChild(el("div", "poster-title", item.title || "Untitled"));
+  if (item.note) body.appendChild(el("div", "poster-note", item.note));
+
+  const actions = el("div", "poster-actions");
+  if (mode === "lobby") {
+    const watchBtn = el("button", "btn-primary", "Watch Lab");
+    watchBtn.addEventListener("click", () => launchRoomFromLibrary(item));
+    actions.appendChild(watchBtn);
+  } else {
+    const playBtn = el("button", "btn-primary", "Play");
+    playBtn.addEventListener("click", async () => {
+      try {
+        await loadMediaLink(item.mediaUrl, item.title, resolvedPosterUrl(item));
+      } catch (err) {
+        showToast(err?.message || "Failed to load media.");
+      }
+    });
+    const qBtn = el("button", "btn-outline", "+Q");
+    qBtn.title = "Add to room queue";
+    qBtn.addEventListener("click", async () => {
+      try {
+        await enqueueMediaLink(item.mediaUrl, item.title, resolvedPosterUrl(item));
+      } catch (err) {
+        showToast(err?.message || "Failed to enqueue.");
+      }
+    });
+    actions.appendChild(playBtn);
+    actions.appendChild(qBtn);
+  }
+  body.appendChild(actions);
+  card.appendChild(body);
+  return card;
+}
+
+function renderLobbyLibrary() {
+  renderFilterChips("lobby-lib-filters", lobbyLibFilter, (cat) => {
+    lobbyLibFilter = cat;
+    renderLobbyLibrary();
+  });
+  const grid = $("lobby-library-grid");
+  grid.replaceChildren();
+  const filtered =
+    lobbyLibFilter === "ALL" ? libraryItems : libraryItems.filter((i) => i.category === lobbyLibFilter);
+  if (filtered.length === 0) {
+    const empty = el("div", "console-card");
+    empty.style.gridColumn = "1 / -1";
+    empty.style.alignItems = "center";
+    empty.style.textAlign = "center";
+    empty.appendChild(el("div", "micro", "LIBRARY EMPTY"));
+    empty.appendChild(
+      el("p", "auth-desc", "Save your favorite movies, series, or YouTube links with cover posters. Launch a Watch Lab from any poster in one click.")
+    );
+    grid.appendChild(empty);
+    return;
+  }
+  for (const item of filtered) {
+    grid.appendChild(buildPosterCard(item, { mode: "lobby" }));
+  }
+}
+
+function renderRoomLibrary() {
+  renderFilterChips("room-lib-filters", roomLibFilter, (cat) => {
+    roomLibFilter = cat;
+    renderRoomLibrary();
+  });
+  const grid = $("room-library-grid");
+  if (!grid) return;
+  grid.replaceChildren();
+  const filtered =
+    roomLibFilter === "ALL" ? libraryItems : libraryItems.filter((i) => i.category === roomLibFilter);
+  if (filtered.length === 0) {
+    const empty = el("div", "micro", "NO SAVED TITLES · ADD MOVIES OR VIDEOS");
+    empty.style.gridColumn = "1 / -1";
+    empty.style.color = "var(--ink-muted)";
+    empty.style.textAlign = "center";
+    empty.style.padding = "24px 8px";
+    grid.appendChild(empty);
+    return;
+  }
+  for (const item of filtered) {
+    grid.appendChild(buildPosterCard(item, { mode: "room" }));
+  }
+}
+
+async function deleteLibraryItem(itemId) {
+  if (!currentUser || !itemId) return;
+  try {
+    await deleteDoc(doc(db, "users", currentUser.uid, "library", itemId));
+    showToast("Removed from library");
+  } catch (err) {
+    showToast(err?.message || "Unable to remove item.");
+  }
+}
+
+async function launchRoomFromLibrary(item) {
+  if (!currentUser) return;
+  try {
+    const poster = resolvedPosterUrl(item);
+    const parsed = parseMediaUrl(item.mediaUrl, item.title);
+    const code = await allocateRoomCode();
+    await setDoc(doc(db, "rooms", code), {
+      hostUid: currentUser.uid,
+      title: (item.title || "Watch Lab").slice(0, 80),
+      memberUids: [currentUser.uid],
+      mediaUrl: parsed.normalizedUrl,
+      mediaTitle: (item.title || parsed.suggestedTitle).slice(0, 120),
+      mediaType: parsed.type,
+      youtubeId: parsed.youtubeId,
+      posterUrl: poster.slice(0, 1000),
+      playing: false,
+      positionMs: 0,
+      playbackRate: 1.0,
+      syncSeq: 1,
+      stateUpdatedBy: currentUser.uid,
+      stateUpdatedAt: serverTimestamp(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await sendSystemMessage(code, `Created Watch Lab ${code}`);
+    await sendSystemMessage(code, `Loaded ${item.title || parsed.suggestedTitle}`);
+    await upsertUserProfile(code);
+    enterRoom(code);
+  } catch (err) {
+    showToast(err?.message || "Could not launch lab from library.");
+  }
+}
+
+// Add Library Modal
+function updateLibPosterPreview() {
+  const manual = safeHttpUrl($("lib-poster-input").value);
+  const ytId = extractYoutubeId($("lib-url-input").value);
+  const resolved = manual || (ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : "");
+  const img = $("lib-poster-preview");
+  const placeholder = $("lib-poster-placeholder");
+  if (resolved) {
+    img.src = resolved;
+    img.classList.remove("hidden");
+    placeholder.classList.add("hidden");
+  } else {
+    img.classList.add("hidden");
+    placeholder.classList.remove("hidden");
+  }
+}
+
+function openLibraryModal() {
+  showErrorBox("lib-error", "");
+  $("lib-title-input").value = "";
+  $("lib-url-input").value = "";
+  $("lib-poster-input").value = "";
+  $("lib-category-select").value = "MOVIE";
+  $("lib-note-input").value = "";
+  updateLibPosterPreview();
+  $("library-modal").classList.remove("hidden");
+}
+
+$("open-add-library-btn").addEventListener("click", openLibraryModal);
+$("lobby-lib-add-inline").addEventListener("click", openLibraryModal);
+$("room-add-lib-btn").addEventListener("click", openLibraryModal);
+$("lib-cancel-btn").addEventListener("click", () => $("library-modal").classList.add("hidden"));
+$("lib-poster-input").addEventListener("input", updateLibPosterPreview);
+$("lib-url-input").addEventListener("input", () => {
+  const ytId = extractYoutubeId($("lib-url-input").value);
+  if (ytId && !$("lib-poster-input").value.trim()) {
+    $("lib-poster-input").value = `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`;
+  }
+  updateLibPosterPreview();
+});
+
+$("lib-save-btn").addEventListener("click", async () => {
+  if (!currentUser) return;
+  showErrorBox("lib-error", "");
+  try {
+    const rawUrl = $("lib-url-input").value.trim();
+    const rawTitle = $("lib-title-input").value.trim();
+    const parsed = parseMediaUrl(rawUrl, rawTitle);
+    const title = (rawTitle || parsed.suggestedTitle).slice(0, 120);
+    const manualPoster = $("lib-poster-input").value.trim();
+    let posterUrl = "";
+    if (manualPoster) {
+      const safeP = safeHttpUrl(manualPoster);
+      if (!safeP) throw new Error("Poster URL must start with http:// or https://");
+      posterUrl = safeP.slice(0, 1000);
+    } else if (parsed.youtubeId) {
+      posterUrl = `https://img.youtube.com/vi/${parsed.youtubeId}/hqdefault.jpg`;
+    }
+    const category = $("lib-category-select").value || "MOVIE";
+    const note = $("lib-note-input").value.trim().slice(0, 200);
+
+    await addDoc(collection(db, "users", currentUser.uid, "library"), {
+      ownerUid: currentUser.uid,
+      title,
+      mediaUrl: parsed.normalizedUrl,
+      posterUrl,
+      mediaType: parsed.type,
+      youtubeId: parsed.youtubeId,
+      category,
+      note,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    $("library-modal").classList.add("hidden");
+    showToast(`Saved "${title}" to Library`);
+  } catch (err) {
+    showErrorBox("lib-error", err?.message || "Failed to save item.");
+  }
+});
+
+// Lobby tab switching
+document.querySelectorAll(".lobby-tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    lobbyTab = btn.dataset.lobbyTab;
+    document.querySelectorAll(".lobby-tab").forEach((b) => b.classList.toggle("active", b === btn));
+    $("lobby-labs-pane").classList.toggle("hidden", lobbyTab !== "labs");
+    $("lobby-library-pane").classList.toggle("hidden", lobbyTab !== "library");
+    $("open-add-library-btn").classList.toggle("hidden", lobbyTab !== "library");
+  });
+});
+
 // --- Lobby ---
 function cleanupLobby() {
   if (unsubRooms) {
@@ -333,6 +706,7 @@ function cleanupLobby() {
 function openLobby() {
   showView("lobby");
   cleanupLobby();
+  renderLobbyLibrary();
   if (!currentUser) return;
   const q = query(collection(db, "rooms"), where("memberUids", "array-contains", currentUser.uid));
   unsubRooms = onSnapshot(
@@ -361,7 +735,7 @@ function renderRoomsGrid(rooms) {
       el(
         "p",
         "auth-desc",
-        "Click + New Lab to initialize a synchronized room or enter a 6-character code from the Android app."
+        "Click + New Lab to initialize a synchronized room, launch from your Library, or enter a 6-character code from Android."
       )
     );
     grid.appendChild(empty);
@@ -370,6 +744,23 @@ function renderRoomsGrid(rooms) {
 
   for (const room of rooms) {
     const card = el("article", "room-card");
+    const posterUrl = resolvedPosterUrl(room);
+    if (posterUrl) {
+      const cover = el("div", "room-card-poster");
+      const img = document.createElement("img");
+      img.src = posterUrl;
+      img.alt = room.mediaTitle || room.title;
+      img.loading = "lazy";
+      cover.appendChild(img);
+      const overlay = el("div", "room-card-poster-overlay");
+      const livePill = el("span", `pill ${room.playing ? "emerald" : ""}`);
+      livePill.appendChild(el("span", "dot"));
+      livePill.appendChild(document.createTextNode(room.playing ? "LIVE" : "STANDBY"));
+      overlay.appendChild(livePill);
+      cover.appendChild(overlay);
+      card.appendChild(cover);
+    }
+
     const body = el("div", "room-card-body");
     const top = el("div");
     top.style.display = "flex";
@@ -377,10 +768,12 @@ function renderRoomsGrid(rooms) {
     top.style.alignItems = "center";
     top.style.gap = "8px";
     top.appendChild(el("h3", "room-card-title", room.title || "Watch Lab"));
-    const livePill = el("span", `pill ${room.playing ? "emerald" : ""}`);
-    livePill.appendChild(el("span", "dot"));
-    livePill.appendChild(document.createTextNode(room.playing ? "LIVE" : "STANDBY"));
-    top.appendChild(livePill);
+    if (!posterUrl) {
+      const livePill = el("span", `pill ${room.playing ? "emerald" : ""}`);
+      livePill.appendChild(el("span", "dot"));
+      livePill.appendChild(document.createTextNode(room.playing ? "LIVE" : "STANDBY"));
+      top.appendChild(livePill);
+    }
     body.appendChild(top);
     body.appendChild(el("p", "room-card-media", room.mediaTitle || "No stream loaded yet"));
     const codeRow = el("div");
@@ -407,6 +800,16 @@ function renderRoomsGrid(rooms) {
   }
 }
 
+async function allocateRoomCode() {
+  let code = generateRoomCode();
+  for (let i = 0; i < 4; i++) {
+    const check = await getDoc(doc(db, "rooms", code));
+    if (!check.exists()) break;
+    code = generateRoomCode();
+  }
+  return code;
+}
+
 $("join-code-input").addEventListener("input", (e) => {
   e.target.value = normalizeCode(e.target.value);
 });
@@ -424,6 +827,7 @@ $("open-create-btn").addEventListener("click", () => {
   showErrorBox("create-error", "");
   $("create-title-input").value = "";
   $("create-url-input").value = "";
+  $("create-poster-input").value = "";
   $("create-modal").classList.remove("hidden");
 });
 $("create-cancel-btn").addEventListener("click", () => $("create-modal").classList.add("hidden"));
@@ -434,14 +838,10 @@ $("create-confirm-btn").addEventListener("click", async () => {
   try {
     const title = ($("create-title-input").value.trim() || "Watch Lab Session").slice(0, 80);
     const rawUrl = $("create-url-input").value.trim();
+    const rawPoster = $("create-poster-input").value.trim();
     const parsed = rawUrl ? parseMediaUrl(rawUrl) : null;
-
-    let code = generateRoomCode();
-    for (let i = 0; i < 4; i++) {
-      const check = await getDoc(doc(db, "rooms", code));
-      if (!check.exists()) break;
-      code = generateRoomCode();
-    }
+    const posterUrl = safeHttpUrl(rawPoster) || (parsed?.youtubeId ? `https://img.youtube.com/vi/${parsed.youtubeId}/hqdefault.jpg` : "");
+    const code = await allocateRoomCode();
 
     await setDoc(doc(db, "rooms", code), {
       hostUid: currentUser.uid,
@@ -451,6 +851,7 @@ $("create-confirm-btn").addEventListener("click", async () => {
       mediaTitle: parsed ? parsed.suggestedTitle : "",
       mediaType: parsed ? parsed.type : "NONE",
       youtubeId: parsed ? parsed.youtubeId : "",
+      posterUrl: posterUrl.slice(0, 1000),
       playing: false,
       positionMs: 0,
       playbackRate: 1.0,
@@ -509,16 +910,21 @@ function enterRoom(roomCode) {
   teardownRoomListeners();
   activeRoomCode = roomCode;
   activeRoom = null;
+  currentMessages = [];
   lastAppliedSeq = -1;
   loadedMediaKey = "";
   localPosMs = 0;
   localDurMs = 0;
   localDriftMs = 0;
+  isNudgingRate = false;
   syncStatus = "STANDBY";
+  fsChatVisible = true;
+  $("stage-pane").classList.remove("fs-chat-hidden");
 
   history.replaceState(null, "", `?room=${roomCode}`);
   $("room-subtitle").textContent = `LAB // ${roomCode}`;
   showView("room");
+  renderRoomLibrary();
   upsertParticipant(false, false, false, false);
 
   // Room document listener
@@ -532,7 +938,9 @@ function enterRoom(roomCode) {
           return;
         }
         activeRoom = { roomCode: snap.id, ...snap.data() };
+        recordServerAckIfSelfWrite(snap, activeRoom);
         $("room-title").textContent = activeRoom.title || "Watch Lab";
+        $("fs-room-title").textContent = activeRoom.title || "Watch Lab";
         $("media-title-readout").textContent = activeRoom.mediaTitle || "Awaiting source...";
         $("rate-select").value = String(activeRoom.playbackRate || 1);
         handleRoomStateUpdate(activeRoom);
@@ -572,8 +980,9 @@ function enterRoom(roomCode) {
     onSnapshot(
       msgQ,
       (snap) => {
-        const msgs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        renderMessages(msgs);
+        currentMessages = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        renderMessages(currentMessages);
+        renderFullscreenMessages(currentMessages);
       },
       (err) => {
         showToast(err?.message || "Unable to load chat messages.");
@@ -610,6 +1019,9 @@ function teardownRoomListeners() {
 }
 
 async function exitRoom() {
+  if (isFullscreenActive) {
+    await exitFullscreenMode();
+  }
   if (voiceConnected) {
     await leaveVoice();
   }
@@ -646,7 +1058,7 @@ $("copy-link-btn").addEventListener("click", async () => {
   }
 });
 
-// --- Tabs ---
+// --- Room Sidebar Tabs ---
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     const target = btn.dataset.tab;
@@ -654,8 +1066,62 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     $("tab-chat").classList.toggle("hidden", target !== "chat");
     $("tab-voice").classList.toggle("hidden", target !== "voice");
     $("tab-queue").classList.toggle("hidden", target !== "queue");
+    $("tab-library").classList.toggle("hidden", target !== "library");
   });
 });
+
+// --- Fullscreen Mode + Twitch-style Live Chat Overlay ---
+async function enterFullscreenMode() {
+  const pane = $("stage-pane");
+  pane.classList.add("is-fullscreen");
+  isFullscreenActive = true;
+  if (pane.requestFullscreen) {
+    try {
+      await pane.requestFullscreen();
+    } catch {
+      // Fallback CSS fullscreen already applied
+    }
+  }
+  renderFullscreenMessages(currentMessages);
+}
+
+async function exitFullscreenMode() {
+  const pane = $("stage-pane");
+  pane.classList.remove("is-fullscreen");
+  isFullscreenActive = false;
+  if (document.fullscreenElement) {
+    try {
+      await document.exitFullscreen();
+    } catch {}
+  }
+}
+
+document.addEventListener("fullscreenchange", () => {
+  const active = Boolean(document.fullscreenElement);
+  isFullscreenActive = active;
+  $("stage-pane").classList.toggle("is-fullscreen", active);
+  if (active) renderFullscreenMessages(currentMessages);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && isFullscreenActive && !document.fullscreenElement) {
+    exitFullscreenMode();
+  }
+});
+
+$("fullscreen-btn").addEventListener("click", () => {
+  if (isFullscreenActive) exitFullscreenMode();
+  else enterFullscreenMode();
+});
+$("fs-exit-btn").addEventListener("click", exitFullscreenMode);
+
+function setFsChatVisible(visible) {
+  fsChatVisible = visible;
+  $("stage-pane").classList.toggle("fs-chat-hidden", !visible);
+  $("fs-chat-toggle-btn").classList.toggle("active", visible);
+}
+$("fs-chat-toggle-btn").addEventListener("click", () => setFsChatVisible(!fsChatVisible));
+$("fs-chat-hide-btn").addEventListener("click", () => setFsChatVisible(false));
 
 // --- Video Engine (YouTube IFrame + Native Video / HLS.js) ---
 if (window.YT?.Player) {
@@ -733,7 +1199,7 @@ function ensureMediaLoaded(room) {
             if (ev.data === 1 || ev.data === 2) {
               const playing = ev.data === 1;
               const posMs = Math.round((ytPlayer.getCurrentTime?.() || 0) * 1000);
-              const rate = ytPlayer.getPlaybackRate?.() || 1;
+              const rate = Number(activeRoom.playbackRate) || 1.0;
               pushPlaybackState(playing, posMs, rate);
             }
           },
@@ -777,27 +1243,39 @@ function ensureMediaLoaded(room) {
 const nativeVideo = $("native-video");
 nativeVideo.addEventListener("play", () => {
   if (Date.now() < suppressEventsUntilMs || !activeRoom || !syncLockEnabled) return;
-  pushPlaybackState(true, Math.round(nativeVideo.currentTime * 1000), nativeVideo.playbackRate || 1);
+  pushPlaybackState(true, Math.round(nativeVideo.currentTime * 1000), Number(activeRoom.playbackRate) || 1);
 });
 nativeVideo.addEventListener("pause", () => {
   if (Date.now() < suppressEventsUntilMs || !activeRoom || !syncLockEnabled) return;
-  pushPlaybackState(false, Math.round(nativeVideo.currentTime * 1000), nativeVideo.playbackRate || 1);
+  pushPlaybackState(false, Math.round(nativeVideo.currentTime * 1000), Number(activeRoom.playbackRate) || 1);
 });
 nativeVideo.addEventListener("seeked", () => {
   if (Date.now() < suppressEventsUntilMs || !activeRoom || !syncLockEnabled) return;
-  pushPlaybackState(!nativeVideo.paused, Math.round(nativeVideo.currentTime * 1000), nativeVideo.playbackRate || 1);
+  pushPlaybackState(!nativeVideo.paused, Math.round(nativeVideo.currentTime * 1000), Number(activeRoom.playbackRate) || 1);
 });
+
+function setLocalPlaybackRate(rate) {
+  if (activeRoom?.mediaType === "YOUTUBE" && ytPlayer?.setPlaybackRate) {
+    try {
+      ytPlayer.setPlaybackRate(rate);
+    } catch {}
+  } else if (!$("native-video").classList.contains("hidden")) {
+    $("native-video").playbackRate = rate;
+  }
+}
 
 function handleRoomStateUpdate(room) {
   ensureMediaLoaded(room);
   if (room.mediaType === "NONE") {
     syncStatus = "STANDBY";
     localDriftMs = 0;
+    isNudgingRate = false;
     updateTelemetryUi();
     return;
   }
   if (!syncLockEnabled) {
     syncStatus = "DECOUPLED";
+    isNudgingRate = false;
     updateTelemetryUi();
     return;
   }
@@ -817,18 +1295,19 @@ function applyTargetState(room) {
   const targetSec = targetMs / 1000;
   const rate = Math.max(0.25, Math.min(4.0, Number(room.playbackRate) || 1.0));
   suppressEventsUntilMs = Date.now() + 1800;
+  isNudgingRate = false;
   syncStatus = "SYNCING";
 
   if (room.mediaType === "YOUTUBE" && ytPlayer?.seekTo) {
     ytPlayer.setPlaybackRate?.(rate);
     const cur = ytPlayer.getCurrentTime?.() || 0;
-    if (Math.abs(cur - targetSec) > 1.2) ytPlayer.seekTo(targetSec, true);
+    if (Math.abs(cur - targetSec) > 0.65) ytPlayer.seekTo(targetSec, true);
     if (room.playing) ytPlayer.playVideo?.();
     else ytPlayer.pauseVideo?.();
   } else if (room.mediaType !== "NONE") {
     const vid = $("native-video");
     vid.playbackRate = rate;
-    if (Math.abs((vid.currentTime || 0) - targetSec) > 1.2) {
+    if (Math.abs((vid.currentTime || 0) - targetSec) > 0.65) {
       try {
         vid.currentTime = targetSec;
       } catch {}
@@ -843,6 +1322,7 @@ async function pushPlaybackState(playing, positionMs, rate) {
   if (!activeRoomCode || !activeRoom || !currentUser) return;
   const nextSeq = Math.floor(Number(activeRoom.syncSeq) || 0) + 1;
   lastAppliedSeq = nextSeq;
+  const sendStartMs = Date.now();
   try {
     await updateDoc(doc(db, "rooms", activeRoomCode), {
       playing: Boolean(playing),
@@ -853,17 +1333,66 @@ async function pushPlaybackState(playing, positionMs, rate) {
       stateUpdatedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    pendingWriteMidpointMs = Math.round((sendStartMs + Date.now()) / 2);
   } catch (err) {
     console.warn("Playback sync write failed:", err);
   }
 }
 
+// Transport controls (-10s, Play/Pause, +10s)
+function togglePlayPause() {
+  if (!activeRoom || activeRoom.mediaType === "NONE") return;
+  const targetPlaying = !localPlaying;
+  suppressEventsUntilMs = Date.now() + 1200;
+  if (activeRoom.mediaType === "YOUTUBE" && ytPlayer) {
+    if (targetPlaying) ytPlayer.playVideo?.();
+    else ytPlayer.pauseVideo?.();
+  } else {
+    const vid = $("native-video");
+    if (targetPlaying) vid.play().catch(() => {});
+    else vid.pause();
+  }
+  localPlaying = targetPlaying;
+  if (syncLockEnabled) {
+    pushPlaybackState(targetPlaying, localPosMs, Number(activeRoom.playbackRate) || 1.0);
+  }
+  updateTelemetryUi();
+}
+
+function seekRelative(deltaMs) {
+  if (!activeRoom || activeRoom.mediaType === "NONE") return;
+  const maxPos = localDurMs > 0 ? localDurMs : 86400000;
+  const targetMs = Math.max(0, Math.min(maxPos, localPosMs + deltaMs));
+  suppressEventsUntilMs = Date.now() + 1200;
+  if (activeRoom.mediaType === "YOUTUBE" && ytPlayer?.seekTo) {
+    ytPlayer.seekTo(targetMs / 1000, true);
+  } else {
+    try {
+      $("native-video").currentTime = targetMs / 1000;
+    } catch {}
+  }
+  localPosMs = targetMs;
+  if (syncLockEnabled) {
+    pushPlaybackState(localPlaying, targetMs, Number(activeRoom.playbackRate) || 1.0);
+  }
+  updateTelemetryUi();
+}
+
+$("play-pause-btn").addEventListener("click", togglePlayPause);
+$("fs-play-btn").addEventListener("click", togglePlayPause);
+$("rew-btn").addEventListener("click", () => seekRelative(-10000));
+$("fs-rew-btn").addEventListener("click", () => seekRelative(-10000));
+$("fwd-btn").addEventListener("click", () => seekRelative(10000));
+$("fs-fwd-btn").addEventListener("click", () => seekRelative(10000));
+
+// Two-tier adaptive sync telemetry loop
 function startTelemetryLoop() {
   if (telemetryTimer) clearInterval(telemetryTimer);
   telemetryTimer = setInterval(() => {
     if (!activeRoom || activeRoom.mediaType === "NONE") {
       syncStatus = "STANDBY";
       localDriftMs = 0;
+      isNudgingRate = false;
       updateTelemetryUi();
       return;
     }
@@ -883,13 +1412,36 @@ function startTelemetryLoop() {
 
     if (!syncLockEnabled) {
       syncStatus = "DECOUPLED";
+      isNudgingRate = false;
     } else {
       const expected = expectedRoomPositionMs(activeRoom);
+      const nominalRate = Math.max(0.25, Math.min(4.0, Number(activeRoom.playbackRate) || 1.0));
       localDriftMs = localPosMs - expected;
-      syncStatus = Math.abs(localDriftMs) <= 1200 ? "LOCKED" : "DRIFT";
-      if (Math.abs(localDriftMs) > 2400 && Date.now() - lastAutoCorrectMs > 3800) {
-        lastAutoCorrectMs = Date.now();
-        applyTargetState(activeRoom);
+      const absDrift = Math.abs(localDriftMs);
+      const playStateMismatch = Boolean(activeRoom.playing) !== Boolean(localPlaying);
+
+      if (playStateMismatch || (!activeRoom.playing && absDrift > 500) || absDrift > 1800) {
+        syncStatus = "DRIFT";
+        isNudgingRate = false;
+        if (Date.now() - lastAutoCorrectMs > 2500) {
+          lastAutoCorrectMs = Date.now();
+          applyTargetState(activeRoom);
+        }
+      } else if (activeRoom.playing && absDrift > 350) {
+        // Tier 1: smooth micro-nudge playback rate (±6%) so audio never stutters
+        syncStatus = "NUDGING";
+        const nudgeFactor = localDriftMs > 0 ? 0.94 : 1.06;
+        // Native HTML5/HLS supports arbitrary rates cleanly; YouTube rounds to presets so only nudge on native/HLS
+        if (activeRoom.mediaType !== "YOUTUBE") {
+          setLocalPlaybackRate(Number((nominalRate * nudgeFactor).toFixed(2)));
+          isNudgingRate = true;
+        }
+      } else {
+        if (isNudgingRate) {
+          setLocalPlaybackRate(nominalRate);
+          isNudgingRate = false;
+        }
+        syncStatus = "LOCKED";
       }
     }
     updateTelemetryUi();
@@ -897,25 +1449,41 @@ function startTelemetryLoop() {
 }
 
 function updateTelemetryUi() {
-  const pill = $("sync-status-pill");
   const colorClass =
     syncStatus === "LOCKED"
       ? "emerald"
-      : syncStatus === "DRIFT"
-        ? "amber"
-        : syncStatus === "SYNCING"
-          ? "cyan"
-          : "";
+      : syncStatus === "NUDGING"
+        ? "cyan"
+        : syncStatus === "DRIFT"
+          ? "amber"
+          : syncStatus === "SYNCING"
+            ? "cyan"
+            : "";
+  const label = syncStatus === "DECOUPLED" ? "FREE" : syncStatus === "NUDGING" ? "NUDGE" : syncStatus;
+
+  const pill = $("sync-status-pill");
   pill.className = `pill ${colorClass}`;
-  pill.replaceChildren(el("span", "dot"), document.createTextNode(syncStatus === "DECOUPLED" ? "FREE" : syncStatus));
-  $("drift-readout").textContent = formatDrift(localDriftMs);
-  $("drift-readout").style.color =
+  pill.replaceChildren(el("span", "dot"), document.createTextNode(label));
+
+  const fsPill = $("fs-sync-pill");
+  fsPill.className = `pill ${colorClass}`;
+  fsPill.replaceChildren(el("span", "dot"), document.createTextNode(label));
+
+  const driftText = formatDrift(localDriftMs);
+  const driftColor =
     syncStatus === "LOCKED"
       ? "var(--emerald)"
       : syncStatus === "DRIFT"
         ? "var(--amber)"
         : "var(--cyan)";
+  $("drift-readout").textContent = driftText;
+  $("drift-readout").style.color = driftColor;
+  $("fs-drift-readout").textContent = driftText;
+  $("fs-drift-readout").style.color = driftColor;
+
   $("timecode-readout").textContent = `${formatTimecode(localPosMs, true)} / ${formatTimecode(localDurMs)}`;
+  $("play-pause-btn").textContent = localPlaying ? "⏸" : "▶";
+  $("fs-play-btn").textContent = localPlaying ? "⏸" : "▶";
 }
 
 // Animated dual-wave phase lock oscilloscope
@@ -935,7 +1503,7 @@ function drawPhaseWave() {
 
     const midY = h / 2;
     const amp = h * 0.34;
-    ctx.strokeStyle = "#1d2635";
+    ctx.strokeStyle = "#1d2636";
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, midY);
@@ -943,7 +1511,7 @@ function drawPhaseWave() {
     ctx.stroke();
 
     phaseAnimPhase += localPlaying ? 0.08 : 0.025;
-    const phaseShift = Math.max(-1, Math.min(1, localDriftMs / 2000)) * Math.PI * 0.85;
+    const phaseShift = Math.max(-1, Math.min(1, localDriftMs / 1800)) * Math.PI * 0.85;
     const freq = 2.6 * Math.PI * 2;
     const steps = 48;
 
@@ -970,9 +1538,9 @@ function drawPhaseWave() {
         ? "#10b981"
         : syncStatus === "DRIFT"
           ? "#f59e0b"
-          : syncStatus === "SYNCING"
+          : syncStatus === "NUDGING" || syncStatus === "SYNCING"
             ? "#00d4ff"
-            : "#6b7c93";
+            : "#6c7e96";
     strokeWave(peerColor, phaseShift, 1);
   }
   requestAnimationFrame(drawPhaseWave);
@@ -981,19 +1549,21 @@ requestAnimationFrame(drawPhaseWave);
 
 $("rate-select").addEventListener("change", (e) => {
   const rate = Number(e.target.value) || 1;
-  if (activeRoom?.mediaType === "YOUTUBE") ytPlayer?.setPlaybackRate?.(rate);
-  else $("native-video").playbackRate = rate;
+  isNudgingRate = false;
+  setLocalPlaybackRate(rate);
   if (syncLockEnabled) pushPlaybackState(localPlaying, localPosMs, rate);
 });
 
-$("resync-btn").addEventListener("click", () => {
+function manualResync() {
   if (!activeRoom || activeRoom.mediaType === "NONE") return;
   syncLockEnabled = true;
   $("synclock-btn").textContent = "Sync: ON";
   $("synclock-btn").classList.add("active-cyan");
   applyTargetState(activeRoom);
   showToast("Phase re-locked");
-});
+}
+$("resync-btn").addEventListener("click", manualResync);
+$("fs-resync-btn").addEventListener("click", manualResync);
 
 $("synclock-btn").addEventListener("click", () => {
   syncLockEnabled = !syncLockEnabled;
@@ -1015,7 +1585,7 @@ function renderPresets() {
     row.appendChild(el("span", "pill cyan", preset.type));
     row.addEventListener("click", async () => {
       try {
-        await loadMediaLink(preset.url, preset.title);
+        await loadMediaLink(preset.url, preset.title, preset.posterUrl || "");
         $("load-modal").classList.add("hidden");
       } catch (err) {
         showErrorBox("load-error", err.message || "Unable to load preset.");
@@ -1030,6 +1600,7 @@ const openLoadModal = () => {
   showErrorBox("load-error", "");
   $("load-url-input").value = "";
   $("load-title-input").value = "";
+  $("load-poster-input").value = "";
   $("load-modal").classList.remove("hidden");
 };
 $("open-load-btn").addEventListener("click", openLoadModal);
@@ -1039,7 +1610,11 @@ $("load-close-btn").addEventListener("click", () => $("load-modal").classList.ad
 
 $("load-now-btn").addEventListener("click", async () => {
   try {
-    await loadMediaLink($("load-url-input").value, $("load-title-input").value);
+    await loadMediaLink(
+      $("load-url-input").value,
+      $("load-title-input").value,
+      $("load-poster-input").value
+    );
     $("load-modal").classList.add("hidden");
   } catch (err) {
     showErrorBox("load-error", err.message);
@@ -1048,33 +1623,47 @@ $("load-now-btn").addEventListener("click", async () => {
 
 $("load-queue-btn").addEventListener("click", async () => {
   try {
-    const parsed = parseMediaUrl($("load-url-input").value, $("load-title-input").value);
-    await addDoc(collection(db, "rooms", activeRoomCode, "queue"), {
-      addedByUid: currentUser.uid,
-      addedByName: displayName(),
-      mediaUrl: parsed.normalizedUrl,
-      mediaTitle: parsed.suggestedTitle,
-      mediaType: parsed.type,
-      youtubeId: parsed.youtubeId,
-      createdAt: serverTimestamp(),
-    });
+    await enqueueMediaLink(
+      $("load-url-input").value,
+      $("load-title-input").value,
+      $("load-poster-input").value
+    );
     $("load-modal").classList.add("hidden");
-    showToast(`Queued ${parsed.suggestedTitle}`);
   } catch (err) {
     showErrorBox("load-error", err.message);
   }
 });
 
-async function loadMediaLink(rawUrl, customTitle = "") {
+async function enqueueMediaLink(rawUrl, customTitle = "", customPoster = "") {
+  if (!activeRoomCode || !currentUser) return;
+  const parsed = parseMediaUrl(rawUrl, customTitle);
+  const posterUrl = safeHttpUrl(customPoster) || (parsed.youtubeId ? `https://img.youtube.com/vi/${parsed.youtubeId}/hqdefault.jpg` : "");
+  await addDoc(collection(db, "rooms", activeRoomCode, "queue"), {
+    addedByUid: currentUser.uid,
+    addedByName: displayName(),
+    mediaUrl: parsed.normalizedUrl,
+    mediaTitle: parsed.suggestedTitle,
+    mediaType: parsed.type,
+    youtubeId: parsed.youtubeId,
+    posterUrl: posterUrl.slice(0, 1000),
+    createdAt: serverTimestamp(),
+  });
+  showToast(`Queued ${parsed.suggestedTitle}`);
+}
+
+async function loadMediaLink(rawUrl, customTitle = "", customPoster = "") {
   if (!activeRoomCode || !activeRoom || !currentUser) return;
   const parsed = parseMediaUrl(rawUrl, customTitle);
+  const posterUrl = safeHttpUrl(customPoster) || (parsed.youtubeId ? `https://img.youtube.com/vi/${parsed.youtubeId}/hqdefault.jpg` : "");
   const nextSeq = Math.floor(Number(activeRoom.syncSeq) || 0) + 1;
   lastAppliedSeq = nextSeq;
+  const sendStartMs = Date.now();
   await updateDoc(doc(db, "rooms", activeRoomCode), {
     mediaUrl: parsed.normalizedUrl,
     mediaTitle: parsed.suggestedTitle,
     mediaType: parsed.type,
     youtubeId: parsed.youtubeId,
+    posterUrl: posterUrl.slice(0, 1000),
     playing: true,
     positionMs: 0,
     playbackRate: 1.0,
@@ -1083,16 +1672,63 @@ async function loadMediaLink(rawUrl, customTitle = "") {
     stateUpdatedAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  pendingWriteMidpointMs = Math.round((sendStartMs + Date.now()) / 2);
   await sendSystemMessage(activeRoomCode, `Loaded [${parsed.type}] ${parsed.suggestedTitle}`);
   showToast(`Loaded ${parsed.suggestedTitle}`);
 }
 
-// --- Chat ---
+// --- Stickers Picker ---
+function buildStickerStrip(containerId, onPick) {
+  const host = $(containerId);
+  if (!host) return;
+  host.replaceChildren();
+  for (const s of STICKERS) {
+    const btn = el("button", "sticker-tile");
+    btn.style.setProperty("--sticker-color", s.accent);
+    btn.title = s.label;
+    btn.appendChild(el("span", "g", s.glyph));
+    btn.appendChild(el("span", "l", s.label));
+    btn.addEventListener("click", () => onPick(s));
+    host.appendChild(btn);
+  }
+}
+
+buildStickerStrip("chat-sticker-strip", async (s) => {
+  $("chat-sticker-strip").classList.add("hidden");
+  $("chat-sticker-btn").classList.remove("active");
+  await sendSticker(s);
+});
+
+buildStickerStrip("fs-sticker-strip", async (s) => {
+  $("fs-sticker-strip").classList.add("hidden");
+  $("fs-sticker-btn").classList.remove("active");
+  await sendSticker(s);
+});
+
+$("chat-sticker-btn").addEventListener("click", () => {
+  const hidden = $("chat-sticker-strip").classList.toggle("hidden");
+  $("chat-sticker-btn").classList.toggle("active", !hidden);
+});
+
+$("fs-sticker-btn").addEventListener("click", () => {
+  const hidden = $("fs-sticker-strip").classList.toggle("hidden");
+  $("fs-sticker-btn").classList.toggle("active", !hidden);
+});
+
+function createStickerBubble(sticker, compact = false) {
+  const bubble = el("div", `sticker-bubble ${compact ? "compact" : ""}`);
+  bubble.style.setProperty("--sticker-color", sticker.accent);
+  bubble.appendChild(el("span", "sticker-glyph", sticker.glyph));
+  bubble.appendChild(el("span", "sticker-label", sticker.label));
+  return bubble;
+}
+
+// --- Chat & Fullscreen Twitch-style Overlay ---
 function renderMessages(messages) {
   const list = $("messages-list");
   list.replaceChildren();
   if (messages.length === 0) {
-    const empty = el("div", "micro", "TELEMETRY LOG EMPTY · SEND FIRST MESSAGE");
+    const empty = el("div", "micro", "TELEMETRY LOG EMPTY · SEND FIRST MESSAGE OR STICKER");
     empty.style.color = "var(--ink-muted)";
     empty.style.textAlign = "center";
     empty.style.padding = "28px 0";
@@ -1117,22 +1753,70 @@ function renderMessages(messages) {
       head.appendChild(nameEl);
       head.appendChild(el("span", "", timeStr)).style.color = "var(--ink-muted)";
       box.appendChild(head);
-      box.appendChild(el("p", "chat-msg-text", msg.text));
+
+      const sticker = msg.kind === "STICKER" ? findSticker(msg.stickerId) : null;
+      if (sticker) {
+        box.appendChild(createStickerBubble(sticker, false));
+      } else {
+        box.appendChild(el("p", "chat-msg-text", msg.text));
+      }
+
       if (msg.hasTimestamp) {
         const chip = el("button", "ts-chip", `⏱ JUMP ${formatTimecode(msg.videoPositionMs)}`);
-        chip.addEventListener("click", () => {
-          const target = Math.max(0, Number(msg.videoPositionMs) || 0);
-          suppressEventsUntilMs = Date.now() + 1200;
-          if (activeRoom?.mediaType === "YOUTUBE") ytPlayer?.seekTo?.(target / 1000, true);
-          else $("native-video").currentTime = target / 1000;
-          if (syncLockEnabled) pushPlaybackState(localPlaying, target, localRate);
-        });
+        chip.addEventListener("click", () => jumpToTimestamp(msg.videoPositionMs));
         box.appendChild(chip);
       }
       list.appendChild(box);
     }
   }
   list.scrollTop = list.scrollHeight;
+}
+
+function renderFullscreenMessages(messages) {
+  const list = $("fs-messages-list");
+  if (!list) return;
+  list.replaceChildren();
+  const tail = messages.slice(-60);
+  for (const msg of tail) {
+    if (msg.kind === "SYSTEM") {
+      list.appendChild(el("div", "fs-sys-msg", `SYS // ${msg.text}`));
+      continue;
+    }
+    const isSelf = msg.senderUid === currentUser?.uid;
+    const row = el("div", "fs-msg");
+    const author = el("span", "fs-msg-author", `${msg.senderName || "Observer"}:`);
+    author.style.color = isSelf ? "var(--cyan)" : "var(--emerald)";
+    row.appendChild(author);
+
+    const sticker = msg.kind === "STICKER" ? findSticker(msg.stickerId) : null;
+    if (sticker) {
+      row.appendChild(document.createElement("br"));
+      row.appendChild(createStickerBubble(sticker, true));
+    } else {
+      row.appendChild(document.createTextNode(msg.text || ""));
+    }
+    if (msg.hasTimestamp) {
+      const chip = el("button", "ts-chip", `⏱ ${formatTimecode(msg.videoPositionMs)}`);
+      chip.style.marginLeft = "6px";
+      chip.addEventListener("click", () => jumpToTimestamp(msg.videoPositionMs));
+      row.appendChild(chip);
+    }
+    list.appendChild(row);
+  }
+  list.scrollTop = list.scrollHeight;
+}
+
+function jumpToTimestamp(ms) {
+  const target = Math.max(0, Number(ms) || 0);
+  suppressEventsUntilMs = Date.now() + 1200;
+  if (activeRoom?.mediaType === "YOUTUBE") ytPlayer?.seekTo?.(target / 1000, true);
+  else {
+    try {
+      $("native-video").currentTime = target / 1000;
+    } catch {}
+  }
+  localPosMs = target;
+  if (syncLockEnabled) pushPlaybackState(localPlaying, target, Number(activeRoom?.playbackRate) || 1);
 }
 
 async function sendSystemMessage(roomCode, text) {
@@ -1149,14 +1833,38 @@ async function sendSystemMessage(roomCode, text) {
   });
 }
 
-async function sendChat() {
-  const input = $("chat-input");
+async function sendSticker(sticker) {
+  if (!activeRoomCode || !currentUser || !sticker) return;
+  try {
+    await addDoc(collection(db, "rooms", activeRoomCode, "messages"), {
+      senderUid: currentUser.uid,
+      senderName: displayName(),
+      senderPhotoUrl: photoUrl(),
+      text: `[Sticker: ${sticker.label}]`,
+      kind: "STICKER",
+      stickerId: sticker.id,
+      hasTimestamp: false,
+      videoPositionMs: 0,
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    showToast(err?.message || "Failed to send sticker.");
+  }
+}
+
+async function sendChat(fromFullscreen = false) {
+  const input = $(fromFullscreen ? "fs-chat-input" : "chat-input");
   const text = input.value.trim();
   if (!text || !activeRoomCode || !currentUser) return;
   input.value = "";
-  const attach = attachTimestamp;
-  attachTimestamp = false;
-  $("attach-ts-btn").style.color = "var(--ink-secondary)";
+  const attach = fromFullscreen ? fsAttachTimestamp : attachTimestamp;
+  if (fromFullscreen) {
+    fsAttachTimestamp = false;
+    $("fs-ts-btn").classList.remove("active");
+  } else {
+    attachTimestamp = false;
+    $("attach-ts-btn").classList.remove("active");
+  }
   try {
     await addDoc(collection(db, "rooms", activeRoomCode, "messages"), {
       senderUid: currentUser.uid,
@@ -1176,14 +1884,25 @@ async function sendChat() {
 
 $("attach-ts-btn").addEventListener("click", () => {
   attachTimestamp = !attachTimestamp;
-  $("attach-ts-btn").style.color = attachTimestamp ? "var(--emerald)" : "var(--ink-secondary)";
+  $("attach-ts-btn").classList.toggle("active", attachTimestamp);
   $("chat-input").placeholder = attachTimestamp
     ? `Note at ${formatTimecode(localPosMs)}...`
     : "Transmit message...";
 });
-$("chat-send-btn").addEventListener("click", sendChat);
+$("fs-ts-btn").addEventListener("click", () => {
+  fsAttachTimestamp = !fsAttachTimestamp;
+  $("fs-ts-btn").classList.toggle("active", fsAttachTimestamp);
+  $("fs-chat-input").placeholder = fsAttachTimestamp
+    ? `Note at ${formatTimecode(localPosMs)}...`
+    : "Send live message...";
+});
+$("chat-send-btn").addEventListener("click", () => sendChat(false));
 $("chat-input").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") sendChat();
+  if (e.key === "Enter") sendChat(false);
+});
+$("fs-chat-send-btn").addEventListener("click", () => sendChat(true));
+$("fs-chat-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") sendChat(true);
 });
 
 // --- Queue ---
@@ -1200,9 +1919,10 @@ function renderQueue(items) {
   }
   for (const item of items) {
     const row = el("div", "queue-item");
-    if (item.mediaType === "YOUTUBE" && /^[a-zA-Z0-9_-]{11}$/.test(item.youtubeId || "")) {
+    const poster = resolvedPosterUrl(item);
+    if (poster) {
       const img = el("img", "queue-thumb");
-      img.src = `https://img.youtube.com/vi/${item.youtubeId}/hqdefault.jpg`;
+      img.src = poster;
       img.alt = item.mediaTitle;
       row.appendChild(img);
     }
@@ -1223,7 +1943,7 @@ function renderQueue(items) {
     const playBtn = el("button", "btn-outline", "Play");
     playBtn.addEventListener("click", async () => {
       try {
-        await loadMediaLink(item.mediaUrl, item.mediaTitle);
+        await loadMediaLink(item.mediaUrl, item.mediaTitle, poster);
         if (canRemove) {
           await deleteDoc(doc(db, "rooms", activeRoomCode, "queue", item.id));
         }

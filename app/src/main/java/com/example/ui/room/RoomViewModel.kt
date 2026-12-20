@@ -3,10 +3,13 @@ package com.example.ui.room
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.LibraryCategory
+import com.example.data.LibraryItem
 import com.example.data.LocalPlayerTelemetry
 import com.example.data.MediaSourceType
 import com.example.data.MediaUrlParser
 import com.example.data.Participant
+import com.example.data.PhaseSyncSticker
 import com.example.data.QueueItem
 import com.example.data.RoomMessage
 import com.example.data.RoomRepository
@@ -78,6 +81,15 @@ class RoomViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    val libraryItems: StateFlow<List<LibraryItem>> = repository.observeLibrary(currentUserId)
+        .catch { err ->
+            val fsErr = generateSequence(err) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (fsErr == null && err is CancellationException) throw err
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
     private val _localTelemetry = MutableStateFlow(LocalPlayerTelemetry())
     val localTelemetry: StateFlow<LocalPlayerTelemetry> = _localTelemetry.asStateFlow()
 
@@ -99,6 +111,7 @@ class RoomViewModel(
     private val commandCounter = AtomicLong(1L)
     private var lastAppliedSeq = -1L
     private var lastAutoCorrectAtMs = 0L
+    private var isNudgingRate = false
 
     init {
         viewModelScope.launch {
@@ -152,7 +165,8 @@ class RoomViewModel(
 
         if (isInitialJoin || (isNewSeq && fromPeer)) {
             lastAppliedSeq = incoming.syncSeq
-            val targetPos = incoming.expectedPositionMs()
+            isNudgingRate = false
+            val targetPos = incoming.expectedPositionMs(serverClockOffsetMs = repository.serverClockOffsetMs)
             _syncStatus.value = SyncLockStatus.SYNCING
             _playerCommand.value = if (incoming.playing) {
                 PlayerCommand.PlayAt(commandCounter.incrementAndGet(), targetPos, incoming.playbackRate)
@@ -177,26 +191,46 @@ class RoomViewModel(
             return
         }
 
-        val expected = currentRoom.expectedPositionMs()
+        val expected = currentRoom.expectedPositionMs(serverClockOffsetMs = repository.serverClockOffsetMs)
         val delta = telemetry.positionMs - expected
         _driftMs.value = delta
 
         val absDelta = abs(delta)
+        val now = System.currentTimeMillis()
+        val nominalRate = currentRoom.playbackRate.coerceIn(0.25, 4.0)
+
         val status = when {
             telemetry.buffering -> SyncLockStatus.SYNCING
-            absDelta <= 1200L -> SyncLockStatus.LOCKED
+            absDelta <= 350L -> {
+                if (isNudgingRate) {
+                    isNudgingRate = false
+                    _playerCommand.value = PlayerCommand.SetRate(commandCounter.incrementAndGet(), nominalRate)
+                }
+                SyncLockStatus.LOCKED
+            }
+            absDelta <= 1800L && currentRoom.playing && telemetry.ready -> {
+                if (now - lastAutoCorrectAtMs > 1200L) {
+                    lastAutoCorrectAtMs = now
+                    isNudgingRate = true
+                    val factor = if (delta < 0L) 1.06 else 0.94
+                    val nudgeRate = (nominalRate * factor).coerceIn(0.5, 2.0)
+                    _playerCommand.value = PlayerCommand.SetRate(commandCounter.incrementAndGet(), nudgeRate)
+                }
+                SyncLockStatus.NUDGING
+            }
             else -> SyncLockStatus.DRIFT
         }
         _syncStatus.value = status
 
-        // Gentle automatic phase-lock correction when drifted > 2.2s and player is ready
-        val now = System.currentTimeMillis()
-        if (telemetry.ready && absDelta > 2200L && now - lastAutoCorrectAtMs > 3500L) {
+        // Hard phase re-lock if drifted > 1.8s (or paused mismatch > 500ms)
+        val pausedMismatch = !currentRoom.playing && absDelta > 500L
+        if (telemetry.ready && (absDelta > 1800L || pausedMismatch) && now - lastAutoCorrectAtMs > 2400L) {
             lastAutoCorrectAtMs = now
+            isNudgingRate = false
             _playerCommand.value = if (currentRoom.playing) {
-                PlayerCommand.PlayAt(commandCounter.incrementAndGet(), expected, currentRoom.playbackRate)
+                PlayerCommand.PlayAt(commandCounter.incrementAndGet(), expected, nominalRate)
             } else {
-                PlayerCommand.PauseAt(commandCounter.incrementAndGet(), expected, currentRoom.playbackRate)
+                PlayerCommand.PauseAt(commandCounter.incrementAndGet(), expected, nominalRate)
             }
         }
     }
@@ -231,7 +265,8 @@ class RoomViewModel(
         val currentRoom = _room.value ?: return
         if (currentRoom.parsedMediaType == MediaSourceType.NONE) return
         _syncLockEnabled.value = true
-        val target = currentRoom.expectedPositionMs()
+        isNudgingRate = false
+        val target = currentRoom.expectedPositionMs(serverClockOffsetMs = repository.serverClockOffsetMs)
         _syncStatus.value = SyncLockStatus.SYNCING
         lastAutoCorrectAtMs = System.currentTimeMillis()
         _playerCommand.value = if (currentRoom.playing) {
@@ -240,6 +275,26 @@ class RoomViewModel(
             PlayerCommand.PauseAt(commandCounter.incrementAndGet(), target, currentRoom.playbackRate)
         }
         _toastMessage.value = "Phase re-locked"
+    }
+
+    fun togglePlayPause() {
+        val currentRoom = _room.value ?: return
+        if (currentRoom.parsedMediaType == MediaSourceType.NONE) return
+        val nextPlaying = !_localTelemetry.value.playing
+        val pos = _localTelemetry.value.positionMs
+        val rate = currentRoom.playbackRate
+        isNudgingRate = false
+        _playerCommand.value = if (nextPlaying) {
+            PlayerCommand.PlayAt(commandCounter.incrementAndGet(), pos, rate)
+        } else {
+            PlayerCommand.PauseAt(commandCounter.incrementAndGet(), pos, rate)
+        }
+        onUserPlayStateChanged(nextPlaying, pos, rate)
+    }
+
+    fun seekRelative(deltaMs: Long) {
+        val target = (_localTelemetry.value.positionMs + deltaMs).coerceAtLeast(0L)
+        jumpToPosition(target)
     }
 
     fun toggleSyncLock() {
@@ -289,7 +344,12 @@ class RoomViewModel(
         }
     }
 
-    fun loadMediaLink(rawUrl: String, customTitle: String = "", onResult: (Result<Unit>) -> Unit = {}) {
+    fun loadMediaLink(
+        rawUrl: String,
+        customTitle: String = "",
+        posterUrl: String = "",
+        onResult: (Result<Unit>) -> Unit = {}
+    ) {
         val parsed = MediaUrlParser.parse(rawUrl, customTitle).getOrElse { err ->
             onResult(Result.failure(err))
             _toastMessage.value = err.message
@@ -297,8 +357,9 @@ class RoomViewModel(
         }
         val nextSeq = (_room.value?.syncSeq ?: 0L) + 1L
         lastAppliedSeq = nextSeq
+        isNudgingRate = false
         viewModelScope.launch {
-            val res = repository.loadMedia(roomCode, parsed, nextSeq, autoPlay = true)
+            val res = repository.loadMedia(roomCode, parsed, nextSeq, autoPlay = true, posterUrl = posterUrl)
             onResult(res)
             res.onSuccess {
                 _toastMessage.value = "Loaded ${parsed.suggestedTitle}"
@@ -308,14 +369,19 @@ class RoomViewModel(
         }
     }
 
-    fun enqueueMediaLink(rawUrl: String, customTitle: String = "", onResult: (Result<Unit>) -> Unit = {}) {
+    fun enqueueMediaLink(
+        rawUrl: String,
+        customTitle: String = "",
+        posterUrl: String = "",
+        onResult: (Result<Unit>) -> Unit = {}
+    ) {
         val parsed = MediaUrlParser.parse(rawUrl, customTitle).getOrElse { err ->
             onResult(Result.failure(err))
             _toastMessage.value = err.message
             return
         }
         viewModelScope.launch {
-            val res = repository.addToQueue(roomCode, parsed)
+            val res = repository.addToQueue(roomCode, parsed, posterUrl)
             onResult(res)
             res.onSuccess {
                 _toastMessage.value = "Queued ${parsed.suggestedTitle}"
@@ -325,9 +391,42 @@ class RoomViewModel(
         }
     }
 
+    fun loadFromLibrary(item: LibraryItem) {
+        loadMediaLink(item.mediaUrl, item.title, item.resolvedPosterUrl)
+    }
+
+    fun enqueueFromLibrary(item: LibraryItem) {
+        enqueueMediaLink(item.mediaUrl, item.title, item.resolvedPosterUrl)
+    }
+
+    fun addLibraryItem(
+        title: String,
+        url: String,
+        posterUrl: String,
+        category: LibraryCategory,
+        note: String
+    ) {
+        viewModelScope.launch {
+            repository.addLibraryItem(title, url, posterUrl, category, note)
+                .onSuccess { _toastMessage.value = "Saved to Library" }
+                .onFailure { err ->
+                    _toastMessage.value = extractFirestoreMessage(err, "Failed to save to library.")
+                }
+        }
+    }
+
+    fun deleteLibraryItem(item: LibraryItem) {
+        viewModelScope.launch {
+            repository.deleteLibraryItem(item.id)
+                .onFailure { err ->
+                    _toastMessage.value = extractFirestoreMessage(err, "Failed to remove item.")
+                }
+        }
+    }
+
     fun playFromQueue(item: QueueItem) {
         val canRemove = item.addedByUid == currentUserId || _room.value?.hostUid == currentUserId
-        loadMediaLink(item.mediaUrl, item.mediaTitle) { res ->
+        loadMediaLink(item.mediaUrl, item.mediaTitle, item.resolvedPosterUrl) { res ->
             if (res.isSuccess && canRemove) {
                 viewModelScope.launch { repository.removeFromQueue(roomCode, item.id) }
             }
@@ -350,6 +449,20 @@ class RoomViewModel(
                 .onFailure { err ->
                     _toastMessage.value = extractFirestoreMessage(err, "Message failed to send.")
                 }
+        }
+    }
+
+    fun sendSticker(sticker: PhaseSyncSticker) {
+        viewModelScope.launch {
+            repository.sendMessage(
+                roomCode = roomCode,
+                text = "[Sticker: ${sticker.label}]",
+                kind = "STICKER",
+                videoPositionMs = null,
+                stickerId = sticker.id
+            ).onFailure { err ->
+                _toastMessage.value = extractFirestoreMessage(err, "Sticker failed to send.")
+            }
         }
     }
 

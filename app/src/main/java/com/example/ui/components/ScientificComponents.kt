@@ -92,6 +92,7 @@ fun PhaseLockWaveCanvas(
     val refColor = MaterialTheme.colorScheme.primary
     val peerColor = when (status) {
         SyncLockStatus.LOCKED -> MaterialTheme.colorScheme.secondary
+        SyncLockStatus.NUDGING -> MaterialTheme.colorScheme.primary
         SyncLockStatus.DRIFT -> MaterialTheme.colorScheme.tertiary
         SyncLockStatus.SYNCING -> MaterialTheme.colorScheme.primary
         SyncLockStatus.DECOUPLED -> MaterialTheme.colorScheme.onSurfaceVariant

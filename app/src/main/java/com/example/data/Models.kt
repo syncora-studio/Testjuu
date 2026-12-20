@@ -12,6 +12,18 @@ sealed interface UiState<out T> {
     data class Error(val message: String) : UiState<Nothing>
 }
 
+enum class LibraryCategory(val wire: String, val label: String) {
+    MOVIE("MOVIE", "Movie"),
+    SERIES("SERIES", "Series"),
+    VIDEO("VIDEO", "Video"),
+    STREAM("STREAM", "Stream");
+
+    companion object {
+        fun fromWire(value: String?): LibraryCategory =
+            entries.firstOrNull { it.wire.equals(value, ignoreCase = true) } ?: MOVIE
+    }
+}
+
 @Keep
 @IgnoreExtraProperties
 data class UserProfile(
@@ -26,6 +38,37 @@ data class UserProfile(
 
 @Keep
 @IgnoreExtraProperties
+data class LibraryItem(
+    @DocumentId val id: String = "",
+    val ownerUid: String = "",
+    val title: String = "",
+    val mediaUrl: String = "",
+    val posterUrl: String = "",
+    val mediaType: String = MediaSourceType.YOUTUBE.wire,
+    val youtubeId: String = "",
+    val category: String = LibraryCategory.MOVIE.wire,
+    val note: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val parsedMediaType: MediaSourceType
+        get() = MediaSourceType.fromWire(mediaType)
+
+    val parsedCategory: LibraryCategory
+        get() = LibraryCategory.fromWire(category)
+
+    val resolvedPosterUrl: String
+        get() = posterUrl.ifBlank {
+            if (parsedMediaType == MediaSourceType.YOUTUBE && youtubeId.isNotBlank()) {
+                MediaUrlParser.youtubeThumbnailUrl(youtubeId).orEmpty()
+            } else {
+                ""
+            }
+        }
+}
+
+@Keep
+@IgnoreExtraProperties
 data class WatchRoom(
     @DocumentId val roomCode: String = "",
     val hostUid: String = "",
@@ -35,6 +78,7 @@ data class WatchRoom(
     val mediaTitle: String = "",
     val mediaType: String = MediaSourceType.NONE.wire,
     val youtubeId: String = "",
+    val posterUrl: String = "",
     val playing: Boolean = false,
     val positionMs: Long = 0L,
     val playbackRate: Double = 1.0,
@@ -47,13 +91,26 @@ data class WatchRoom(
     val parsedMediaType: MediaSourceType
         get() = MediaSourceType.fromWire(mediaType)
 
+    val resolvedPosterUrl: String
+        get() = posterUrl.ifBlank {
+            if (parsedMediaType == MediaSourceType.YOUTUBE && youtubeId.isNotBlank()) {
+                MediaUrlParser.youtubeThumbnailUrl(youtubeId).orEmpty()
+            } else {
+                ""
+            }
+        }
+
     /**
-     * Computes expected playback position in ms at [nowMs] using authoritative wall-clock delta.
+     * Computes expected playback position in ms using server-clock-offset compensation.
      */
-    fun expectedPositionMs(nowMs: Long = System.currentTimeMillis()): Long {
+    fun expectedPositionMs(
+        nowLocalMs: Long = System.currentTimeMillis(),
+        serverClockOffsetMs: Long = 0L
+    ): Long {
         if (!playing) return positionMs.coerceAtLeast(0L)
-        val anchorMs = stateUpdatedAt?.toDate()?.time ?: nowMs
-        val elapsedMs = (nowMs - anchorMs).coerceAtLeast(0L)
+        val anchorMs = stateUpdatedAt?.toDate()?.time ?: (nowLocalMs + serverClockOffsetMs)
+        val estimatedServerNowMs = nowLocalMs + serverClockOffsetMs
+        val elapsedMs = (estimatedServerNowMs - anchorMs).coerceAtLeast(0L)
         val scaled = (elapsedMs * playbackRate.coerceIn(0.25, 4.0)).toLong()
         return (positionMs + scaled).coerceIn(0L, 86_400_000L)
     }
@@ -82,6 +139,7 @@ data class RoomMessage(
     val senderPhotoUrl: String = "",
     val text: String = "",
     val kind: String = "CHAT",
+    val stickerId: String = "",
     val hasTimestamp: Boolean = false,
     val videoPositionMs: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null
@@ -97,10 +155,20 @@ data class QueueItem(
     val mediaTitle: String = "",
     val mediaType: String = MediaSourceType.YOUTUBE.wire,
     val youtubeId: String = "",
+    val posterUrl: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
 ) {
     val parsedMediaType: MediaSourceType
         get() = MediaSourceType.fromWire(mediaType)
+
+    val resolvedPosterUrl: String
+        get() = posterUrl.ifBlank {
+            if (parsedMediaType == MediaSourceType.YOUTUBE && youtubeId.isNotBlank()) {
+                MediaUrlParser.youtubeThumbnailUrl(youtubeId).orEmpty()
+            } else {
+                ""
+            }
+        }
 }
 
 @Keep
@@ -120,6 +188,7 @@ data class VoiceSignal(
 enum class SyncLockStatus(val label: String) {
     STANDBY("STANDBY"),
     LOCKED("LOCKED"),
+    NUDGING("NUDGE"),
     DRIFT("DRIFT"),
     SYNCING("SYNCING"),
     DECOUPLED("FREE")

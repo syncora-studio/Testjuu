@@ -296,4 +296,71 @@ test("Room subcollections: participants, messages, queue, and private WebRTC sig
       createdAt: ts,
     })
   );
+
+  // Sticker message allowed, invalid kind denied
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc(ROOM).collection("messages").doc("msg_stk").set({
+      senderUid: ALICE,
+      senderName: "Alice",
+      senderPhotoUrl: "",
+      text: "[Sticker: HYPE]",
+      kind: "STICKER",
+      stickerId: "fire",
+      hasTimestamp: false,
+      videoPositionMs: 0,
+      createdAt: ts,
+    })
+  );
+
+  // Queue item with optional posterUrl allowed
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc(ROOM).collection("queue").doc("q_poster").set({
+      addedByUid: ALICE,
+      addedByName: "Alice",
+      mediaUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
+      mediaTitle: "Sintel",
+      mediaType: "DIRECT",
+      youtubeId: "",
+      posterUrl: "https://example.com/sintel-poster.jpg",
+      createdAt: ts,
+    })
+  );
+});
+
+test("Personal movie/video library is strictly owner-isolated", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const ts = pastDate(500);
+
+  const validItem = {
+    ownerUid: ALICE,
+    title: "Interstellar",
+    mediaUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
+    posterUrl: "https://example.com/poster.jpg",
+    mediaType: "DIRECT",
+    youtubeId: "",
+    category: "MOVIE",
+    note: "2014 Sci-Fi",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+
+  await assertFails(unauthDb.collection("users").doc(ALICE).collection("library").get());
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE).collection("library").doc("lib_1").set(validItem));
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE).collection("library").get());
+  await assertFails(bobDb.collection("users").doc(ALICE).collection("library").get());
+  await assertFails(bobDb.collection("users").doc(ALICE).collection("library").doc("lib_1").delete());
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE).collection("library").doc("lib_1").update({
+      title: "Interstellar (4K)",
+      updatedAt: pastDate(200),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE).collection("library").doc("lib_bad").set({
+      ...validItem,
+      category: "INVALID",
+    })
+  );
 });

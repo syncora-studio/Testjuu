@@ -83,7 +83,12 @@ import com.example.data.MediaSourceType
 import com.example.data.MediaUrlParser
 import com.example.data.UiState
 import com.example.data.WatchRoom
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Tab
+import com.example.ui.components.AddLibraryItemSheet
 import com.example.ui.components.CoordinateGridOverlay
+import com.example.ui.components.LibraryGridPanel
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.MonoMicroLabel
 import com.example.ui.theme.MonoReadoutLarge
@@ -102,11 +107,14 @@ fun LobbyScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     val roomsState by viewModel.roomsState.collectAsStateWithLifecycle()
+    val libraryItems by viewModel.libraryItems.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val errorBanner by viewModel.errorBanner.collectAsStateWithLifecycle()
 
     var joinCode by remember { mutableStateOf("") }
+    var activeTab by remember { mutableStateOf(0) }
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showAddLibrarySheet by remember { mutableStateOf(false) }
 
     val currentUser = Firebase.auth.currentUser
     val userName = currentUser?.displayName?.ifBlank { null }
@@ -120,15 +128,22 @@ fun LobbyScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { showCreateDialog = true },
+                onClick = {
+                    if (activeTab == 0) showCreateDialog = true
+                    else showAddLibrarySheet = true
+                },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.testTag("create_room_fab")
+                modifier = Modifier.testTag(if (activeTab == 0) "create_room_fab" else "add_library_fab")
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Add,
-                    contentDescription = stringResource(R.string.create_room)
+                    imageVector = if (activeTab == 0) Icons.Outlined.Add else Icons.Outlined.Movie,
+                    contentDescription = if (activeTab == 0) {
+                        stringResource(R.string.create_room)
+                    } else {
+                        stringResource(R.string.cd_add_library)
+                    }
                 )
             }
         }
@@ -217,8 +232,59 @@ fun LobbyScreen(
                     }
                 }
 
-                // Scientific Banner + Join By Code Console
+                // Segmented Labs | Library Tab Bar
                 item {
+                    SecondaryTabRow(
+                        selectedTabIndex = activeTab,
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.small)
+                            .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small)
+                    ) {
+                        Tab(
+                            selected = activeTab == 0,
+                            onClick = { activeTab = 0 },
+                            text = { Text("WATCH LABS", style = MonoMicroLabel) },
+                            modifier = Modifier.testTag("lobby_tab_rooms")
+                        )
+                        Tab(
+                            selected = activeTab == 1,
+                            onClick = { activeTab = 1 },
+                            text = {
+                                Text(
+                                    text = if (libraryItems.isEmpty()) "LIBRARY" else "LIBRARY (${libraryItems.size})",
+                                    style = MonoMicroLabel
+                                )
+                            },
+                            modifier = Modifier.testTag("lobby_tab_library")
+                        )
+                    }
+                }
+
+                if (activeTab == 1) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(600.dp)
+                        ) {
+                            LibraryGridPanel(
+                                items = libraryItems,
+                                primaryActionLabel = "WATCH",
+                                onAddClick = { showAddLibrarySheet = true },
+                                onPrimaryAction = { item ->
+                                    viewModel.launchRoomFromLibrary(item, onOpenRoom)
+                                },
+                                onDelete = viewModel::deleteLibraryItem
+                            )
+                        }
+                    }
+                }
+
+                // Scientific Banner + Join By Code Console
+                if (activeTab == 0) item {
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
                         shape = MaterialTheme.shapes.medium,
@@ -394,7 +460,7 @@ fun LobbyScreen(
                 }
 
                 // Section label
-                item {
+                if (activeTab == 0) item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -414,7 +480,7 @@ fun LobbyScreen(
                     }
                 }
 
-                when (val state = roomsState) {
+                if (activeTab == 0) when (val state = roomsState) {
                     is UiState.Loading -> {
                         item {
                             Box(
@@ -527,6 +593,13 @@ fun LobbyScreen(
             }
         )
     }
+
+    if (showAddLibrarySheet) {
+        AddLibraryItemSheet(
+            onDismiss = { showAddLibrarySheet = false },
+            onSave = viewModel::addLibraryItem
+        )
+    }
 }
 
 @Composable
@@ -536,9 +609,7 @@ private fun RoomCard(
     onOpen: () -> Unit,
     onRemove: () -> Unit
 ) {
-    val thumbUrl = if (room.parsedMediaType == MediaSourceType.YOUTUBE) {
-        MediaUrlParser.youtubeThumbnailUrl(room.youtubeId)
-    } else null
+    val thumbUrl = room.resolvedPosterUrl.ifBlank { null }
 
     Surface(
         color = MaterialTheme.colorScheme.surface,

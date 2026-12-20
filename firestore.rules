@@ -58,6 +58,19 @@ service cloud.firestore {
         isPastOrNow(data.updatedAt);
     }
 
+    function isValidLibraryItem(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.mediaUrl is string && data.mediaUrl.size() >= 1 && data.mediaUrl.size() <= 1000 &&
+        data.posterUrl is string && data.posterUrl.size() <= 1000 &&
+        data.mediaType in ['YOUTUBE', 'DIRECT', 'HLS'] &&
+        data.youtubeId is string && data.youtubeId.size() <= 32 &&
+        data.category in ['MOVIE', 'SERIES', 'VIDEO', 'STREAM'] &&
+        data.note is string && data.note.size() <= 300 &&
+        isPastOrNow(data.createdAt) &&
+        isPastOrNow(data.updatedAt);
+    }
+
     function isValidRoom(data) {
       return data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
@@ -68,6 +81,7 @@ service cloud.firestore {
         data.mediaTitle is string && data.mediaTitle.size() <= 120 &&
         data.mediaType in ['NONE', 'YOUTUBE', 'DIRECT', 'HLS'] &&
         data.youtubeId is string && data.youtubeId.size() <= 32 &&
+        (!('posterUrl' in data) || (data.posterUrl is string && data.posterUrl.size() <= 1000)) &&
         data.playing is bool &&
         data.positionMs is int && data.positionMs >= 0 && data.positionMs <= 86400000 &&
         data.playbackRate is number && data.playbackRate >= 0.25 && data.playbackRate <= 4.0 &&
@@ -94,7 +108,8 @@ service cloud.firestore {
         data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
         data.senderPhotoUrl is string && data.senderPhotoUrl.size() <= 500 &&
         data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
-        data.kind in ['CHAT', 'SYSTEM'] &&
+        data.kind in ['CHAT', 'SYSTEM', 'STICKER'] &&
+        (!('stickerId' in data) || (data.stickerId is string && data.stickerId.size() <= 48)) &&
         data.hasTimestamp is bool &&
         data.videoPositionMs is int && data.videoPositionMs >= 0 && data.videoPositionMs <= 86400000 &&
         isPastOrNow(data.createdAt);
@@ -107,6 +122,7 @@ service cloud.firestore {
         data.mediaTitle is string && data.mediaTitle.size() >= 1 && data.mediaTitle.size() <= 120 &&
         data.mediaType in ['YOUTUBE', 'DIRECT', 'HLS'] &&
         data.youtubeId is string && data.youtubeId.size() <= 32 &&
+        (!('posterUrl' in data) || (data.posterUrl is string && data.posterUrl.size() <= 1000)) &&
         isPastOrNow(data.createdAt);
     }
 
@@ -141,6 +157,27 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'lastRoomCode', 'updatedAt']);
       allow delete: if isValidId(userId) && isOwner(userId);
+
+      // 1a. Personal Movie & Video Library with Posters (strictly owner-isolated)
+      match /library/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) &&
+          isValidId(itemId) &&
+          isOwner(userId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().keys().hasAll(['ownerUid', 'title', 'mediaUrl', 'posterUrl', 'mediaType', 'youtubeId', 'category', 'note', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerUid', 'title', 'mediaUrl', 'posterUrl', 'mediaType', 'youtubeId', 'category', 'note', 'createdAt', 'updatedAt']) &&
+          isValidLibraryItem(incoming());
+        allow update: if isValidLibraryItem(incoming()) &&
+          isValidId(userId) &&
+          isValidId(itemId) &&
+          isOwner(userId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mediaUrl', 'posterUrl', 'mediaType', 'youtubeId', 'category', 'note', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+      }
     }
 
     // 2. Watch Rooms
@@ -159,7 +196,7 @@ service cloud.firestore {
         ]) &&
         incoming().keys().hasOnly([
           'hostUid', 'title', 'memberUids', 'mediaUrl', 'mediaTitle', 'mediaType',
-          'youtubeId', 'playing', 'positionMs', 'playbackRate', 'syncSeq',
+          'youtubeId', 'posterUrl', 'playing', 'positionMs', 'playbackRate', 'syncSeq',
           'stateUpdatedBy', 'stateUpdatedAt', 'createdAt', 'updatedAt'
         ]) &&
         incoming().hostUid == request.auth.uid &&
@@ -195,7 +232,7 @@ service cloud.firestore {
             request.auth.uid in existing().memberUids &&
             incoming().stateUpdatedBy == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'mediaUrl', 'mediaTitle', 'mediaType', 'youtubeId',
+              'mediaUrl', 'mediaTitle', 'mediaType', 'youtubeId', 'posterUrl',
               'playing', 'positionMs', 'playbackRate', 'syncSeq',
               'stateUpdatedBy', 'stateUpdatedAt', 'updatedAt'
             ])
@@ -240,7 +277,7 @@ service cloud.firestore {
           isRoomMember(roomCode) &&
           incoming().senderUid == request.auth.uid &&
           incoming().keys().hasAll(['senderUid', 'senderName', 'senderPhotoUrl', 'text', 'kind', 'hasTimestamp', 'videoPositionMs', 'createdAt']) &&
-          incoming().keys().hasOnly(['senderUid', 'senderName', 'senderPhotoUrl', 'text', 'kind', 'hasTimestamp', 'videoPositionMs', 'createdAt']) &&
+          incoming().keys().hasOnly(['senderUid', 'senderName', 'senderPhotoUrl', 'text', 'kind', 'stickerId', 'hasTimestamp', 'videoPositionMs', 'createdAt']) &&
           isValidMessage(incoming());
         allow update: if false;
         allow delete: if isValidRoomCode(roomCode) && isValidId(messageId) && isRoomMember(roomCode) &&
@@ -256,7 +293,7 @@ service cloud.firestore {
           isRoomMember(roomCode) &&
           incoming().addedByUid == request.auth.uid &&
           incoming().keys().hasAll(['addedByUid', 'addedByName', 'mediaUrl', 'mediaTitle', 'mediaType', 'youtubeId', 'createdAt']) &&
-          incoming().keys().hasOnly(['addedByUid', 'addedByName', 'mediaUrl', 'mediaTitle', 'mediaType', 'youtubeId', 'createdAt']) &&
+          incoming().keys().hasOnly(['addedByUid', 'addedByName', 'mediaUrl', 'mediaTitle', 'mediaType', 'youtubeId', 'posterUrl', 'createdAt']) &&
           isValidQueueItem(incoming());
         allow update: if false;
         allow delete: if isValidRoomCode(roomCode) && isValidId(itemId) && isRoomMember(roomCode) &&

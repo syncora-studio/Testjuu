@@ -85,7 +85,12 @@ import com.example.data.QueueItem
 import com.example.data.RoomMessage
 import com.example.data.VoiceUiState
 import com.example.data.formatTimecode
+import androidx.compose.material.icons.outlined.SentimentSatisfiedAlt
+import com.example.data.PhaseSyncSticker
+import com.example.data.PhaseSyncStickers
 import com.example.ui.components.StatusPill
+import com.example.ui.components.StickerBubble
+import com.example.ui.components.StickerPickerStrip
 import com.example.ui.components.VoiceLevelMeter
 import com.example.ui.theme.MonoMicroLabel
 import com.example.ui.theme.MonoReadoutSmall
@@ -98,11 +103,13 @@ fun ChatPanel(
     currentUserId: String,
     currentVideoPositionMs: Long,
     onSendMessage: (text: String, attachTimestamp: Boolean) -> Unit,
+    onSendSticker: (PhaseSyncSticker) -> Unit = {},
     onJumpToPosition: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var draft by remember { mutableStateOf("") }
     var attachTs by remember { mutableStateOf(false) }
+    var showStickers by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.US) }
 
@@ -211,11 +218,16 @@ fun ChatPanel(
                                 )
                             }
                         }
-                        Text(
-                            text = msg.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        val sticker = if (msg.kind == "STICKER") PhaseSyncStickers.find(msg.stickerId) else null
+                        if (sticker != null) {
+                            StickerBubble(sticker = sticker, modifier = Modifier.padding(vertical = 2.dp))
+                        } else {
+                            Text(
+                                text = msg.text,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                         if (msg.hasTimestamp) {
                             Surface(
                                 color = MaterialTheme.colorScheme.secondaryContainer,
@@ -253,15 +265,36 @@ fun ChatPanel(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+        if (showStickers) {
+            StickerPickerStrip(
+                onSelect = { sticker ->
+                    onSendSticker(sticker)
+                    showStickers = false
+                }
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+
         // Composer bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            IconButton(
+                onClick = { showStickers = !showStickers },
+                modifier = Modifier.testTag("sticker_picker_toggle")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.SentimentSatisfiedAlt,
+                    contentDescription = stringResource(R.string.cd_stickers),
+                    tint = if (showStickers) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
             IconButton(
                 onClick = { attachTs = !attachTs },
                 modifier = Modifier.testTag("attach_timestamp_button")
@@ -712,9 +745,7 @@ fun QueuePanel(
         }
 
         items(queue, key = { it.id }) { item ->
-            val thumb = if (item.parsedMediaType == MediaSourceType.YOUTUBE) {
-                MediaUrlParser.youtubeThumbnailUrl(item.youtubeId)
-            } else null
+            val thumb = item.resolvedPosterUrl.ifBlank { null }
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shape = MaterialTheme.shapes.small,

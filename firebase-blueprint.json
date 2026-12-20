@@ -14,6 +14,24 @@
       },
       "required": ["userId", "displayName", "createdAt", "updatedAt"]
     },
+    "LibraryItem": {
+      "title": "LibraryItem",
+      "description": "Saved movie, series, or video link with custom poster image URL in the user's personal library.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "title": { "type": "string", "description": "Movie or video title (1..120 chars)." },
+        "mediaUrl": { "type": "string", "description": "YouTube, HLS, or direct video URL (1..1000 chars)." },
+        "posterUrl": { "type": "string", "description": "Optional poster/cover image URL (0..1000 chars)." },
+        "mediaType": { "type": "string", "enum": ["YOUTUBE", "DIRECT", "HLS"] },
+        "youtubeId": { "type": "string", "description": "Extracted YouTube 11-char ID or empty string." },
+        "category": { "type": "string", "enum": ["MOVIE", "SERIES", "VIDEO", "STREAM"] },
+        "note": { "type": "string", "description": "Optional note, year, or episode info (0..300 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["ownerUid", "title", "mediaUrl", "posterUrl", "mediaType", "youtubeId", "category", "note", "createdAt", "updatedAt"]
+    },
     "WatchRoom": {
       "title": "WatchRoom",
       "description": "Synchronized watch lab room holding authoritative media playback state.",
@@ -26,6 +44,7 @@
         "mediaTitle": { "type": "string", "description": "Active video label (0..120 chars)." },
         "mediaType": { "type": "string", "enum": ["NONE", "YOUTUBE", "DIRECT", "HLS"] },
         "youtubeId": { "type": "string", "description": "Extracted YouTube 11-char ID or empty string." },
+        "posterUrl": { "type": "string", "description": "Optional poster image URL for active media (0..1000 chars)." },
         "playing": { "type": "boolean", "description": "Authoritative play/pause state." },
         "positionMs": { "type": "integer", "description": "Playback position in milliseconds at stateUpdatedAt." },
         "playbackRate": { "type": "number", "description": "Playback speed multiplier (0.25..4.0)." },
@@ -59,14 +78,15 @@
     },
     "RoomMessage": {
       "title": "RoomMessage",
-      "description": "Immutable chat message or system telemetry log entry inside a watch room.",
+      "description": "Immutable chat message, sticker reaction, or system telemetry log entry inside a watch room.",
       "type": "object",
       "properties": {
         "senderUid": { "type": "string", "description": "Author UID." },
         "senderName": { "type": "string", "description": "Author display name (1..60 chars)." },
         "senderPhotoUrl": { "type": "string", "description": "Author avatar URL (0..500 chars)." },
-        "text": { "type": "string", "description": "Message body (1..500 chars)." },
-        "kind": { "type": "string", "enum": ["CHAT", "SYSTEM"] },
+        "text": { "type": "string", "description": "Message body or sticker fallback label (1..500 chars)." },
+        "kind": { "type": "string", "enum": ["CHAT", "SYSTEM", "STICKER"] },
+        "stickerId": { "type": "string", "description": "Optional sticker identifier (0..48 chars)." },
         "hasTimestamp": { "type": "boolean", "description": "Whether videoPositionMs chip is attached." },
         "videoPositionMs": { "type": "integer", "description": "Optional video seek marker in milliseconds." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
@@ -84,6 +104,7 @@
         "mediaTitle": { "type": "string", "description": "Video title (1..120 chars)." },
         "mediaType": { "type": "string", "enum": ["YOUTUBE", "DIRECT", "HLS"] },
         "youtubeId": { "type": "string", "description": "Extracted YouTube video ID or empty string." },
+        "posterUrl": { "type": "string", "description": "Optional poster image URL (0..1000 chars)." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
       },
       "required": ["addedByUid", "addedByName", "mediaUrl", "mediaTitle", "mediaType", "youtubeId", "createdAt"]
@@ -110,6 +131,10 @@
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Owner-only user profile documents."
     },
+    "/users/{userId}/library/{itemId}": {
+      "schema": { "$ref": "#/entities/LibraryItem" },
+      "description": "Owner-only movie and video library with custom poster URLs."
+    },
     "/rooms/{roomCode}": {
       "schema": { "$ref": "#/entities/WatchRoom" },
       "description": "Synchronized watch rooms keyed by 6-char uppercase room code."
@@ -120,7 +145,7 @@
     },
     "/rooms/{roomCode}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/RoomMessage" },
-      "description": "Chat messages and playback telemetry events."
+      "description": "Chat messages, sticker reactions, and playback telemetry events."
     },
     "/rooms/{roomCode}/queue/{itemId}": {
       "schema": { "$ref": "#/entities/QueueItem" },

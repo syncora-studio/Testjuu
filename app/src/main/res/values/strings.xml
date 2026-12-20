@@ -23,4 +23,11 @@
     <string name="cd_toggle_deafen">Toggle deafen incoming voice</string>
     <string name="cd_leave_voice">Leave voice intercom</string>
     <string name="cd_join_voice">Join voice intercom</string>
+    <string name="cd_fullscreen">Toggle fullscreen with live chat</string>
+    <string name="cd_stickers">Open sticker picker</string>
+    <string name="cd_overlay_chat">Toggle live overlay chat</string>
+    <string name="cd_add_library">Add movie or video to library</string>
+    <string name="cd_play_pause">Toggle play or pause</string>
+    <string name="cd_rewind_10">Rewind 10 seconds</string>
+    <string name="cd_forward_10">Forward 10 seconds</string>
 </resources>
