@@ -326,8 +326,9 @@ class RoomViewModel(
     }
 
     fun playFromQueue(item: QueueItem) {
+        val canRemove = item.addedByUid == currentUserId || _room.value?.hostUid == currentUserId
         loadMediaLink(item.mediaUrl, item.mediaTitle) { res ->
-            if (res.isSuccess) {
+            if (res.isSuccess && canRemove) {
                 viewModelScope.launch { repository.removeFromQueue(roomCode, item.id) }
             }
         }
@@ -336,6 +337,9 @@ class RoomViewModel(
     fun removeFromQueue(item: QueueItem) {
         viewModelScope.launch {
             repository.removeFromQueue(roomCode, item.id)
+                .onFailure { err ->
+                    _toastMessage.value = extractFirestoreMessage(err, "Unable to remove queue item.")
+                }
         }
     }
 

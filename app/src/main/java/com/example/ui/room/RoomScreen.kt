@@ -358,7 +358,11 @@ fun RoomScreen(
                                 queue = queue,
                                 onOpenAddSheet = { showLoadSheet = true },
                                 onPlayNow = viewModel::playFromQueue,
-                                onRemove = viewModel::removeFromQueue
+                                onRemove = viewModel::removeFromQueue,
+                                canRemove = { item ->
+                                    item.addedByUid == viewModel.currentUserId ||
+                                        room?.hostUid == viewModel.currentUserId
+                                }
                             )
                         }
                     }

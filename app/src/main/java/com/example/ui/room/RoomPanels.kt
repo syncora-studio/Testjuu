@@ -663,6 +663,7 @@ fun QueuePanel(
     onOpenAddSheet: () -> Unit,
     onPlayNow: (QueueItem) -> Unit,
     onRemove: (QueueItem) -> Unit,
+    canRemove: (QueueItem) -> Boolean = { true },
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -778,16 +779,18 @@ fun QueuePanel(
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
-                    IconButton(
-                        onClick = { onRemove(item) },
-                        modifier = Modifier.testTag("queue_remove_${item.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = "Remove from queue",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    if (canRemove(item)) {
+                        IconButton(
+                            onClick = { onRemove(item) },
+                            modifier = Modifier.testTag("queue_remove_${item.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = "Remove from queue",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }

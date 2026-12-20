@@ -16,6 +16,6 @@ Synchronized watch-party platform with a pure carbon-obsidian scientific aesthet
    - In your GitHub repo open **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 2. **Authorize your GitHub Pages domain in Firebase Auth**:
    - Open Firebase Console → Authentication → Settings → **Authorized domains** for project `gen-lang-client-0310754340`.
-   - Add `<your-github-username>.github.io`.
+   - Add `vedir12.github.io`.
 3. **Download the Android APK**:
    - Open the **Actions** tab in your GitHub repo → click the latest **Build Android APK & Deploy Desktop Web** run → download **`PhaseSync-debug-apk`**.

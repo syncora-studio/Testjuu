@@ -498,8 +498,13 @@ class VoiceCallManager(
 
     private fun closePeer(remoteUid: String) {
         remoteAudioTracks.remove(remoteUid)?.setEnabled(false)
-        peerConnections.remove(remoteUid)?.close()
-        peerConnections.remove(remoteUid)?.dispose()
+        peerConnections.remove(remoteUid)?.let { pc ->
+            try {
+                pc.close()
+                pc.dispose()
+            } catch (_: Exception) {
+            }
+        }
         remoteDescSet.remove(remoteUid)
         pendingIce.remove(remoteUid)
         val updated = _state.value.connectedPeerUids - remoteUid

@@ -523,31 +523,43 @@ function enterRoom(roomCode) {
 
   // Room document listener
   roomUnsubs.push(
-    onSnapshot(doc(db, "rooms", roomCode), (snap) => {
-      if (!snap.exists()) {
-        showToast("Watch lab no longer exists.");
-        exitRoom().then(openLobby);
-        return;
+    onSnapshot(
+      doc(db, "rooms", roomCode),
+      (snap) => {
+        if (!snap.exists()) {
+          showToast("Watch lab no longer exists.");
+          exitRoom().then(openLobby);
+          return;
+        }
+        activeRoom = { roomCode: snap.id, ...snap.data() };
+        $("room-title").textContent = activeRoom.title || "Watch Lab";
+        $("media-title-readout").textContent = activeRoom.mediaTitle || "Awaiting source...";
+        $("rate-select").value = String(activeRoom.playbackRate || 1);
+        handleRoomStateUpdate(activeRoom);
+      },
+      (err) => {
+        showToast(err?.message || "Unable to sync room state.");
       }
-      activeRoom = { roomCode: snap.id, ...snap.data() };
-      $("room-title").textContent = activeRoom.title || "Watch Lab";
-      $("media-title-readout").textContent = activeRoom.mediaTitle || "Awaiting source...";
-      $("rate-select").value = String(activeRoom.playbackRate || 1);
-      handleRoomStateUpdate(activeRoom);
-    })
+    )
   );
 
   // Participants listener
   roomUnsubs.push(
-    onSnapshot(collection(db, "rooms", roomCode, "participants"), (snap) => {
-      currentParticipants = snap.docs
-        .map((d) => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => Number(b.inVoice) - Number(a.inVoice));
-      renderParticipants(currentParticipants);
-      const voiceCount = currentParticipants.filter((p) => p.inVoice).length;
-      $("voice-tab-btn").textContent = voiceCount > 0 ? `VOICE (${voiceCount})` : "VOICE";
-      syncVoicePeers(currentParticipants);
-    })
+    onSnapshot(
+      collection(db, "rooms", roomCode, "participants"),
+      (snap) => {
+        currentParticipants = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => Number(b.inVoice) - Number(a.inVoice));
+        renderParticipants(currentParticipants);
+        const voiceCount = currentParticipants.filter((p) => p.inVoice).length;
+        $("voice-tab-btn").textContent = voiceCount > 0 ? `VOICE (${voiceCount})` : "VOICE";
+        syncVoicePeers(currentParticipants);
+      },
+      (err) => {
+        console.warn("Participants listener error:", err);
+      }
+    )
   );
 
   // Messages listener
@@ -557,20 +569,32 @@ function enterRoom(roomCode) {
     limitToLast(150)
   );
   roomUnsubs.push(
-    onSnapshot(msgQ, (snap) => {
-      const msgs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      renderMessages(msgs);
-    })
+    onSnapshot(
+      msgQ,
+      (snap) => {
+        const msgs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        renderMessages(msgs);
+      },
+      (err) => {
+        showToast(err?.message || "Unable to load chat messages.");
+      }
+    )
   );
 
   // Queue listener
   const queueQ = query(collection(db, "rooms", roomCode, "queue"), orderBy("createdAt", "asc"));
   roomUnsubs.push(
-    onSnapshot(queueQ, (snap) => {
-      const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      $("queue-tab-btn").textContent = items.length > 0 ? `QUEUE (${items.length})` : "QUEUE";
-      renderQueue(items);
-    })
+    onSnapshot(
+      queueQ,
+      (snap) => {
+        const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        $("queue-tab-btn").textContent = items.length > 0 ? `QUEUE (${items.length})` : "QUEUE";
+        renderQueue(items);
+      },
+      (err) => {
+        console.warn("Queue listener error:", err);
+      }
+    )
   );
 
   startTelemetryLoop();
@@ -603,15 +627,23 @@ $("room-back-btn").addEventListener("click", async () => {
 
 $("copy-code-btn").addEventListener("click", async () => {
   if (!activeRoomCode) return;
-  await navigator.clipboard.writeText(activeRoomCode);
-  showToast(`Copied room code ${activeRoomCode}`);
+  try {
+    await navigator.clipboard.writeText(activeRoomCode);
+    showToast(`Copied room code ${activeRoomCode}`);
+  } catch {
+    showToast(`Room code: ${activeRoomCode}`);
+  }
 });
 
 $("copy-link-btn").addEventListener("click", async () => {
   if (!activeRoomCode) return;
   const invite = `${location.origin}${location.pathname}?room=${activeRoomCode}`;
-  await navigator.clipboard.writeText(invite);
-  showToast("Copied invite link");
+  try {
+    await navigator.clipboard.writeText(invite);
+    showToast("Copied invite link");
+  } catch {
+    showToast("Unable to copy invite link.");
+  }
 });
 
 // --- Tabs ---
@@ -626,6 +658,9 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
 });
 
 // --- Video Engine (YouTube IFrame + Native Video / HLS.js) ---
+if (window.YT?.Player) {
+  ytApiReady = true;
+}
 window.onYouTubeIframeAPIReady = () => {
   ytApiReady = true;
   if (activeRoom && activeRoom.mediaType === "YOUTUBE" && activeRoom.youtubeId) {
@@ -806,7 +841,7 @@ function applyTargetState(room) {
 
 async function pushPlaybackState(playing, positionMs, rate) {
   if (!activeRoomCode || !activeRoom || !currentUser) return;
-  const nextSeq = (Number(activeRoom.syncSeq) || 0) + 1;
+  const nextSeq = Math.floor(Number(activeRoom.syncSeq) || 0) + 1;
   lastAppliedSeq = nextSeq;
   try {
     await updateDoc(doc(db, "rooms", activeRoomCode), {
@@ -979,8 +1014,12 @@ function renderPresets() {
     row.appendChild(left);
     row.appendChild(el("span", "pill cyan", preset.type));
     row.addEventListener("click", async () => {
-      await loadMediaLink(preset.url, preset.title);
-      $("load-modal").classList.add("hidden");
+      try {
+        await loadMediaLink(preset.url, preset.title);
+        $("load-modal").classList.add("hidden");
+      } catch (err) {
+        showErrorBox("load-error", err.message || "Unable to load preset.");
+      }
     });
     host.appendChild(row);
   }
@@ -1029,7 +1068,7 @@ $("load-queue-btn").addEventListener("click", async () => {
 async function loadMediaLink(rawUrl, customTitle = "") {
   if (!activeRoomCode || !activeRoom || !currentUser) return;
   const parsed = parseMediaUrl(rawUrl, customTitle);
-  const nextSeq = (Number(activeRoom.syncSeq) || 0) + 1;
+  const nextSeq = Math.floor(Number(activeRoom.syncSeq) || 0) + 1;
   lastAppliedSeq = nextSeq;
   await updateDoc(doc(db, "rooms", activeRoomCode), {
     mediaUrl: parsed.normalizedUrl,
@@ -1083,6 +1122,7 @@ function renderMessages(messages) {
         const chip = el("button", "ts-chip", `⏱ JUMP ${formatTimecode(msg.videoPositionMs)}`);
         chip.addEventListener("click", () => {
           const target = Math.max(0, Number(msg.videoPositionMs) || 0);
+          suppressEventsUntilMs = Date.now() + 1200;
           if (activeRoom?.mediaType === "YOUTUBE") ytPlayer?.seekTo?.(target / 1000, true);
           else $("native-video").currentTime = target / 1000;
           if (syncLockEnabled) pushPlaybackState(localPlaying, target, localRate);
@@ -1117,16 +1157,21 @@ async function sendChat() {
   const attach = attachTimestamp;
   attachTimestamp = false;
   $("attach-ts-btn").style.color = "var(--ink-secondary)";
-  await addDoc(collection(db, "rooms", activeRoomCode, "messages"), {
-    senderUid: currentUser.uid,
-    senderName: displayName(),
-    senderPhotoUrl: photoUrl(),
-    text: text.slice(0, 500),
-    kind: "CHAT",
-    hasTimestamp: attach,
-    videoPositionMs: attach ? Math.max(0, Math.round(localPosMs)) : 0,
-    createdAt: serverTimestamp(),
-  });
+  try {
+    await addDoc(collection(db, "rooms", activeRoomCode, "messages"), {
+      senderUid: currentUser.uid,
+      senderName: displayName(),
+      senderPhotoUrl: photoUrl(),
+      text: text.slice(0, 500),
+      kind: "CHAT",
+      hasTimestamp: attach,
+      videoPositionMs: attach ? Math.max(0, Math.round(localPosMs)) : 0,
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    input.value = text;
+    showToast(err?.message || "Failed to send message.");
+  }
 }
 
 $("attach-ts-btn").addEventListener("click", () => {
@@ -1174,17 +1219,30 @@ function renderQueue(items) {
     meta.appendChild(el("div", "micro", `${item.mediaType} · ${item.addedByName}`)).style.color = "var(--ink-muted)";
     row.appendChild(meta);
 
+    const canRemove = item.addedByUid === currentUser?.uid || activeRoom?.hostUid === currentUser?.uid;
     const playBtn = el("button", "btn-outline", "Play");
     playBtn.addEventListener("click", async () => {
-      await loadMediaLink(item.mediaUrl, item.mediaTitle);
-      await deleteDoc(doc(db, "rooms", activeRoomCode, "queue", item.id));
-    });
-    const rmBtn = el("button", "btn-icon", "✕");
-    rmBtn.addEventListener("click", async () => {
-      await deleteDoc(doc(db, "rooms", activeRoomCode, "queue", item.id));
+      try {
+        await loadMediaLink(item.mediaUrl, item.mediaTitle);
+        if (canRemove) {
+          await deleteDoc(doc(db, "rooms", activeRoomCode, "queue", item.id));
+        }
+      } catch (err) {
+        showToast(err?.message || "Failed to play queued video.");
+      }
     });
     row.appendChild(playBtn);
-    row.appendChild(rmBtn);
+    if (canRemove) {
+      const rmBtn = el("button", "btn-icon", "✕");
+      rmBtn.addEventListener("click", async () => {
+        try {
+          await deleteDoc(doc(db, "rooms", activeRoomCode, "queue", item.id));
+        } catch (err) {
+          showToast(err?.message || "Unable to remove queue item.");
+        }
+      });
+      row.appendChild(rmBtn);
+    }
     list.appendChild(row);
   }
 }
@@ -1308,15 +1366,21 @@ function startSignalListener() {
     collection(db, "rooms", activeRoomCode, "signals"),
     where("toUid", "==", currentUser.uid)
   );
-  unsubSignals = onSnapshot(sigQ, (snap) => {
-    snap.docs.forEach((d) => {
-      if (processedSignals.has(d.id)) return;
-      processedSignals.add(d.id);
-      const sig = d.data();
-      handleSignal(sig);
-      deleteDoc(doc(db, "rooms", activeRoomCode, "signals", d.id)).catch(() => {});
-    });
-  });
+  unsubSignals = onSnapshot(
+    sigQ,
+    (snap) => {
+      snap.docs.forEach((d) => {
+        if (processedSignals.has(d.id)) return;
+        processedSignals.add(d.id);
+        const sig = d.data();
+        handleSignal(sig);
+        deleteDoc(doc(db, "rooms", activeRoomCode, "signals", d.id)).catch(() => {});
+      });
+    },
+    (err) => {
+      showErrorBox("voice-error", err?.message || "Voice signaling error.");
+    }
+  );
 }
 
 async function sendSignal(toUid, signalType, sdp = "", candidate = "", candidateMid = "", candidateIndex = -1) {
@@ -1359,7 +1423,7 @@ function getOrCreatePeer(remoteUid) {
       audio.muted = deafened;
       remoteAudios.set(remoteUid, audio);
     }
-    audio.srcObject = ev.streams[0];
+    audio.srcObject = ev.streams?.[0] || new MediaStream([ev.track]);
     audio.play().catch(() => {});
   };
   pc.onconnectionstatechange = () => {
@@ -1385,44 +1449,52 @@ function syncVoicePeers(participants) {
 }
 
 async function createOffer(remoteUid) {
-  const pc = getOrCreatePeer(remoteUid);
-  const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: false });
-  await pc.setLocalDescription(offer);
-  await sendSignal(remoteUid, "offer", offer.sdp || "");
+  try {
+    const pc = getOrCreatePeer(remoteUid);
+    const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: false });
+    await pc.setLocalDescription(offer);
+    await sendSignal(remoteUid, "offer", offer.sdp || "");
+  } catch (err) {
+    console.warn("WebRTC createOffer failed:", err);
+  }
 }
 
 async function handleSignal(sig) {
   const remoteUid = sig.fromUid;
   if (!remoteUid || remoteUid === currentUser?.uid) return;
-  if (sig.signalType === "offer") {
-    const pc = getOrCreatePeer(remoteUid);
-    await pc.setRemoteDescription({ type: "offer", sdp: sig.sdp });
-    const ans = await pc.createAnswer();
-    await pc.setLocalDescription(ans);
-    await sendSignal(remoteUid, "answer", ans.sdp || "");
-    flushIce(remoteUid, pc);
-  } else if (sig.signalType === "answer") {
-    const pc = peerConnections.get(remoteUid);
-    if (pc) {
-      await pc.setRemoteDescription({ type: "answer", sdp: sig.sdp });
+  try {
+    if (sig.signalType === "offer") {
+      const pc = getOrCreatePeer(remoteUid);
+      await pc.setRemoteDescription({ type: "offer", sdp: sig.sdp });
+      const ans = await pc.createAnswer();
+      await pc.setLocalDescription(ans);
+      await sendSignal(remoteUid, "answer", ans.sdp || "");
       flushIce(remoteUid, pc);
+    } else if (sig.signalType === "answer") {
+      const pc = peerConnections.get(remoteUid);
+      if (pc) {
+        await pc.setRemoteDescription({ type: "answer", sdp: sig.sdp });
+        flushIce(remoteUid, pc);
+      }
+    } else if (sig.signalType === "ice" && sig.candidate) {
+      const candidateObj = {
+        candidate: sig.candidate,
+        sdpMid: sig.candidateMid || null,
+        sdpMLineIndex: sig.candidateIndex >= 0 ? sig.candidateIndex : 0,
+      };
+      const pc = peerConnections.get(remoteUid);
+      if (pc && pc.remoteDescription) {
+        await pc.addIceCandidate(candidateObj).catch(() => {});
+      } else {
+        const q = pendingIce.get(remoteUid) || [];
+        q.push(candidateObj);
+        pendingIce.set(remoteUid, q);
+      }
+    } else if (sig.signalType === "bye") {
+      closePeer(remoteUid);
     }
-  } else if (sig.signalType === "ice" && sig.candidate) {
-    const candidateObj = {
-      candidate: sig.candidate,
-      sdpMid: sig.candidateMid || null,
-      sdpMLineIndex: sig.candidateIndex >= 0 ? sig.candidateIndex : 0,
-    };
-    const pc = peerConnections.get(remoteUid);
-    if (pc && pc.remoteDescription) {
-      await pc.addIceCandidate(candidateObj).catch(() => {});
-    } else {
-      const q = pendingIce.get(remoteUid) || [];
-      q.push(candidateObj);
-      pendingIce.set(remoteUid, q);
-    }
-  } else if (sig.signalType === "bye") {
-    closePeer(remoteUid);
+  } catch (err) {
+    console.warn("WebRTC signal handling error:", err);
   }
 }
 
@@ -1475,6 +1547,7 @@ async function leaveVoice() {
   micMuted = false;
   deafened = false;
   localLevel = 0;
+  lastSyncedSpeaking = false;
   await upsertParticipant(false, false, false, false);
   updateVoiceUi("STANDBY");
 }
