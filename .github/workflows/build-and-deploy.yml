@@ -3,20 +3,109 @@ name: Build Android APK & Deploy Desktop Web
 on:
   push:
     branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: "pages"
-  cancel-in-progress: true
 
 jobs:
+  validate-web:
+    name: Validate Web & Shared Firebase Config
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Validate JavaScript module syntax
+        run: |
+          node --input-type=module --check < web/config.js
+          node --input-type=module --check < web/app.js
+          echo "Web JS module syntax OK"
+
+      - name: Verify Android & Web share identical Firebase project and named DB
+        run: |
+          python3 - <<'PY'
+          import json, re, sys, xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          gs = json.loads(Path("app/google-services.json").read_text(encoding="utf-8"))
+          gs_project = gs["project_info"]["project_id"]
+          clients = gs.get("client", [])
+          pkg_clients = [
+              c for c in clients
+              if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.aistudio.phasesync.qvntxk"
+          ]
+          if not pkg_clients:
+              sys.exit("ERROR: app/google-services.json missing client for com.aistudio.phasesync.qvntxk")
+          oauth_clients = pkg_clients[0].get("oauth_client", [])
+          has_web_oauth = any(oc.get("client_type") == 3 for oc in oauth_clients)
+          if not has_web_oauth:
+              sys.exit("ERROR: app/google-services.json missing Web OAuth client (client_type == 3)")
+
+          fb_json = json.loads(Path("firebase.json").read_text(encoding="utf-8"))
+          fs_cfg = fb_json["firestore"]
+          fb_db = fs_cfg[0]["database"] if isinstance(fs_cfg, list) else fs_cfg["database"]
+
+          xml_root = ET.fromstring(Path("app/src/main/res/values/firebase_applet_config.xml").read_text(encoding="utf-8"))
+          xml_strings = {el.attrib["name"]: (el.text or "").strip() for el in xml_root.findall("string")}
+          android_db = xml_strings.get("firestore_database_id") or xml_strings.get("firebase_firestore_database_id", "")
+          android_project = xml_strings.get("project_id") or xml_strings.get("google_app_project_id") or gs_project
+
+          web_cfg = Path("web/config.js").read_text(encoding="utf-8")
+          m_proj = re.search(r'projectId:\s*"([^"]+)"', web_cfg)
+          m_db = re.search(r'databaseId:\s*"([^"]+)"', web_cfg)
+          if not m_proj or not m_db:
+              sys.exit("ERROR: web/config.js missing projectId or databaseId")
+          web_project, web_db = m_proj.group(1), m_db.group(1)
+
+          assert fb_db == android_db == web_db, f"Database ID mismatch: firebase.json={fb_db}, android={android_db}, web={web_db}"
+          assert gs_project == web_project == android_project, f"Project ID mismatch: gs={gs_project}, android={android_project}, web={web_project}"
+          print(f"Verified shared Firebase project ({gs_project}) and named DB ({fb_db}).")
+          PY
+
+      - name: Verify web DOM IDs and CSS custom properties
+        run: |
+          python3 - <<'PY'
+          import re, sys
+          from pathlib import Path
+
+          html = Path("web/index.html").read_text(encoding="utf-8")
+          js = Path("web/app.js").read_text(encoding="utf-8")
+          css = Path("web/styles.css").read_text(encoding="utf-8")
+
+          html_ids = set(re.findall(r'\bid="([^"]+)"', html))
+          js_refs = set(re.findall(r'\$\("([^"]+)"\)', js))
+          missing_ids = sorted(js_refs - html_ids)
+          if missing_ids:
+              sys.exit(f"ERROR: DOM IDs referenced in web/app.js missing from web/index.html: {missing_ids}")
+
+          defined_vars = set(re.findall(r'(--[a-zA-Z0-9_-]+)\s*:', css)) | set(re.findall(r'setProperty\(\s*"(--[a-zA-Z0-9_-]+)"', js))
+          used_vars = set(re.findall(r'var\((--[a-zA-Z0-9_-]+)', css))
+          missing_vars = sorted(used_vars - defined_vars)
+          if missing_vars:
+              sys.exit(f"ERROR: CSS vars used but undefined: {missing_vars}")
+
+          print(f"Verified {len(js_refs)} DOM ID references and {len(used_vars)} CSS variables.")
+          PY
+
+      - name: Write validation summary
+        if: always()
+        run: |
+          {
+            echo "### Web & Firebase Config Validation"
+            echo "- Status: **${{ job.status }}**"
+            echo "- Event: \`${{ github.event_name }}\` on \`${{ github.ref }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   build-android:
-    name: Build Android APK
+    name: Test & Build Android Debug APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -31,34 +120,46 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Ensure debug keystore
+      - name: Validate app/google-services.json
         run: |
-          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+          python3 - <<'PY'
+          import json, sys
+          from pathlib import Path
+
+          path = Path("app/google-services.json")
+          if not path.is_file():
+              sys.exit("ERROR: app/google-services.json is missing. Firebase is mandatory for PhaseSync.")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          clients = data.get("client", [])
+          matched = [
+              c for c in clients
+              if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.aistudio.phasesync.qvntxk"
+          ]
+          if not matched:
+              sys.exit("ERROR: app/google-services.json does not contain package com.aistudio.phasesync.qvntxk")
+          oauth = matched[0].get("oauth_client", [])
+          if not any(o.get("client_type") == 3 for o in oauth):
+              sys.exit("ERROR: app/google-services.json missing Web OAuth client (client_type 3) for default_web_client_id")
+          print("Validated app/google-services.json (package match + Web OAuth client present).")
+          PY
+
+      - name: Restore debug keystore (GitHub Secret or committed base64)
+        env:
+          DEBUG_KEYSTORE_SECRET: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_SECRET" ]; then
+            echo "Restoring debug.keystore from DEBUG_KEYSTORE_BASE64 secret..."
+            printf '%s' "$DEBUG_KEYSTORE_SECRET" | python3 -c "import base64, sys; open('debug.keystore','wb').write(base64.b64decode(sys.stdin.read().strip()))"
+          elif [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
             echo "Restoring debug.keystore from debug.keystore.base64..."
-            base64 -di debug.keystore.base64 > debug.keystore || \
-              python3 -c "import base64; open('debug.keystore','wb').write(base64.b64decode(open('debug.keystore.base64','rb').read().strip()))"
+            python3 -c "import base64; open('debug.keystore','wb').write(base64.b64decode(open('debug.keystore.base64','rb').read().strip()))"
           fi
           if [ ! -f debug.keystore ] || [ ! -s debug.keystore ]; then
-            echo "debug.keystore not found; generating a fresh Android debug keystore..."
-            keytool -genkeypair -noprompt \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+            echo "::error::debug.keystore is missing and no DEBUG_KEYSTORE_BASE64 secret or debug.keystore.base64 file is available."
+            exit 1
           fi
           ls -lh debug.keystore
-
-      - name: Verify google-services.json presence
-        run: |
-          if [ ! -f app/google-services.json ]; then
-            echo "::warning::app/google-services.json is missing; build will proceed with WARN strategy."
-          else
-            echo "Found app/google-services.json"
-          fi
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true
 
       - name: Accept Android SDK licenses & ensure platform tools
         run: |
@@ -78,19 +179,45 @@ jobs:
             chmod +x gradlew
           fi
 
+      - name: Run Android unit & Robolectric tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --no-configuration-cache --stacktrace
+
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon --no-configuration-cache --stacktrace
 
       - name: Upload PhaseSync APK artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: PhaseSync-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
+      - name: Write Android build summary
+        if: always()
+        run: |
+          {
+            echo "### Android Build & Tests"
+            echo "- Status: **${{ job.status }}**"
+            if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
+              echo "- APK size: $(du -h app/build/outputs/apk/debug/app-debug.apk | cut -f1)"
+            else
+              echo "- APK not produced."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   deploy-web:
     name: Deploy Desktop Web to GitHub Pages
+    needs: [validate-web]
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: "pages-production"
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

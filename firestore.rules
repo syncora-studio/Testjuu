@@ -48,6 +48,15 @@ service cloud.firestore {
       return ts is timestamp && ts <= request.time;
     }
 
+    function isValidHttpUrl(url, maxLen) {
+      return url is string && url.size() >= 8 && url.size() <= maxLen &&
+        url.matches('^https?://[^\\s]+$');
+    }
+
+    function isOptionalHttpUrl(url, maxLen) {
+      return url is string && (url.size() == 0 || isValidHttpUrl(url, maxLen));
+    }
+
     // --- Validation Blueprints ---
     function isValidUserProfile(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
@@ -61,8 +70,8 @@ service cloud.firestore {
     function isValidLibraryItem(data) {
       return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
-        data.mediaUrl is string && data.mediaUrl.size() >= 1 && data.mediaUrl.size() <= 1000 &&
-        data.posterUrl is string && data.posterUrl.size() <= 1000 &&
+        isValidHttpUrl(data.mediaUrl, 1000) &&
+        isOptionalHttpUrl(data.posterUrl, 1000) &&
         data.mediaType in ['YOUTUBE', 'DIRECT', 'HLS'] &&
         data.youtubeId is string && data.youtubeId.size() <= 32 &&
         data.category in ['MOVIE', 'SERIES', 'VIDEO', 'STREAM'] &&
@@ -77,11 +86,11 @@ service cloud.firestore {
         data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 20 &&
         data.memberUids[0] is string &&
         data.hostUid in data.memberUids &&
-        data.mediaUrl is string && data.mediaUrl.size() <= 1000 &&
+        isOptionalHttpUrl(data.mediaUrl, 1000) &&
         data.mediaTitle is string && data.mediaTitle.size() <= 120 &&
         data.mediaType in ['NONE', 'YOUTUBE', 'DIRECT', 'HLS'] &&
         data.youtubeId is string && data.youtubeId.size() <= 32 &&
-        (!('posterUrl' in data) || (data.posterUrl is string && data.posterUrl.size() <= 1000)) &&
+        (!('posterUrl' in data) || isOptionalHttpUrl(data.posterUrl, 1000)) &&
         data.playing is bool &&
         data.positionMs is int && data.positionMs >= 0 && data.positionMs <= 86400000 &&
         data.playbackRate is number && data.playbackRate >= 0.25 && data.playbackRate <= 4.0 &&
@@ -109,9 +118,9 @@ service cloud.firestore {
         data.senderPhotoUrl is string && data.senderPhotoUrl.size() <= 500 &&
         data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
         data.kind in ['CHAT', 'SYSTEM', 'STICKER', 'VOICE'] &&
-        (!('stickerId' in data) || (data.stickerId is string && data.stickerId.size() <= 48)) &&
-        (!('audioData' in data) || (data.audioData is string && data.audioData.size() <= 260000)) &&
-        (!('audioDurationMs' in data) || (data.audioDurationMs is int && data.audioDurationMs >= 0 && data.audioDurationMs <= 60000)) &&
+        (!('stickerId' in data) || (data.kind == 'STICKER' && data.stickerId is string && data.stickerId.size() >= 1 && data.stickerId.size() <= 48)) &&
+        (!('audioData' in data) || (data.kind == 'VOICE' && data.audioData is string && data.audioData.size() >= 12 && data.audioData.size() <= 260000 && data.audioData.matches('^data:audio/.*'))) &&
+        (!('audioDurationMs' in data) || (data.kind == 'VOICE' && data.audioDurationMs is int && data.audioDurationMs >= 0 && data.audioDurationMs <= 60000)) &&
         data.hasTimestamp is bool &&
         data.videoPositionMs is int && data.videoPositionMs >= 0 && data.videoPositionMs <= 86400000 &&
         isPastOrNow(data.createdAt);
@@ -120,11 +129,11 @@ service cloud.firestore {
     function isValidQueueItem(data) {
       return data.addedByUid is string && data.addedByUid.size() >= 1 && data.addedByUid.size() <= 128 &&
         data.addedByName is string && data.addedByName.size() >= 1 && data.addedByName.size() <= 60 &&
-        data.mediaUrl is string && data.mediaUrl.size() >= 1 && data.mediaUrl.size() <= 1000 &&
+        isValidHttpUrl(data.mediaUrl, 1000) &&
         data.mediaTitle is string && data.mediaTitle.size() >= 1 && data.mediaTitle.size() <= 120 &&
         data.mediaType in ['YOUTUBE', 'DIRECT', 'HLS'] &&
         data.youtubeId is string && data.youtubeId.size() <= 32 &&
-        (!('posterUrl' in data) || (data.posterUrl is string && data.posterUrl.size() <= 1000)) &&
+        (!('posterUrl' in data) || isOptionalHttpUrl(data.posterUrl, 1000)) &&
         isPastOrNow(data.createdAt);
     }
 
@@ -312,6 +321,7 @@ service cloud.firestore {
           isValidId(signalId) &&
           isRoomMember(roomCode) &&
           incoming().fromUid == request.auth.uid &&
+          incoming().toUid in get(/databases/$(database)/documents/rooms/$(roomCode)).data.memberUids &&
           incoming().keys().hasAll(['fromUid', 'toUid', 'signalType', 'sdp', 'candidate', 'candidateMid', 'candidateIndex', 'createdAt']) &&
           incoming().keys().hasOnly(['fromUid', 'toUid', 'signalType', 'sdp', 'candidate', 'candidateMid', 'candidateIndex', 'createdAt']) &&
           isValidSignal(incoming());

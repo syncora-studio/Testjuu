@@ -123,6 +123,9 @@ class RoomViewModel(
     private var lastAppliedSeq = -1L
     private var lastAutoCorrectAtMs = 0L
     private var isNudgingRate = false
+    private var isSendingChat = false
+    private var isSendingSticker = false
+    private var isSendingVoiceNote = false
 
     init {
         viewModelScope.launch {
@@ -220,7 +223,8 @@ class RoomViewModel(
                 SyncLockStatus.LOCKED
             }
             absDelta <= 1800L && currentRoom.playing && telemetry.ready -> {
-                if (now - lastAutoCorrectAtMs > 1200L) {
+                val canSmoothNudge = currentRoom.parsedMediaType != MediaSourceType.YOUTUBE
+                if (canSmoothNudge && now - lastAutoCorrectAtMs > 1200L) {
                     lastAutoCorrectAtMs = now
                     isNudgingRate = true
                     val factor = if (delta < 0L) 1.06 else 0.94
@@ -249,16 +253,21 @@ class RoomViewModel(
     fun onUserPlayStateChanged(playing: Boolean, positionMs: Long, rate: Double) {
         val currentRoom = _room.value ?: return
         if (!_syncLockEnabled.value || currentRoom.parsedMediaType == MediaSourceType.NONE) return
+        val prevSeq = lastAppliedSeq
         val nextSeq = currentRoom.syncSeq + 1L
         lastAppliedSeq = nextSeq
         viewModelScope.launch {
             repository.syncPlaybackState(roomCode, playing, positionMs, rate, nextSeq)
+                .onFailure {
+                    if (lastAppliedSeq == nextSeq) lastAppliedSeq = prevSeq
+                }
         }
     }
 
     fun onUserSeeked(positionMs: Long) {
         val currentRoom = _room.value ?: return
         if (!_syncLockEnabled.value || currentRoom.parsedMediaType == MediaSourceType.NONE) return
+        val prevSeq = lastAppliedSeq
         val nextSeq = currentRoom.syncSeq + 1L
         lastAppliedSeq = nextSeq
         viewModelScope.launch {
@@ -268,7 +277,9 @@ class RoomViewModel(
                 positionMs = positionMs,
                 playbackRate = _localTelemetry.value.playbackRate,
                 nextSeq = nextSeq
-            )
+            ).onFailure {
+                if (lastAppliedSeq == nextSeq) lastAppliedSeq = prevSeq
+            }
         }
     }
 
@@ -323,6 +334,7 @@ class RoomViewModel(
         val clamped = rate.coerceIn(0.25, 4.0)
         _playerCommand.value = PlayerCommand.SetRate(commandCounter.incrementAndGet(), clamped)
         if (_syncLockEnabled.value && currentRoom.parsedMediaType != MediaSourceType.NONE) {
+            val prevSeq = lastAppliedSeq
             val nextSeq = currentRoom.syncSeq + 1L
             lastAppliedSeq = nextSeq
             viewModelScope.launch {
@@ -332,7 +344,9 @@ class RoomViewModel(
                     positionMs = _localTelemetry.value.positionMs,
                     playbackRate = clamped,
                     nextSeq = nextSeq
-                )
+                ).onFailure {
+                    if (lastAppliedSeq == nextSeq) lastAppliedSeq = prevSeq
+                }
             }
         }
     }
@@ -341,6 +355,7 @@ class RoomViewModel(
         val currentRoom = _room.value ?: return
         _playerCommand.value = PlayerCommand.SeekTo(commandCounter.incrementAndGet(), positionMs)
         if (_syncLockEnabled.value && currentRoom.parsedMediaType != MediaSourceType.NONE) {
+            val prevSeq = lastAppliedSeq
             val nextSeq = currentRoom.syncSeq + 1L
             lastAppliedSeq = nextSeq
             viewModelScope.launch {
@@ -350,7 +365,9 @@ class RoomViewModel(
                     positionMs = positionMs,
                     playbackRate = currentRoom.playbackRate,
                     nextSeq = nextSeq
-                )
+                ).onFailure {
+                    if (lastAppliedSeq == nextSeq) lastAppliedSeq = prevSeq
+                }
             }
         }
     }
@@ -366,6 +383,7 @@ class RoomViewModel(
             _toastMessage.value = err.message
             return
         }
+        val prevSeq = lastAppliedSeq
         val nextSeq = (_room.value?.syncSeq ?: 0L) + 1L
         lastAppliedSeq = nextSeq
         isNudgingRate = false
@@ -375,6 +393,7 @@ class RoomViewModel(
             res.onSuccess {
                 _toastMessage.value = "Loaded ${parsed.suggestedTitle}"
             }.onFailure { err ->
+                if (lastAppliedSeq == nextSeq) lastAppliedSeq = prevSeq
                 _toastMessage.value = extractFirestoreMessage(err, "Failed to load link.")
             }
         }
@@ -454,25 +473,37 @@ class RoomViewModel(
     }
 
     fun sendChatMessage(text: String, attachTimestamp: Boolean) {
+        if (isSendingChat || text.isBlank()) return
+        isSendingChat = true
         val ts = if (attachTimestamp) _localTelemetry.value.positionMs else null
         viewModelScope.launch {
-            repository.sendMessage(roomCode, text, kind = "CHAT", videoPositionMs = ts)
-                .onFailure { err ->
-                    _toastMessage.value = extractFirestoreMessage(err, "Message failed to send.")
-                }
+            try {
+                repository.sendMessage(roomCode, text, kind = "CHAT", videoPositionMs = ts)
+                    .onFailure { err ->
+                        _toastMessage.value = extractFirestoreMessage(err, "Message failed to send.")
+                    }
+            } finally {
+                isSendingChat = false
+            }
         }
     }
 
     fun sendSticker(sticker: PhaseSyncSticker) {
+        if (isSendingSticker) return
+        isSendingSticker = true
         viewModelScope.launch {
-            repository.sendMessage(
-                roomCode = roomCode,
-                text = "[Sticker: ${sticker.label}]",
-                kind = "STICKER",
-                videoPositionMs = null,
-                stickerId = sticker.id
-            ).onFailure { err ->
-                _toastMessage.value = extractFirestoreMessage(err, "Sticker failed to send.")
+            try {
+                repository.sendMessage(
+                    roomCode = roomCode,
+                    text = "[Sticker: ${sticker.label}]",
+                    kind = "STICKER",
+                    videoPositionMs = null,
+                    stickerId = sticker.id
+                ).onFailure { err ->
+                    _toastMessage.value = extractFirestoreMessage(err, "Sticker failed to send.")
+                }
+            } finally {
+                isSendingSticker = false
             }
         }
     }
@@ -490,20 +521,26 @@ class RoomViewModel(
     }
 
     fun stopAndSendVoiceNote() {
+        if (isSendingVoiceNote) return
         val note = voiceNoteManager.stopAndBuildNote().getOrElse { err ->
             _toastMessage.value = err.localizedMessage ?: "Voice message cancelled."
             return
         }
+        isSendingVoiceNote = true
         viewModelScope.launch {
-            repository.sendMessage(
-                roomCode = roomCode,
-                text = "Voice note · ${formatTimecode(note.durationMs)}",
-                kind = "VOICE",
-                videoPositionMs = null,
-                audioData = note.dataUri,
-                audioDurationMs = note.durationMs
-            ).onFailure { err ->
-                _toastMessage.value = extractFirestoreMessage(err, "Voice message failed to send.")
+            try {
+                repository.sendMessage(
+                    roomCode = roomCode,
+                    text = "Voice note · ${formatTimecode(note.durationMs)}",
+                    kind = "VOICE",
+                    videoPositionMs = null,
+                    audioData = note.dataUri,
+                    audioDurationMs = note.durationMs
+                ).onFailure { err ->
+                    _toastMessage.value = extractFirestoreMessage(err, "Voice message failed to send.")
+                }
+            } finally {
+                isSendingVoiceNote = false
             }
         }
     }

@@ -118,6 +118,10 @@ let lastAutoCorrectMs = 0;
 let syncLockEnabled = true;
 let attachTimestamp = false;
 let fsAttachTimestamp = false;
+let isSendingChat = false;
+let isSendingSticker = false;
+let isSendingVoiceNote = false;
+const MAX_PROCESSED_SIGNALS = 500;
 let localPosMs = 0;
 let localDurMs = 0;
 let localPlaying = false;
@@ -1598,6 +1602,16 @@ function ensureMediaLoaded(room) {
               pushPlaybackState(playing, posMs, rate);
             }
           },
+          onError: (ev) => {
+            const messages = {
+              2: "Invalid YouTube video ID.",
+              5: "HTML5 playback error for this video.",
+              100: "YouTube video not found or private.",
+              101: "Video owner disabled embedded playback.",
+              150: "Video owner disabled embedded playback.",
+            };
+            showToast(messages[ev?.data] || `YouTube playback error (${ev?.data}).`);
+          },
         },
       });
     } else {
@@ -1624,6 +1638,24 @@ function ensureMediaLoaded(room) {
 
     if (type === "HLS" && window.Hls?.isSupported()) {
       hlsInstance = new window.Hls();
+      hlsInstance.on(window.Hls.Events.ERROR, (_event, data) => {
+        if (!data?.fatal) return;
+        if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
+          showToast("HLS network error (CORS, offline, or expired link). Retrying...");
+          try {
+            hlsInstance.startLoad();
+          } catch {}
+        } else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
+          showToast("HLS media decoding error. Recovering...");
+          try {
+            hlsInstance.recoverMediaError();
+          } catch {}
+        } else {
+          showToast("Unable to play this HLS stream.");
+          hlsInstance.destroy();
+          hlsInstance = null;
+        }
+      });
       hlsInstance.loadSource(safeUrl);
       hlsInstance.attachMedia(vid);
     } else {
@@ -1636,6 +1668,17 @@ function ensureMediaLoaded(room) {
 }
 
 const nativeVideo = $("native-video");
+nativeVideo.addEventListener("error", () => {
+  const err = nativeVideo.error;
+  if (!err || !activeRoom || activeRoom.mediaType === "NONE") return;
+  const reasons = {
+    1: "Playback aborted.",
+    2: "Network error while streaming video (check connection or CORS).",
+    3: "Video decoding failed (unsupported codec).",
+    4: "Stream format not supported, link expired, or blocked by CORS.",
+  };
+  showToast(reasons[err.code] || "Unable to play this video link.");
+});
 nativeVideo.addEventListener("play", () => {
   if (Date.now() < suppressEventsUntilMs || !activeRoom || !syncLockEnabled) return;
   pushPlaybackState(true, Math.round(nativeVideo.currentTime * 1000), Number(activeRoom.playbackRate) || 1);
@@ -1715,6 +1758,7 @@ function applyTargetState(room) {
 
 async function pushPlaybackState(playing, positionMs, rate) {
   if (!activeRoomCode || !activeRoom || !currentUser) return;
+  const prevSeq = lastAppliedSeq;
   const nextSeq = Math.floor(Number(activeRoom.syncSeq) || 0) + 1;
   lastAppliedSeq = nextSeq;
   const sendStartMs = Date.now();
@@ -1732,6 +1776,7 @@ async function pushPlaybackState(playing, positionMs, rate) {
     pendingWriteRttMs = ackMs - sendStartMs;
     pendingWriteMidpointMs = Math.round((sendStartMs + ackMs) / 2);
   } catch (err) {
+    if (lastAppliedSeq === nextSeq) lastAppliedSeq = prevSeq;
     console.warn("Playback sync write failed:", err);
   }
 }
@@ -2217,33 +2262,34 @@ function cancelVoiceNoteRecording() {
 }
 
 async function stopAndSendVoiceNote() {
-  if (!isRecordingVoiceNote || !voiceNoteRecorder) return;
-  const recorder = voiceNoteRecorder;
-  const elapsedMs = Math.max(400, Math.min(MAX_VOICE_NOTE_MS, Date.now() - voiceNoteStartMs));
-  const mime = recorder.mimeType || "audio/webm";
-  const blobPromise = new Promise((resolve) => {
-    recorder.onstop = () => resolve(new Blob(voiceNoteChunks, { type: mime }));
-  });
+  if (!isRecordingVoiceNote || !voiceNoteRecorder || isSendingVoiceNote) return;
+  isSendingVoiceNote = true;
   try {
-    if (recorder.state !== "inactive") recorder.stop();
-  } catch {}
-  const blob = await blobPromise;
-  cleanupVoiceRecorderTracks();
-  if (!blob || blob.size < 400) {
-    showToast("Voice message too short.");
-    return;
-  }
-  const reader = new FileReader();
-  const dataUrl = await new Promise((resolve, reject) => {
-    reader.onloadend = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("Failed to encode audio."));
-    reader.readAsDataURL(blob);
-  });
-  if (dataUrl.length > MAX_VOICE_DATA_CHARS) {
-    showToast("Voice message is too large. Try a shorter clip.");
-    return;
-  }
-  try {
+    const recorder = voiceNoteRecorder;
+    const elapsedMs = Math.max(400, Math.min(MAX_VOICE_NOTE_MS, Date.now() - voiceNoteStartMs));
+    const mime = recorder.mimeType || "audio/webm";
+    const blobPromise = new Promise((resolve) => {
+      recorder.onstop = () => resolve(new Blob(voiceNoteChunks, { type: mime }));
+    });
+    try {
+      if (recorder.state !== "inactive") recorder.stop();
+    } catch {}
+    const blob = await blobPromise;
+    cleanupVoiceRecorderTracks();
+    if (!blob || blob.size < 400) {
+      showToast("Voice message too short.");
+      return;
+    }
+    const reader = new FileReader();
+    const dataUrl = await new Promise((resolve, reject) => {
+      reader.onloadend = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Failed to encode audio."));
+      reader.readAsDataURL(blob);
+    });
+    if (dataUrl.length > MAX_VOICE_DATA_CHARS) {
+      showToast("Voice message is too large. Try a shorter clip.");
+      return;
+    }
     await addDoc(collection(db, "rooms", activeRoomCode, "messages"), {
       senderUid: currentUser.uid,
       senderName: displayName(),
@@ -2258,6 +2304,8 @@ async function stopAndSendVoiceNote() {
     });
   } catch (err) {
     showToast(err?.message || "Failed to send voice message.");
+  } finally {
+    isSendingVoiceNote = false;
   }
 }
 
@@ -2467,7 +2515,8 @@ async function sendSystemMessage(roomCode, text) {
 }
 
 async function sendSticker(sticker) {
-  if (!activeRoomCode || !currentUser || !sticker) return;
+  if (!activeRoomCode || !currentUser || !sticker || isSendingSticker) return;
+  isSendingSticker = true;
   try {
     await addDoc(collection(db, "rooms", activeRoomCode, "messages"), {
       senderUid: currentUser.uid,
@@ -2482,6 +2531,8 @@ async function sendSticker(sticker) {
     });
   } catch (err) {
     showToast(err?.message || "Failed to send sticker.");
+  } finally {
+    isSendingSticker = false;
   }
 }
 
@@ -2495,7 +2546,8 @@ function syncComposerButtons(fromFullscreen) {
 async function sendChat(fromFullscreen = false) {
   const input = $(fromFullscreen ? "fs-chat-input" : "chat-input");
   const text = input.value.trim();
-  if (!text || !activeRoomCode || !currentUser) return;
+  if (!text || !activeRoomCode || !currentUser || isSendingChat) return;
+  isSendingChat = true;
   input.value = "";
   syncComposerButtons(fromFullscreen);
   const attach = fromFullscreen ? fsAttachTimestamp : attachTimestamp;
@@ -2521,6 +2573,8 @@ async function sendChat(fromFullscreen = false) {
     input.value = text;
     syncComposerButtons(fromFullscreen);
     showToast(err?.message || "Failed to send message.");
+  } finally {
+    isSendingChat = false;
   }
 }
 
@@ -2752,6 +2806,10 @@ function startSignalListener() {
       snap.docs.forEach((d) => {
         if (processedSignals.has(d.id)) return;
         processedSignals.add(d.id);
+        if (processedSignals.size > MAX_PROCESSED_SIGNALS) {
+          const oldest = processedSignals.values().next().value;
+          if (oldest) processedSignals.delete(oldest);
+        }
         const sig = d.data();
         handleSignal(sig);
         deleteDoc(doc(db, "rooms", activeRoomCode, "signals", d.id)).catch(() => {});
@@ -2804,7 +2862,9 @@ function getOrCreatePeer(remoteUid) {
       remoteAudios.set(remoteUid, audio);
     }
     audio.srcObject = ev.streams?.[0] || new MediaStream([ev.track]);
-    audio.play().catch(() => {});
+    audio.play().catch(() => {
+      showToast("Click anywhere on the page to enable voice call audio.");
+    });
   };
   pc.onconnectionstatechange = () => {
     updateVoiceUi(connectedPeersLabel());
@@ -2834,6 +2894,7 @@ function syncVoicePeers(participants) {
 async function createOffer(remoteUid, iceRestart = false) {
   try {
     const pc = getOrCreatePeer(remoteUid);
+    if (!iceRestart && pc.signalingState !== "stable") return;
     if (iceRestart && pc.restartIce) {
       try {
         pc.restartIce();
@@ -2845,7 +2906,7 @@ async function createOffer(remoteUid, iceRestart = false) {
       iceRestart: Boolean(iceRestart),
     });
     await pc.setLocalDescription(offer);
-    await sendSignal(remoteUid, "offer", offer.sdp || "");
+    await sendSignal(remoteUid, "offer", pc.localDescription?.sdp || offer.sdp || "");
   } catch (err) {
     console.warn("WebRTC createOffer failed:", err);
   }
@@ -2857,14 +2918,20 @@ async function handleSignal(sig) {
   try {
     if (sig.signalType === "offer") {
       const pc = getOrCreatePeer(remoteUid);
+      const offerCollision = pc.signalingState !== "stable";
+      const polite = String(currentUser.uid) > String(remoteUid);
+      if (offerCollision && !polite) return;
+      if (offerCollision) {
+        await pc.setLocalDescription({ type: "rollback" }).catch(() => {});
+      }
       await pc.setRemoteDescription({ type: "offer", sdp: sig.sdp });
       const ans = await pc.createAnswer();
       await pc.setLocalDescription(ans);
-      await sendSignal(remoteUid, "answer", ans.sdp || "");
+      await sendSignal(remoteUid, "answer", pc.localDescription?.sdp || ans.sdp || "");
       flushIce(remoteUid, pc);
     } else if (sig.signalType === "answer") {
       const pc = peerConnections.get(remoteUid);
-      if (pc) {
+      if (pc && pc.signalingState === "have-local-offer") {
         await pc.setRemoteDescription({ type: "answer", sdp: sig.sdp });
         flushIce(remoteUid, pc);
       }
@@ -2904,6 +2971,9 @@ function closePeer(uid) {
   }
   const audio = remoteAudios.get(uid);
   if (audio) {
+    try {
+      audio.pause();
+    } catch {}
     audio.srcObject = null;
     remoteAudios.delete(uid);
   }
@@ -2913,6 +2983,13 @@ function closePeer(uid) {
 
 async function leaveVoice() {
   const peers = Array.from(peerConnections.keys());
+  if (localStream) {
+    localStream.getTracks().forEach((t) => {
+      t.enabled = false;
+      t.stop();
+    });
+    localStream = null;
+  }
   for (const uid of peers) {
     sendSignal(uid, "bye").catch(() => {});
     closePeer(uid);
@@ -2922,10 +2999,6 @@ async function leaveVoice() {
     unsubSignals = null;
   }
   processedSignals.clear();
-  if (localStream) {
-    localStream.getTracks().forEach((t) => t.stop());
-    localStream = null;
-  }
   if (voiceMeterRaf) {
     cancelAnimationFrame(voiceMeterRaf);
     voiceMeterRaf = null;
@@ -2943,6 +3016,12 @@ async function leaveVoice() {
   await upsertParticipant(false, false, false, false);
   updateVoiceUi("STANDBY");
 }
+
+window.addEventListener("pagehide", () => {
+  if (voiceConnected) {
+    leaveVoice().catch(() => {});
+  }
+});
 
 function startVoiceMeter() {
   if (!localStream) return;

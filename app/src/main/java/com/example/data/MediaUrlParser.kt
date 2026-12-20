@@ -169,8 +169,8 @@ fun formatDriftMs(driftMs: Long): String {
     val clamped = driftMs.coerceIn(-99999L, 99999L)
     val sign = if (clamped >= 0L) "+" else ""
     return if (kotlin.math.abs(clamped) >= 1000L) {
-        String.format(Locale.US, "Δt %s%.2fs", sign, clamped / 1000.0)
+        String.format(Locale.US, "%s%.2fs", sign, clamped / 1000.0)
     } else {
-        String.format(Locale.US, "Δt %s%dms", sign, clamped)
+        String.format(Locale.US, "%s%dms", sign, clamped)
     }
 }

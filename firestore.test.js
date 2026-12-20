@@ -393,4 +393,155 @@ test("Personal movie/video library is strictly owner-isolated", async () => {
       category: "INVALID",
     })
   );
+  // Reject dangerous URL schemes in library
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE).collection("library").doc("lib_xss").set({
+      ...validItem,
+      mediaUrl: "javascript:alert(1)",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE).collection("library").doc("lib_xss_poster").set({
+      ...validItem,
+      posterUrl: "javascript:alert(1)",
+    })
+  );
 });
+
+test("Hardened rules: leave room, URL schemes, message payload bounds, signal targets, deletes", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB).firestore();
+  const eveDb = testEnv.authenticatedContext(EVE).firestore();
+  const ts = pastDate(500);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("rooms").doc(ROOM).set(
+      validRoomPayload(ALICE, { memberUids: [ALICE, BOB] })
+    );
+  });
+
+  // Host cannot leave their own room
+  await assertFails(
+    aliceDb.collection("rooms").doc(ROOM).update({
+      memberUids: [BOB],
+      updatedAt: pastDate(300),
+    })
+  );
+
+  // Reject javascript: URL in room media update
+  await assertFails(
+    aliceDb.collection("rooms").doc(ROOM).update({
+      mediaUrl: "javascript:alert(1)",
+      syncSeq: 2,
+      stateUpdatedBy: ALICE,
+      stateUpdatedAt: pastDate(200),
+      updatedAt: pastDate(200),
+    })
+  );
+
+  // Reject non-audio data URI or audioData attached to CHAT message
+  await assertFails(
+    bobDb.collection("rooms").doc(ROOM).collection("messages").doc("msg_bad_audio").set({
+      senderUid: BOB,
+      senderName: "Bob",
+      senderPhotoUrl: "",
+      text: "Spoof",
+      kind: "CHAT",
+      audioData: "data:audio/mp4;base64,AAAA",
+      hasTimestamp: false,
+      videoPositionMs: 0,
+      createdAt: ts,
+    })
+  );
+  await assertFails(
+    bobDb.collection("rooms").doc(ROOM).collection("messages").doc("msg_bad_mime").set({
+      senderUid: BOB,
+      senderName: "Bob",
+      senderPhotoUrl: "",
+      text: "Voice",
+      kind: "VOICE",
+      audioData: "data:text/html;base64,PGh0bWw+",
+      audioDurationMs: 1200,
+      hasTimestamp: false,
+      videoPositionMs: 0,
+      createdAt: ts,
+    })
+  );
+  await assertFails(
+    bobDb.collection("rooms").doc(ROOM).collection("messages").doc("msg_bad_stk").set({
+      senderUid: BOB,
+      senderName: "Bob",
+      senderPhotoUrl: "",
+      text: "Chat",
+      kind: "CHAT",
+      stickerId: "fire",
+      hasTimestamp: false,
+      videoPositionMs: 0,
+      createdAt: ts,
+    })
+  );
+
+  // Reject WebRTC signal targeting an outsider who is not a room member
+  await assertFails(
+    aliceDb.collection("rooms").doc(ROOM).collection("signals").doc("sig_outsider").set({
+      fromUid: ALICE,
+      toUid: EVE,
+      signalType: "offer",
+      sdp: "v=0\r\n",
+      candidate: "",
+      candidateMid: "",
+      candidateIndex: -1,
+      createdAt: ts,
+    })
+  );
+
+  // Message delete: non-sender non-host denied; sender allowed; host allowed
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc(ROOM).collection("messages").doc("msg_alice").set({
+      senderUid: ALICE,
+      senderName: "Alice",
+      senderPhotoUrl: "",
+      text: "Host note",
+      kind: "CHAT",
+      hasTimestamp: false,
+      videoPositionMs: 0,
+      createdAt: ts,
+    })
+  );
+  await assertFails(bobDb.collection("rooms").doc(ROOM).collection("messages").doc("msg_alice").delete());
+  await assertSucceeds(
+    bobDb.collection("rooms").doc(ROOM).collection("messages").doc("msg_bob").set({
+      senderUid: BOB,
+      senderName: "Bob",
+      senderPhotoUrl: "",
+      text: "Bob note",
+      kind: "CHAT",
+      hasTimestamp: false,
+      videoPositionMs: 0,
+      createdAt: ts,
+    })
+  );
+  await assertSucceeds(aliceDb.collection("rooms").doc(ROOM).collection("messages").doc("msg_bob").delete());
+
+  // Queue item with javascript: URL denied
+  await assertFails(
+    bobDb.collection("rooms").doc(ROOM).collection("queue").doc("q_bad").set({
+      addedByUid: BOB,
+      addedByName: "Bob",
+      mediaUrl: "javascript:alert(1)",
+      mediaTitle: "Bad",
+      mediaType: "DIRECT",
+      youtubeId: "",
+      createdAt: ts,
+    })
+  );
+
+  // Bob (guest) can leave room by removing only himself
+  await assertSucceeds(
+    bobDb.collection("rooms").doc(ROOM).update({
+      memberUids: [ALICE],
+      updatedAt: pastDate(100),
+    })
+  );
+});
+

@@ -50,7 +50,8 @@ class VoiceCallManager(
     private val repository: RoomRepository,
     private val roomCode: String,
     private val selfUid: String,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    extraIceServers: List<PeerConnection.IceServer> = emptyList()
 ) {
     private val appContext = context.applicationContext
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -66,7 +67,8 @@ class VoiceCallManager(
     private val remoteAudioTracks = ConcurrentHashMap<String, AudioTrack>()
     private val pendingIce = ConcurrentHashMap<String, MutableList<IceCandidate>>()
     private val remoteDescSet = ConcurrentHashMap<String, Boolean>()
-    private val processedSignalIds = ConcurrentHashMap.newKeySet<String>()
+    private val processedSignalIds = LinkedHashSet<String>()
+    private val signalIdLock = Any()
 
     private var signalCollectorJob: Job? = null
     private var statsJob: Job? = null
@@ -74,13 +76,15 @@ class VoiceCallManager(
     private var previousAudioMode = AudioManager.MODE_NORMAL
     private var previousSpeakerOn = false
 
-    private val iceServers = listOf(
+    // Default public STUN servers. Production deployments behind symmetric NATs should
+    // inject ephemeral TURN credentials via extraIceServers fetched from a trusted backend.
+    private val iceServers: List<PeerConnection.IceServer> = listOf(
         PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
         PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer(),
         PeerConnection.IceServer.builder("stun:stun2.l.google.com:19302").createIceServer(),
         PeerConnection.IceServer.builder("stun:stun3.l.google.com:19302").createIceServer(),
         PeerConnection.IceServer.builder("stun:stun4.l.google.com:19302").createIceServer()
-    )
+    ) + extraIceServers
 
     fun joinVoice() {
         if (_state.value.connected || _state.value.connecting) return
@@ -136,18 +140,9 @@ class VoiceCallManager(
 
     fun leaveVoice() {
         val currentPeers = peerConnections.keys.toList()
-        scope.launch {
-            currentPeers.forEach { peerUid ->
-                repository.sendSignal(roomCode, peerUid, signalType = "bye")
-            }
-            repository.upsertParticipant(
-                roomCode = roomCode,
-                inVoice = false,
-                micMuted = _state.value.micMuted,
-                deafened = _state.value.deafened,
-                speaking = false
-            )
-        }
+        val prevMuted = _state.value.micMuted
+        val prevDeafened = _state.value.deafened
+        localAudioTrack?.setEnabled(false)
         teardownConnections()
         restoreAudioMode()
         _state.value = VoiceUiState(
@@ -156,6 +151,18 @@ class VoiceCallManager(
             deafened = false,
             statusText = "STANDBY"
         )
+        scope.launch {
+            currentPeers.forEach { peerUid ->
+                repository.sendSignal(roomCode, peerUid, signalType = "bye")
+            }
+            repository.upsertParticipant(
+                roomCode = roomCode,
+                inVoice = false,
+                micMuted = prevMuted,
+                deafened = prevDeafened,
+                speaking = false
+            )
+        }
     }
 
     fun toggleMute() {
@@ -285,7 +292,19 @@ class VoiceCallManager(
                 }
                 .collect { signals ->
                     signals.forEach { sig ->
-                        if (sig.id.isNotBlank() && processedSignalIds.add(sig.id)) {
+                        val isNew = if (sig.id.isNotBlank()) {
+                            synchronized(signalIdLock) {
+                                val added = processedSignalIds.add(sig.id)
+                                if (processedSignalIds.size > MAX_PROCESSED_SIGNALS) {
+                                    val first = processedSignalIds.firstOrNull()
+                                    if (first != null) processedSignalIds.remove(first)
+                                }
+                                added
+                            }
+                        } else {
+                            false
+                        }
+                        if (isNew) {
                             handleSignal(sig)
                             scope.launch { repository.deleteSignal(roomCode, sig.id) }
                         }
@@ -424,6 +443,9 @@ class VoiceCallManager(
 
     private fun createAndSendOffer(remoteUid: String, iceRestart: Boolean = false) {
         val pc = getOrCreatePeerConnection(remoteUid) ?: return
+        if (!iceRestart && pc.signalingState() != PeerConnection.SignalingState.STABLE) {
+            return
+        }
         val constraints = MediaConstraints().apply {
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "false"))
@@ -434,15 +456,19 @@ class VoiceCallManager(
         pc.createOffer(object : SimpleSdpObserver("createOffer") {
             override fun onCreateSuccess(sdp: SessionDescription?) {
                 if (sdp == null) return
-                pc.setLocalDescription(SimpleSdpObserver("setLocalOffer"), sdp)
-                scope.launch {
-                    repository.sendSignal(
-                        roomCode = roomCode,
-                        toUid = remoteUid,
-                        signalType = "offer",
-                        sdp = sdp.description
-                    )
-                }
+                pc.setLocalDescription(object : SimpleSdpObserver("setLocalOffer") {
+                    override fun onSetSuccess() {
+                        val localSdp = pc.localDescription?.description ?: sdp.description
+                        scope.launch {
+                            repository.sendSignal(
+                                roomCode = roomCode,
+                                toUid = remoteUid,
+                                signalType = "offer",
+                                sdp = localSdp
+                            )
+                        }
+                    }
+                }, sdp)
             }
         }, constraints)
     }
@@ -454,35 +480,58 @@ class VoiceCallManager(
         when (sig.signalType) {
             "offer" -> {
                 val pc = getOrCreatePeerConnection(remoteUid) ?: return
-                val desc = SessionDescription(SessionDescription.Type.OFFER, sig.sdp)
-                pc.setRemoteDescription(object : SimpleSdpObserver("setRemoteOffer") {
-                    override fun onSetSuccess() {
-                        remoteDescSet[remoteUid] = true
-                        flushPendingIce(remoteUid, pc)
-                        val constraints = MediaConstraints().apply {
-                            mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
-                            mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "false"))
-                        }
-                        pc.createAnswer(object : SimpleSdpObserver("createAnswer") {
-                            override fun onCreateSuccess(answerSdp: SessionDescription?) {
-                                if (answerSdp == null) return
-                                pc.setLocalDescription(SimpleSdpObserver("setLocalAnswer"), answerSdp)
-                                scope.launch {
-                                    repository.sendSignal(
-                                        roomCode = roomCode,
-                                        toUid = remoteUid,
-                                        signalType = "answer",
-                                        sdp = answerSdp.description
-                                    )
-                                }
+                val collision = pc.signalingState() != PeerConnection.SignalingState.STABLE
+                val polite = selfUid > remoteUid
+                if (collision && !polite) {
+                    return
+                }
+                val applyRemoteOffer = {
+                    val desc = SessionDescription(SessionDescription.Type.OFFER, sig.sdp)
+                    pc.setRemoteDescription(object : SimpleSdpObserver("setRemoteOffer") {
+                        override fun onSetSuccess() {
+                            remoteDescSet[remoteUid] = true
+                            flushPendingIce(remoteUid, pc)
+                            val constraints = MediaConstraints().apply {
+                                mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
+                                mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "false"))
                             }
-                        }, constraints)
-                    }
-                }, desc)
+                            pc.createAnswer(object : SimpleSdpObserver("createAnswer") {
+                                override fun onCreateSuccess(answerSdp: SessionDescription?) {
+                                    if (answerSdp == null) return
+                                    pc.setLocalDescription(object : SimpleSdpObserver("setLocalAnswer") {
+                                        override fun onSetSuccess() {
+                                            val localSdp = pc.localDescription?.description ?: answerSdp.description
+                                            scope.launch {
+                                                repository.sendSignal(
+                                                    roomCode = roomCode,
+                                                    toUid = remoteUid,
+                                                    signalType = "answer",
+                                                    sdp = localSdp
+                                                )
+                                            }
+                                        }
+                                    }, answerSdp)
+                                }
+                            }, constraints)
+                        }
+                    }, desc)
+                }
+                if (collision) {
+                    pc.setLocalDescription(object : SimpleSdpObserver("rollbackOffer") {
+                        override fun onSetSuccess() {
+                            applyRemoteOffer()
+                        }
+                    }, SessionDescription(SessionDescription.Type.ROLLBACK, ""))
+                } else {
+                    applyRemoteOffer()
+                }
             }
 
             "answer" -> {
                 val pc = peerConnections[remoteUid] ?: return
+                if (pc.signalingState() != PeerConnection.SignalingState.HAVE_LOCAL_OFFER) {
+                    return
+                }
                 val desc = SessionDescription(SessionDescription.Type.ANSWER, sig.sdp)
                 pc.setRemoteDescription(object : SimpleSdpObserver("setRemoteAnswer") {
                     override fun onSetSuccess() {
@@ -553,7 +602,9 @@ class VoiceCallManager(
         remoteAudioTracks.clear()
         remoteDescSet.clear()
         pendingIce.clear()
-        processedSignalIds.clear()
+        synchronized(signalIdLock) {
+            processedSignalIds.clear()
+        }
         try {
             localAudioTrack?.dispose()
             localAudioSource?.dispose()
@@ -576,5 +627,6 @@ class VoiceCallManager(
 
     private companion object {
         const val TAG = "VoiceCallManager"
+        const val MAX_PROCESSED_SIGNALS = 500
     }
 }

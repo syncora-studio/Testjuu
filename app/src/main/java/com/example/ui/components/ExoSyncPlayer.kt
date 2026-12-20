@@ -91,12 +91,31 @@ fun ExoSyncPlayer(
 
             override fun onPlayerError(error: PlaybackException) {
                 lastError = System.currentTimeMillis()
+                val friendly = when (error.errorCode) {
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+                        "Stream returned an HTTP error (expired link or forbidden)."
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+                        "Network error while loading stream. Check connection."
+                    PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ->
+                        "Stream URL was not found (404)."
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+                    PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ->
+                        "Unsupported video or audio codec on this device."
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                    PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ->
+                        "Stream container or HLS manifest is invalid."
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                    PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ->
+                        "Unsupported stream format. Use MP4, WebM, or HLS (.m3u8)."
+                    else -> error.localizedMessage ?: "Unable to stream this media link."
+                }
                 currentOnTelemetry(
                     LocalPlayerTelemetry(
                         positionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
                         durationMs = exoPlayer.duration.coerceAtLeast(0L),
                         ready = false,
-                        errorMessage = error.localizedMessage ?: "Unable to stream this media link."
+                        errorMessage = friendly
                     )
                 )
             }
@@ -110,10 +129,16 @@ fun ExoSyncPlayer(
 
     // Load new URL
     LaunchedEffect(mediaUrl) {
+        lastError = 0L
         if (mediaUrl.isNotBlank()) {
             suppressEventsUntilMs = System.currentTimeMillis() + 1400L
+            exoPlayer.stop()
+            exoPlayer.clearMediaItems()
             exoPlayer.setMediaItem(MediaItem.fromUri(mediaUrl))
             exoPlayer.prepare()
+        } else {
+            exoPlayer.stop()
+            exoPlayer.clearMediaItems()
         }
     }
 
@@ -144,6 +169,10 @@ fun ExoSyncPlayer(
         suppressEventsUntilMs = System.currentTimeMillis() + 1200L
         when (cmd) {
             is PlayerCommand.PlayAt -> {
+                if (exoPlayer.playbackState == Player.STATE_IDLE || exoPlayer.playbackState == Player.STATE_ENDED) {
+                    lastError = 0L
+                    exoPlayer.prepare()
+                }
                 exoPlayer.setPlaybackSpeed(cmd.playbackRate.toFloat().coerceIn(0.25f, 4.0f))
                 if (kotlin.math.abs(exoPlayer.currentPosition - cmd.positionMs) > 1200L) {
                     exoPlayer.seekTo(cmd.positionMs.coerceAtLeast(0L))
