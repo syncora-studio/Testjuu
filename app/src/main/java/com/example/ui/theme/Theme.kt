@@ -54,13 +54,13 @@ private val CinemaLightColorScheme = lightColorScheme(
     onError = LabSurface
 )
 
-// Modern rounded cinema/Discord corners — softer and cleaner than boxy instruments
+// Clean matte cinema corners — restrained and tactile
 val PhaseSyncShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(14.dp),
+    extraLarge = RoundedCornerShape(18.dp)
 )
 
 @Composable

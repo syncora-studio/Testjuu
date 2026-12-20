@@ -2,45 +2,45 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Netflix × Discord Cinematic Dark Palette
-val CarbonVoid = Color(0xFF0A0B0E)
-val ObsidianBg = Color(0xFF0E1015)
-val GraphiteSurface = Color(0xFF16181F)
-val SlateSurfaceElevated = Color(0xFF1E212B)
-val SlateSurfaceHigh = Color(0xFF272B38)
-val HairlineBorder = Color(0xFF313646)
-val HairlineBorderSubtle = Color(0xFF222633)
+// Matte Archive Cinema Palette (MUBI / Letterboxd inspired)
+val CarbonVoid = Color(0xFF0C0C0E)
+val ObsidianBg = Color(0xFF111113)
+val GraphiteSurface = Color(0xFF18181B)
+val SlateSurfaceElevated = Color(0xFF202024)
+val SlateSurfaceHigh = Color(0xFF2A2A30)
+val HairlineBorder = Color(0x24FFFFFF)
+val HairlineBorderSubtle = Color(0x14FFFFFF)
 
-// Primary Discord Indigo (social actions, primary buttons, chat accents)
-val OpticalCyan = Color(0xFF5865F2)
-val OpticalCyanDim = Color(0xFF4752C4)
-val OpticalCyanContainer = Color(0xFF1E224A)
-val OnOpticalCyan = Color(0xFFF8FAFC)
+// Primary Cinema Vermilion (restrained single accent)
+val OpticalCyan = Color(0xFFE54836)
+val OpticalCyanDim = Color(0xFFC93B2A)
+val OpticalCyanContainer = Color(0xFF2D1715)
+val OnOpticalCyan = Color(0xFFFAF9F7)
 
-// Secondary Live Green (synced / speaking / online)
-val LockEmerald = Color(0xFF23A55A)
-val LockEmeraldContainer = Color(0xFF0F2D1D)
+// Secondary Calm Green (synced / speaking / playing)
+val LockEmerald = Color(0xFF34B26C)
+val LockEmeraldContainer = Color(0xFF13261B)
 val OnLockEmerald = Color(0xFFECFDF5)
 
-// Warning Drift Amber
-val DriftAmber = Color(0xFFF0B232)
-val DriftAmberContainer = Color(0xFF33260C)
+// Warning Warm Amber (drift / adjusting)
+val DriftAmber = Color(0xFFDCA53C)
+val DriftAmberContainer = Color(0xFF2C2311)
 
-// Cinema Crimson (Netflix-style LIVE badge / record / mute / play accent)
-val SignalCrimson = Color(0xFFE50914)
-val SignalCrimsonContainer = Color(0xFF380D11)
+// Destructive / Live Record Vermilion-Red
+val SignalCrimson = Color(0xFFE54836)
+val SignalCrimsonContainer = Color(0xFF311614)
 
-// Clean High-Legibility Off-White Inks (avoids optical vibration on dark backgrounds)
-val InkPrimary = Color(0xFFECEEF4)
-val InkSecondary = Color(0xFFB1B7C6)
-val InkMuted = Color(0xFF7B8296)
-val InkDisabled = Color(0xFF4E5566)
+// Warm Silver-Screen Inks
+val InkPrimary = Color(0xFFF2F1ED)
+val InkSecondary = Color(0xFFB5B2AC)
+val InkMuted = Color(0xFF7B7872)
+val InkDisabled = Color(0xFF4D4B47)
 
 // Light mode fallback tokens
-val LabPaper = Color(0xFFF6F7FA)
+val LabPaper = Color(0xFFF7F6F3)
 val LabSurface = Color(0xFFFFFFFF)
-val LabSurfaceHigh = Color(0xFFECEEF4)
-val LabBorder = Color(0xFFD1D6E0)
-val LabCyan = Color(0xFF4752C4)
-val LabInk = Color(0xFF111318)
-val LabInkSecondary = Color(0xFF4E5566)
+val LabSurfaceHigh = Color(0xFFECEAE4)
+val LabBorder = Color(0xFFD6D3CB)
+val LabCyan = Color(0xFFC93B2A)
+val LabInk = Color(0xFF141416)
+val LabInkSecondary = Color(0xFF55524C)

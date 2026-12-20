@@ -97,7 +97,7 @@ const ICE_SERVERS = [
   { urls: "stun:stun4.l.google.com:19302" },
 ];
 
-const LIVE_MSG_TTL_MS = 10000;
+const LIVE_MSG_TTL_MS = 8000;
 const MAX_VOICE_NOTE_MS = 25000;
 const MAX_VOICE_DATA_CHARS = 255000;
 
@@ -134,10 +134,15 @@ let bestRttMs = Number.POSITIVE_INFINITY;
 let pendingWriteMidpointMs = null;
 let pendingWriteRttMs = 0;
 
-// Fullscreen state
+// Fullscreen & Built-in Custom Keyboard state
 let isFullscreenActive = false;
 let fsChatVisible = true;
 let fsHistoryMode = false;
+let fsComposerOpen = false;
+let fsKbVisible = true;
+let fsKbLang = "en"; // "en" | "ar" | "num"
+let fsKbShift = false;
+let fsHoveringChrome = false;
 let fsHudTimer = null;
 const fsSeenTimes = new Map();
 let fsFadeTickTimer = null;
@@ -257,9 +262,9 @@ function formatTimecode(ms, tenths = false) {
 
 function formatDrift(ms) {
   const clamped = Math.max(-99999, Math.min(99999, Math.round(ms)));
-  const sign = clamped >= 0 ? "+" : "";
-  if (Math.abs(clamped) >= 1000) return `Δt ${sign}${(clamped / 1000).toFixed(2)}s`;
-  return `Δt ${sign}${clamped}ms`;
+  const sign = clamped > 0 ? "+" : "";
+  if (Math.abs(clamped) >= 1000) return `${sign}${(clamped / 1000).toFixed(1)}s`;
+  return `${sign}${clamped}ms`;
 }
 
 function displayName() {
@@ -513,11 +518,11 @@ function buildPosterCard(item, { mode }) {
 
   const actions = el("div", "poster-actions");
   if (mode === "lobby") {
-    const watchBtn = el("button", "btn-primary", "Watch Lab");
+    const watchBtn = el("button", "btn-solid", "Watch");
     watchBtn.addEventListener("click", () => launchRoomFromLibrary(item));
     actions.appendChild(watchBtn);
   } else {
-    const playBtn = el("button", "btn-primary", "Play");
+    const playBtn = el("button", "btn-solid", "Play");
     playBtn.addEventListener("click", async () => {
       try {
         await loadMediaLink(item.mediaUrl, item.title, resolvedPosterUrl(item));
@@ -784,9 +789,9 @@ function renderRoomsGrid(rooms) {
       img.loading = "lazy";
       cover.appendChild(img);
       const overlay = el("div", "room-card-poster-overlay");
-      const livePill = el("span", `pill ${room.playing ? "emerald" : ""}`);
+      const livePill = el("span", `sync-badge ${room.playing ? "emerald" : ""}`);
       livePill.appendChild(el("span", "dot"));
-      livePill.appendChild(document.createTextNode(room.playing ? "LIVE" : "STANDBY"));
+      livePill.appendChild(document.createTextNode(room.playing ? "Playing" : "Paused"));
       overlay.appendChild(livePill);
       cover.appendChild(overlay);
       card.appendChild(cover);
@@ -798,32 +803,32 @@ function renderRoomsGrid(rooms) {
     top.style.justifyContent = "space-between";
     top.style.alignItems = "center";
     top.style.gap = "8px";
-    top.appendChild(el("h3", "room-card-title", room.title || "Watch Lab"));
+    top.appendChild(el("h3", "room-card-title", room.title || "Screening Room"));
     if (!posterUrl) {
-      const livePill = el("span", `pill ${room.playing ? "emerald" : ""}`);
+      const livePill = el("span", `sync-badge ${room.playing ? "emerald" : ""}`);
       livePill.appendChild(el("span", "dot"));
-      livePill.appendChild(document.createTextNode(room.playing ? "LIVE" : "STANDBY"));
+      livePill.appendChild(document.createTextNode(room.playing ? "Playing" : "Paused"));
       top.appendChild(livePill);
     }
     body.appendChild(top);
-    body.appendChild(el("p", "room-card-media", room.mediaTitle || "No stream loaded yet"));
+    body.appendChild(el("p", "room-card-media", room.mediaTitle || "No video loaded"));
     const codeRow = el("div");
     codeRow.style.display = "flex";
     codeRow.style.justifyContent = "space-between";
     codeRow.style.alignItems = "center";
-    const codeSpan = el("span", "mono", room.roomCode);
-    codeSpan.style.color = "var(--cyan)";
-    codeSpan.style.fontSize = "13px";
+    const codeSpan = el("span", "meta-mono", room.roomCode);
+    codeSpan.style.color = "var(--accent)";
+    codeSpan.style.fontSize = "12.5px";
     codeSpan.style.fontWeight = "600";
     codeRow.appendChild(codeSpan);
-    codeRow.appendChild(el("span", "pill cyan", room.mediaType === "NONE" ? "IDLE" : room.mediaType));
+    codeRow.appendChild(el("span", "sync-badge", room.mediaType === "NONE" ? "Empty" : room.mediaType));
     body.appendChild(codeRow);
     card.appendChild(body);
 
     const foot = el("div", "room-card-foot");
     const membersCount = Array.isArray(room.memberUids) ? room.memberUids.length : 1;
-    foot.appendChild(el("span", "micro", `${membersCount} OBSERVER${membersCount === 1 ? "" : "S"}`));
-    foot.appendChild(el("span", "micro", room.hostUid === currentUser?.uid ? "HOST" : "PEER"));
+    foot.appendChild(el("span", "meta-label", `${membersCount} viewer${membersCount === 1 ? "" : "s"}`));
+    foot.appendChild(el("span", "meta-label", room.hostUid === currentUser?.uid ? "Host" : "Guest"));
     card.appendChild(foot);
 
     card.addEventListener("click", () => enterRoom(room.roomCode));
@@ -951,14 +956,17 @@ function enterRoom(roomCode) {
   syncStatus = "STANDBY";
   fsChatVisible = true;
   fsHistoryMode = false;
+  fsComposerOpen = false;
+  fsHoveringChrome = false;
   fsSeenTimes.clear();
-  $("stage-pane").classList.remove("fs-chat-hidden", "fs-history-mode", "fs-hud-idle");
+  $("stage-pane").classList.remove("fs-chat-hidden", "fs-history-mode", "fs-hud-idle", "fs-composer-open");
+  $("fs-quick-bar").classList.add("hidden");
   $("fs-chat-head").classList.add("hidden");
-  $("fs-history-toggle-btn").textContent = "LIVE";
+  $("fs-history-toggle-btn").textContent = "Live";
   $("fs-history-toggle-btn").classList.remove("active");
 
   history.replaceState(null, "", `?room=${roomCode}`);
-  $("room-subtitle").textContent = `CODE ${roomCode}`;
+  $("room-subtitle").textContent = roomCode;
   showView("room");
   renderRoomLibrary();
   upsertParticipant(false, false, false, false);
@@ -1113,26 +1121,252 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
   });
 });
 
-// --- Fullscreen Mode + Auto-Fading Broadcast Live Chat & Idle HUD ---
+// --- Fullscreen Mode: True 2.5s Auto-Hide, Broadcast Chat & Custom EN/AR Keyboard ---
+const FS_IDLE_HIDE_MS = 2500;
+const QUICK_REACTIONS = ["🔥", "😂", "🤯", "❤️", "👏", "Pause?", "10/10", "Wait up"];
+
+function isFsChromePinned() {
+  return (
+    fsHistoryMode ||
+    fsComposerOpen ||
+    isRecordingVoiceNote ||
+    fsHoveringChrome ||
+    document.activeElement === $("fs-chat-input")
+  );
+}
+
+function scheduleFsHudHide() {
+  clearTimeout(fsHudTimer);
+  const pane = $("stage-pane");
+  if (!pane || !isFullscreenActive || isFsChromePinned()) return;
+  fsHudTimer = setTimeout(() => {
+    if (isFullscreenActive && !isFsChromePinned()) {
+      pane.classList.add("fs-hud-idle");
+    }
+  }, FS_IDLE_HIDE_MS);
+}
+
 function bumpFsHudActivity() {
   const pane = $("stage-pane");
   if (!pane) return;
   pane.classList.remove("fs-hud-idle");
+  scheduleFsHudHide();
+}
+
+function updateFsDockHeight() {
+  const pane = $("stage-pane");
+  const bar = $("fs-quick-bar");
+  if (!pane || !bar) return;
+  if (!fsComposerOpen || bar.classList.contains("hidden")) {
+    pane.style.setProperty("--fs-dock-height", "0px");
+    return;
+  }
+  requestAnimationFrame(() => {
+    pane.style.setProperty("--fs-dock-height", `${bar.offsetHeight || 260}px`);
+  });
+}
+
+function openFsComposer(showKb = fsKbVisible) {
+  const pane = $("stage-pane");
+  fsComposerOpen = true;
+  fsKbVisible = showKb;
+  pane.classList.add("fs-composer-open");
+  pane.classList.remove("fs-hud-idle");
+  $("fs-quick-bar").classList.remove("hidden");
+  $("fs-custom-keyboard").classList.toggle("hidden", !fsKbVisible);
+  $("fs-kb-toggle-btn").classList.toggle("active", fsKbVisible);
   clearTimeout(fsHudTimer);
-  if (isFullscreenActive && !fsHistoryMode && !isRecordingVoiceNote) {
-    fsHudTimer = setTimeout(() => {
-      if (isFullscreenActive && !fsHistoryMode && !isRecordingVoiceNote && document.activeElement !== $("fs-chat-input")) {
-        pane.classList.add("fs-hud-idle");
-      }
-    }, 4500);
+  renderCustomKeyboard();
+  updateFsDockHeight();
+  const input = $("fs-chat-input");
+  input.setAttribute("dir", "auto");
+  if (!showKb) {
+    setTimeout(() => input.focus(), 30);
   }
 }
+
+function closeFsComposer() {
+  const pane = $("stage-pane");
+  fsComposerOpen = false;
+  if (pane) pane.classList.remove("fs-composer-open");
+  $("fs-quick-bar")?.classList.add("hidden");
+  $("fs-sticker-strip")?.classList.add("hidden");
+  $("fs-sticker-btn")?.classList.remove("active");
+  if (document.activeElement === $("fs-chat-input")) {
+    $("fs-chat-input").blur();
+  }
+  updateFsDockHeight();
+  scheduleFsHudHide();
+}
+
+function setFsKbVisible(visible) {
+  fsKbVisible = visible;
+  $("fs-custom-keyboard").classList.toggle("hidden", !visible);
+  $("fs-kb-toggle-btn").classList.toggle("active", visible);
+  if (visible) renderCustomKeyboard();
+  updateFsDockHeight();
+  bumpFsHudActivity();
+}
+
+function insertTextIntoFsInput(text) {
+  const input = $("fs-chat-input");
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? input.value.length;
+  const next = input.value.slice(0, start) + text + input.value.slice(end);
+  if (next.length > 500) return;
+  input.value = next;
+  const caret = start + text.length;
+  try {
+    input.setSelectionRange(caret, caret);
+  } catch {}
+  syncComposerButtons(true);
+  bumpFsHudActivity();
+}
+
+function backspaceFsInput() {
+  const input = $("fs-chat-input");
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? input.value.length;
+  if (start !== end) {
+    input.value = input.value.slice(0, start) + input.value.slice(end);
+    try {
+      input.setSelectionRange(start, start);
+    } catch {}
+  } else if (start > 0) {
+    input.value = input.value.slice(0, start - 1) + input.value.slice(start);
+    try {
+      input.setSelectionRange(start - 1, start - 1);
+    } catch {}
+  }
+  syncComposerButtons(true);
+  bumpFsHudActivity();
+}
+
+function makeKbKey(label, extraClass, onPress) {
+  const btn = el("button", `kb-key ${extraClass || ""}`, label);
+  btn.type = "button";
+  btn.setAttribute("tabindex", "-1");
+  btn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    onPress();
+  });
+  return btn;
+}
+
+function renderCustomKeyboard() {
+  const host = $("fs-custom-keyboard");
+  if (!host) return;
+  host.replaceChildren();
+
+  const enRows = [
+    ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+    ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
+    ["z", "x", "c", "v", "b", "n", "m"],
+  ];
+  const arRows = [
+    ["ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "د"],
+    ["ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"],
+    ["ئ", "ء", "ؤ", "ر", "لا", "ى", "ة", "و", "ز", "ظ"],
+  ];
+  const numRows = [
+    ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+    ["-", "/", ":", ";", "(", ")", "$", "&", "@", "\""],
+    [".", ",", "?", "!", "'", "[", "]", "{", "}"],
+  ];
+
+  const activeRows = fsKbLang === "ar" ? arRows : fsKbLang === "num" ? numRows : enRows;
+
+  activeRows.forEach((chars, rowIdx) => {
+    const row = el("div", "kb-row");
+    if (fsKbLang === "en" && rowIdx === 2) {
+      row.appendChild(
+        makeKbKey("⇧", `kb-fn ${fsKbShift ? "active" : ""}`, () => {
+          fsKbShift = !fsKbShift;
+          renderCustomKeyboard();
+        })
+      );
+    }
+    chars.forEach((ch) => {
+      const out = fsKbLang === "en" && fsKbShift ? ch.toUpperCase() : ch;
+      row.appendChild(
+        makeKbKey(out, "", () => {
+          insertTextIntoFsInput(out);
+          if (fsKbLang === "en" && fsKbShift) {
+            fsKbShift = false;
+            renderCustomKeyboard();
+          }
+        })
+      );
+    });
+    if (rowIdx === 2) {
+      row.appendChild(makeKbKey("⌫", "kb-fn", backspaceFsInput));
+    }
+    host.appendChild(row);
+  });
+
+  // Bottom utility row: language switch, space, clear, send
+  const bottom = el("div", "kb-row");
+  if (fsKbLang === "en") {
+    bottom.appendChild(makeKbKey("AR", "kb-fn", () => { fsKbLang = "ar"; renderCustomKeyboard(); }));
+    bottom.appendChild(makeKbKey("123", "kb-fn", () => { fsKbLang = "num"; renderCustomKeyboard(); }));
+  } else if (fsKbLang === "ar") {
+    bottom.appendChild(makeKbKey("EN", "kb-fn", () => { fsKbLang = "en"; renderCustomKeyboard(); }));
+    bottom.appendChild(makeKbKey("123", "kb-fn", () => { fsKbLang = "num"; renderCustomKeyboard(); }));
+  } else {
+    bottom.appendChild(makeKbKey("EN", "kb-fn", () => { fsKbLang = "en"; renderCustomKeyboard(); }));
+    bottom.appendChild(makeKbKey("AR", "kb-fn", () => { fsKbLang = "ar"; renderCustomKeyboard(); }));
+  }
+  bottom.appendChild(
+    makeKbKey(fsKbLang === "ar" ? "مسافة" : "Space", "kb-space", () => insertTextIntoFsInput(" "))
+  );
+  bottom.appendChild(
+    makeKbKey("Clear", "kb-fn", () => {
+      $("fs-chat-input").value = "";
+      syncComposerButtons(true);
+    })
+  );
+  bottom.appendChild(
+    makeKbKey(fsKbLang === "ar" ? "إرسال" : "Send", "kb-send", () => sendChat(true))
+  );
+  host.appendChild(bottom);
+  updateFsDockHeight();
+}
+
+function renderQuickReactions() {
+  const host = $("fs-quick-reactions");
+  if (!host) return;
+  host.replaceChildren();
+  for (const label of QUICK_REACTIONS) {
+    const chip = el("button", "quick-chip", label);
+    chip.type = "button";
+    chip.addEventListener("click", async () => {
+      if (!activeRoomCode || !currentUser) return;
+      try {
+        await addDoc(collection(db, "rooms", activeRoomCode, "messages"), {
+          senderUid: currentUser.uid,
+          senderName: displayName(),
+          senderPhotoUrl: photoUrl(),
+          text: label,
+          kind: "CHAT",
+          hasTimestamp: false,
+          videoPositionMs: 0,
+          createdAt: serverTimestamp(),
+        });
+      } catch (err) {
+        showToast(err?.message || "Failed to send reaction.");
+      }
+      bumpFsHudActivity();
+    });
+    host.appendChild(chip);
+  }
+}
+renderQuickReactions();
 
 function setFsHistoryMode(enabled) {
   fsHistoryMode = enabled;
   $("stage-pane").classList.toggle("fs-history-mode", enabled);
   $("fs-chat-head").classList.toggle("hidden", !enabled);
-  $("fs-history-toggle-btn").textContent = enabled ? "ALL" : "LIVE";
+  $("fs-history-toggle-btn").textContent = enabled ? "All" : "Live";
   $("fs-history-toggle-btn").classList.toggle("active", enabled);
   bumpFsHudActivity();
   renderFullscreenMessages(currentMessages);
@@ -1144,13 +1378,14 @@ function startFsFadeTicker() {
     if (isFullscreenActive && fsChatVisible && !fsHistoryMode) {
       renderFullscreenMessages(currentMessages);
     }
-  }, 1000);
+  }, 900);
 }
 
 async function enterFullscreenMode() {
   const pane = $("stage-pane");
   pane.classList.add("is-fullscreen");
   isFullscreenActive = true;
+  closeFsComposer();
   if (pane.requestFullscreen) {
     try {
       await pane.requestFullscreen();
@@ -1164,9 +1399,11 @@ async function enterFullscreenMode() {
 }
 
 async function exitFullscreenMode() {
+  closeFsComposer();
   const pane = $("stage-pane");
-  pane.classList.remove("is-fullscreen", "fs-hud-idle");
+  pane.classList.remove("is-fullscreen", "fs-hud-idle", "fs-composer-open");
   isFullscreenActive = false;
+  fsHoveringChrome = false;
   clearTimeout(fsHudTimer);
   if (fsFadeTickTimer) {
     clearInterval(fsFadeTickTimer);
@@ -1181,6 +1418,22 @@ async function exitFullscreenMode() {
 
 $("stage-pane").addEventListener("mousemove", bumpFsHudActivity);
 $("stage-pane").addEventListener("pointerdown", bumpFsHudActivity);
+$("fs-wake-zone").addEventListener("mousemove", bumpFsHudActivity);
+$("fs-wake-zone").addEventListener("pointerdown", bumpFsHudActivity);
+
+["fs-hud-top", "fs-wake-dock", "fs-quick-bar"].forEach((id) => {
+  const node = $(id);
+  if (!node) return;
+  node.addEventListener("mouseenter", () => {
+    fsHoveringChrome = true;
+    $("stage-pane").classList.remove("fs-hud-idle");
+    clearTimeout(fsHudTimer);
+  });
+  node.addEventListener("mouseleave", () => {
+    fsHoveringChrome = false;
+    scheduleFsHudHide();
+  });
+});
 
 document.addEventListener("fullscreenchange", () => {
   const active = Boolean(document.fullscreenElement);
@@ -1191,18 +1444,52 @@ document.addEventListener("fullscreenchange", () => {
     bumpFsHudActivity();
     renderFullscreenMessages(currentMessages);
   } else {
+    closeFsComposer();
+    fsHoveringChrome = false;
     clearTimeout(fsHudTimer);
     if (fsFadeTickTimer) {
       clearInterval(fsFadeTickTimer);
       fsFadeTickTimer = null;
     }
-    $("stage-pane").classList.remove("fs-hud-idle");
+    $("stage-pane").classList.remove("fs-hud-idle", "fs-composer-open");
   }
 });
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && isFullscreenActive && !document.fullscreenElement) {
-    exitFullscreenMode();
+  const tag = (document.activeElement?.tagName || "").toLowerCase();
+  const typing = tag === "input" || tag === "textarea" || tag === "select";
+
+  if (e.key === "Escape") {
+    if (fsComposerOpen) {
+      e.preventDefault();
+      closeFsComposer();
+      return;
+    }
+    if (isFullscreenActive && !document.fullscreenElement) {
+      exitFullscreenMode();
+    }
+    return;
+  }
+
+  if (typing || $("room-view").classList.contains("hidden")) return;
+
+  if (e.key === "f" || e.key === "F") {
+    e.preventDefault();
+    if (isFullscreenActive) exitFullscreenMode();
+    else enterFullscreenMode();
+  } else if (isFullscreenActive && (e.key === "k" || e.key === "K" || e.key === "Enter")) {
+    e.preventDefault();
+    openFsComposer(true);
+  } else if (isFullscreenActive && (e.key === "c" || e.key === "C")) {
+    e.preventDefault();
+    setFsChatVisible(!fsChatVisible);
+  } else if (isFullscreenActive && (e.key === "h" || e.key === "H")) {
+    e.preventDefault();
+    setFsHistoryMode(!fsHistoryMode);
+  } else if (isFullscreenActive && e.key === " ") {
+    e.preventDefault();
+    togglePlayPause();
+    bumpFsHudActivity();
   }
 });
 
@@ -1211,6 +1498,13 @@ $("fullscreen-btn").addEventListener("click", () => {
   else enterFullscreenMode();
 });
 $("fs-exit-btn").addEventListener("click", exitFullscreenMode);
+$("fs-open-composer-btn").addEventListener("click", () => openFsComposer(true));
+$("fs-quick-mic-btn").addEventListener("click", () => {
+  openFsComposer(false);
+  startVoiceNoteRecording();
+});
+$("fs-close-composer-btn").addEventListener("click", closeFsComposer);
+$("fs-kb-toggle-btn").addEventListener("click", () => setFsKbVisible(!fsKbVisible));
 
 function setFsChatVisible(visible) {
   fsChatVisible = visible;
@@ -1560,23 +1854,36 @@ function updateTelemetryUi() {
           : syncStatus === "SYNCING"
             ? "cyan"
             : "";
-  const label = syncStatus === "DECOUPLED" ? "FREE" : syncStatus === "NUDGING" ? "NUDGE" : syncStatus;
+  const label =
+    syncStatus === "STANDBY"
+      ? "Idle"
+      : syncStatus === "LOCKED"
+        ? "Synced"
+        : syncStatus === "NUDGING"
+          ? "Adjusting"
+          : syncStatus === "DRIFT"
+            ? "Drift"
+            : syncStatus === "SYNCING"
+              ? "Syncing"
+              : syncStatus === "DECOUPLED"
+                ? "Free"
+                : syncStatus;
 
   const pill = $("sync-status-pill");
-  pill.className = `pill ${colorClass}`;
+  pill.className = `sync-badge ${colorClass}`;
   pill.replaceChildren(el("span", "dot"), document.createTextNode(label));
 
   const fsPill = $("fs-sync-pill");
-  fsPill.className = `pill ${colorClass}`;
+  fsPill.className = `sync-badge ${colorClass}`;
   fsPill.replaceChildren(el("span", "dot"), document.createTextNode(label));
 
   const driftText = formatDrift(localDriftMs);
   const driftColor =
     syncStatus === "LOCKED"
-      ? "var(--emerald)"
+      ? "var(--green)"
       : syncStatus === "DRIFT"
         ? "var(--amber)"
-        : "var(--cyan)";
+        : "var(--ink-secondary)";
   $("drift-readout").textContent = driftText;
   $("drift-readout").style.color = driftColor;
   $("fs-drift-readout").textContent = driftText;
@@ -1604,7 +1911,7 @@ function drawPhaseWave() {
 
     const midY = h / 2;
     const amp = h * 0.34;
-    ctx.strokeStyle = "#1d2636";
+    ctx.strokeStyle = "#2a2a30";
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, midY);
@@ -1619,7 +1926,7 @@ function drawPhaseWave() {
     const strokeWave = (color, shift, alpha) => {
       ctx.strokeStyle = color;
       ctx.globalAlpha = alpha;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       for (let i = 0; i <= steps; i++) {
         const t = i / steps;
@@ -1633,15 +1940,15 @@ function drawPhaseWave() {
       ctx.globalAlpha = 1;
     };
 
-    strokeWave("#5865f2", 0, Math.abs(localDriftMs) < 120 ? 0.55 : 0.85);
+    strokeWave("#e54836", 0, Math.abs(localDriftMs) < 120 ? 0.45 : 0.8);
     const peerColor =
       syncStatus === "LOCKED"
-        ? "#23a55a"
+        ? "#34b26c"
         : syncStatus === "DRIFT"
-          ? "#f0b232"
+          ? "#dca53c"
           : syncStatus === "NUDGING" || syncStatus === "SYNCING"
-            ? "#5865f2"
-            : "#7a8194";
+            ? "#e54836"
+            : "#6e6c73";
     strokeWave(peerColor, phaseShift, 1);
   }
   requestAnimationFrame(drawPhaseWave);
@@ -1658,18 +1965,18 @@ $("rate-select").addEventListener("change", (e) => {
 function manualResync() {
   if (!activeRoom || activeRoom.mediaType === "NONE") return;
   syncLockEnabled = true;
-  $("synclock-btn").textContent = "Sync: ON";
-  $("synclock-btn").classList.add("active-cyan");
+  $("synclock-btn").textContent = "Auto";
+  $("synclock-btn").classList.add("active-accent");
   applyTargetState(activeRoom);
-  showToast("Phase re-locked");
+  showToast("Synced to room");
 }
 $("resync-btn").addEventListener("click", manualResync);
 $("fs-resync-btn").addEventListener("click", manualResync);
 
 $("synclock-btn").addEventListener("click", () => {
   syncLockEnabled = !syncLockEnabled;
-  $("synclock-btn").textContent = syncLockEnabled ? "Sync: ON" : "Sync: FREE";
-  $("synclock-btn").classList.toggle("active-cyan", syncLockEnabled);
+  $("synclock-btn").textContent = syncLockEnabled ? "Auto" : "Free";
+  $("synclock-btn").classList.toggle("active-accent", syncLockEnabled);
   if (syncLockEnabled && activeRoom) applyTargetState(activeRoom);
 });
 
@@ -1683,7 +1990,7 @@ function renderPresets() {
     left.appendChild(el("div", "", preset.title)).style.fontWeight = "600";
     left.appendChild(el("div", "micro", preset.subtitle)).style.color = "var(--ink-muted)";
     row.appendChild(left);
-    row.appendChild(el("span", "pill cyan", preset.type));
+    row.appendChild(el("span", "sync-badge", preset.type));
     row.addEventListener("click", async () => {
       try {
         await loadMediaLink(preset.url, preset.title, preset.posterUrl || "");
@@ -1816,6 +2123,8 @@ $("chat-sticker-btn").addEventListener("click", () => {
 $("fs-sticker-btn").addEventListener("click", () => {
   const hidden = $("fs-sticker-strip").classList.toggle("hidden");
   $("fs-sticker-btn").classList.toggle("active", !hidden);
+  updateFsDockHeight();
+  bumpFsHudActivity();
 });
 
 function createStickerBubble(sticker, compact = false) {
@@ -1849,6 +2158,7 @@ function setRecordingUi(active, elapsedMs = 0) {
   $("fs-voice-rec-bar").classList.toggle("hidden", !active);
   $("fs-composer-row").classList.toggle("hidden", active);
   $("fs-rec-timer").textContent = text;
+  updateFsDockHeight();
   if (active) bumpFsHudActivity();
 }
 
@@ -2029,7 +2339,7 @@ function renderMessages(messages) {
   const list = $("messages-list");
   list.replaceChildren();
   if (messages.length === 0) {
-    const empty = el("div", "micro", "NO MESSAGES YET · SAY HI OR RECORD A VOICE NOTE");
+    const empty = el("div", "meta-label", "No messages yet");
     empty.style.color = "var(--ink-muted)";
     empty.style.textAlign = "center";
     empty.style.padding = "28px 0";
@@ -2049,8 +2359,8 @@ function renderMessages(messages) {
       const isSelf = msg.senderUid === currentUser?.uid;
       const box = el("div", `chat-msg ${isSelf ? "self" : ""}`);
       const head = el("div", "chat-msg-head");
-      const nameEl = el("span", "", isSelf ? `You · ${msg.senderName}` : msg.senderName);
-      nameEl.style.color = isSelf ? "var(--cyan)" : "var(--emerald)";
+      const nameEl = el("span", "", isSelf ? "You" : msg.senderName);
+      nameEl.style.color = isSelf ? "var(--ink)" : "var(--green)";
       head.appendChild(nameEl);
       head.appendChild(el("span", "", timeStr)).style.color = "var(--ink-muted)";
       box.appendChild(head);
@@ -2101,9 +2411,9 @@ function renderFullscreenMessages(messages) {
     const isSelf = msg.senderUid === currentUser?.uid;
     const k = msg.id || `${msg.senderUid}:${msg.text}`;
     const age = now - (fsSeenTimes.get(k) || now);
-    const row = el("div", `fs-msg ${!fsHistoryMode && age > LIVE_MSG_TTL_MS - 1200 ? "fading" : ""}`);
-    const author = el("span", "fs-msg-author", `${isSelf ? "You" : msg.senderName || "Guest"}:`);
-    author.style.color = isSelf ? "var(--cyan)" : "var(--emerald)";
+    const row = el("div", `fs-msg ${!fsHistoryMode && age > LIVE_MSG_TTL_MS - 1400 ? "fading" : ""}`);
+    const author = el("span", "fs-msg-author", `${isSelf ? "You" : msg.senderName || "Guest"}`);
+    author.style.color = isSelf ? "var(--ink)" : "var(--green)";
     row.appendChild(author);
 
     const sticker = msg.kind === "STICKER" ? findSticker(msg.stickerId) : null;
@@ -2244,7 +2554,13 @@ $("chat-input").addEventListener("keydown", (e) => {
 });
 $("fs-chat-send-btn").addEventListener("click", () => sendChat(true));
 $("fs-chat-input").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") sendChat(true);
+  if (e.key === "Enter") {
+    e.preventDefault();
+    sendChat(true);
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    closeFsComposer();
+  }
 });
 
 // --- Queue ---
@@ -2353,15 +2669,15 @@ function renderParticipants(list) {
     meta.style.flex = "1";
     meta.style.minWidth = "0";
     meta.appendChild(el("div", "", isSelf ? `${peer.displayName} (You)` : peer.displayName)).style.fontSize = "13px";
-    const statusText = !inVoice ? "TEXT ONLY" : muted ? "VOICE · MIC MUTED" : speaking ? "TRANSMITTING" : "VOICE · OPEN";
-    const statusEl = el("div", "micro", statusText);
+    const statusText = !inVoice ? "Text only" : muted ? "Muted" : speaking ? "Speaking" : "In voice";
+    const statusEl = el("div", "meta-label", statusText);
     statusEl.style.color = !inVoice
       ? "var(--ink-muted)"
       : muted
-        ? "var(--crimson)"
+        ? "var(--accent)"
         : speaking
-          ? "var(--emerald)"
-          : "var(--cyan)";
+          ? "var(--green)"
+          : "var(--ink-secondary)";
     meta.appendChild(statusEl);
     row.appendChild(meta);
     host.appendChild(row);
@@ -2373,7 +2689,7 @@ function updateVoiceUi(statusText) {
   $("join-voice-btn").classList.toggle("hidden", voiceConnected);
   $("voice-active-controls").classList.toggle("hidden", !voiceConnected);
   const pill = $("voice-status-pill");
-  pill.className = `pill ${voiceConnected ? "emerald" : ""}`;
+  pill.className = `sync-badge ${voiceConnected ? "emerald" : ""}`;
   pill.replaceChildren(el("span", "dot"), document.createTextNode(statusText));
   $("mute-btn").textContent = micMuted ? "Unmute" : "Mute";
   $("mute-btn").classList.toggle("active-danger", micMuted);
@@ -2666,12 +2982,12 @@ function startVoiceMeter() {
         const bh = h * (0.28 + 0.72 * thresh);
         ctx.fillStyle =
           micMuted && i < 3
-            ? "#ef4444"
+            ? "#e54836"
             : lit && i >= 9
-              ? "#f59e0b"
+              ? "#dca53c"
               : lit
-                ? "#10b981"
-                : "#283448";
+                ? "#34b26c"
+                : "#2a2a30";
         ctx.fillRect(i * (bw + gap), h - bh, bw, bh);
       }
     }

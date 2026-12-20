@@ -151,27 +151,9 @@ fun LobbyScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
                 .padding(innerPadding)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.cinema_backdrop),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xCC0E1015),
-                                Color(0xEB0E1015),
-                                Color(0xFA0E1015)
-                            )
-                        )
-                    )
-            )
 
             LazyColumn(
                 modifier = Modifier
@@ -195,9 +177,9 @@ fun LobbyScreen(
                                 color = MaterialTheme.colorScheme.onBackground
                             )
                             Text(
-                                text = "WATCH PARTIES",
-                                style = MonoMicroLabel,
-                                color = MaterialTheme.colorScheme.primary
+                                text = "Screening rooms",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
@@ -258,7 +240,7 @@ fun LobbyScreen(
                         Tab(
                             selected = activeTab == 0,
                             onClick = { activeTab = 0 },
-                            text = { Text("ROOMS", style = MonoMicroLabel) },
+                            text = { Text("Rooms", style = MaterialTheme.typography.labelLarge) },
                             modifier = Modifier.testTag("lobby_tab_rooms")
                         )
                         Tab(
@@ -266,8 +248,8 @@ fun LobbyScreen(
                             onClick = { activeTab = 1 },
                             text = {
                                 Text(
-                                    text = if (libraryItems.isEmpty()) "LIBRARY" else "LIBRARY (${libraryItems.size})",
-                                    style = MonoMicroLabel
+                                    text = if (libraryItems.isEmpty()) "Library" else "Library (${libraryItems.size})",
+                                    style = MaterialTheme.typography.labelLarge
                                 )
                             },
                             modifier = Modifier.testTag("lobby_tab_library")
@@ -295,70 +277,29 @@ fun LobbyScreen(
                     }
                 }
 
-                // Scientific Banner + Join By Code Console
+                // Clean Join By Code Card
                 if (activeTab == 0) item {
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
                         shape = MaterialTheme.shapes.medium,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(104.dp)
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.cinema_backdrop),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                colors = listOf(
-                                                    Color(0xEB16181F),
-                                                    Color(0x9916181F),
-                                                    Color.Transparent
-                                                )
-                                            )
-                                        )
-                                )
-                                Column(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterStart)
-                                        .padding(horizontal = 16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    StatusPill(
-                                        label = "HI, ${userName.uppercase().take(16)}",
-                                        color = MaterialTheme.colorScheme.secondary,
-                                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                                    )
-                                    Text(
-                                        text = "Watch together, anywhere",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
-
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Text(
-                                    text = "JOIN WITH INVITE CODE",
-                                    style = MonoMicroLabel,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = "Join a room",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Enter a 6-character invite code",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -420,7 +361,7 @@ fun LobbyScreen(
                                             )
                                         } else {
                                             Text(
-                                                text = stringResource(R.string.join_room).uppercase(),
+                                                text = stringResource(R.string.join_room),
                                                 style = MaterialTheme.typography.labelLarge
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
@@ -432,7 +373,6 @@ fun LobbyScreen(
                                         }
                                     }
                                 }
-                            }
                         }
                     }
                 }
@@ -479,15 +419,15 @@ fun LobbyScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "YOUR ROOMS",
-                            style = MonoMicroLabel,
+                            text = "Your rooms",
+                            style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         val count = (roomsState as? UiState.Success)?.data?.size ?: 0
                         Text(
-                            text = "$count LIVE",
-                            style = MonoMicroLabel,
-                            color = MaterialTheme.colorScheme.primary
+                            text = "$count active",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -713,7 +653,7 @@ private fun RoomCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         StatusPill(
-                            label = if (room.playing) "LIVE" else "STANDBY",
+                            label = if (room.playing) "Playing" else "Paused",
                             color = if (room.playing) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                             containerColor = if (room.playing) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                             dotActive = room.playing
@@ -760,15 +700,15 @@ private fun RoomCard(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "${room.memberUids.size} OBSERVER${if (room.memberUids.size == 1) "" else "S"}",
-                        style = MonoMicroLabel,
+                        text = "${room.memberUids.size} viewer${if (room.memberUids.size == 1) "" else "s"}",
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Text(
-                    text = if (isHost) "ROLE · HOST" else "ROLE · PEER",
-                    style = MonoMicroLabel,
-                    color = if (isHost) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    text = if (isHost) "Host" else "Guest",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isHost) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -839,15 +779,15 @@ private fun CreateRoomDialog(
                 modifier = Modifier.testTag("confirm_create_room_button")
             ) {
                 Text(
-                    text = if (busy) "CREATING..." else "INITIALIZE",
+                    text = if (busy) "Creating..." else "Create room",
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("CANCEL", style = MaterialTheme.typography.labelLarge)
+                Text("Cancel", style = MaterialTheme.typography.labelLarge)
             }
         }
     )

@@ -219,37 +219,16 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Atmospheric cinema backdrop bleeding edge-to-edge behind the login screen
-        Image(
-            painter = painterResource(id = R.drawable.cinema_backdrop),
-            contentDescription = stringResource(R.string.cd_app_logo),
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0x660E1015),
-                            Color(0xBF0E1015),
-                            Color(0xF50E1015)
-                        )
-                    )
-                )
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 20.dp)
+                .padding(horizontal = 24.dp, vertical = 24.dp)
                 .widthIn(max = 520.dp)
                 .align(Alignment.Center),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top instrumentation readout strip
+            // Minimal masthead
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -264,71 +243,60 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     Box(
                         modifier = Modifier
                             .size(8.dp)
-                            .background(MaterialTheme.colorScheme.secondary, MaterialTheme.shapes.extraSmall)
+                            .background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraSmall)
                     )
                     Text(
-                        text = "ONLINE",
-                        style = MonoMicroLabel,
-                        color = MaterialTheme.colorScheme.secondary
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                 }
                 Text(
-                    text = "WATCH PARTY",
-                    style = MonoMicroLabel,
+                    text = "Watch together",
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                verticalArrangement = Arrangement.spacedBy(28.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.displayLarge,
+                        text = "Press play together, miles apart.",
+                        style = MaterialTheme.typography.displayMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = stringResource(R.string.tagline),
-                        style = MonoReadoutSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "Watch YouTube, movies, and live streams together with auto-fading live chat, voice messages, and real-time voice rooms.",
+                        text = "Shared rooms for YouTube, movies, and streams with synced playback, live auto-fading chat, voice notes, and calls.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                // Highlights card
-                Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        SpecRow(
-                            icon = Icons.Outlined.Sync,
-                            code = "01",
-                            label = "RTT-LOCKED SYNC",
-                            value = "AUTO DRIFT FIX"
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        SpecRow(
-                            icon = Icons.Outlined.Link,
-                            code = "02",
-                            label = "ANY VIDEO SOURCE",
-                            value = "YT · HLS · MP4"
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        SpecRow(
-                            icon = Icons.Outlined.GraphicEq,
-                            code = "03",
-                            label = "VOICE & LIVE CHAT",
-                            value = "CALLS + NOTES"
-                        )
-                    }
+                // Quiet hairline feature list (no heavy card or numbered spec clutter)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    EditorialFeatureRow(
+                        icon = Icons.Outlined.Sync,
+                        title = "Frame-synced playback",
+                        subtitle = "Stays in step automatically"
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    EditorialFeatureRow(
+                        icon = Icons.Outlined.Link,
+                        title = "Any video link",
+                        subtitle = "YouTube, HLS, MP4, WebM"
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    EditorialFeatureRow(
+                        icon = Icons.Outlined.GraphicEq,
+                        title = "Voice & live overlay",
+                        subtitle = "Calls, voice notes, auto-fading chat"
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
 
                 if (errorMessage != null) {
@@ -377,8 +345,8 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         enabled = !isLoading,
                         shape = MaterialTheme.shapes.small,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
+                            containerColor = MaterialTheme.colorScheme.onBackground,
+                            contentColor = MaterialTheme.colorScheme.background
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -388,7 +356,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         if (isLoading) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
+                                color = MaterialTheme.colorScheme.background,
                                 strokeWidth = 2.dp
                             )
                         } else {
@@ -399,15 +367,15 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = stringResource(R.string.sign_in_google).uppercase(),
+                                text = stringResource(R.string.sign_in_google),
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
 
                     Text(
-                        text = "Private watch rooms, shared library, and voice stay synced across phone and desktop.",
+                        text = "Your rooms, library, and voice stay synced between phone and desktop.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -418,44 +386,39 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
 }
 
 @Composable
-private fun SpecRow(
+private fun EditorialFeatureRow(
     icon: ImageVector,
-    code: String,
-    label: String,
-    value: String
+    title: String,
+    subtitle: String
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = code,
-                style = MonoMicroLabel,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp)
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
             )
             Text(
-                text = label,
-                style = MonoMicroLabel,
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface
             )
         }
         Text(
-            text = value,
-            style = MonoReadoutSmall,
-            color = MaterialTheme.colorScheme.secondary
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
