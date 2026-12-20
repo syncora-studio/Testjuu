@@ -1,0 +1,559 @@
+package com.example.data
+
+import android.content.Context
+import android.media.AudioManager
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.webrtc.AudioSource
+import org.webrtc.AudioTrack
+import org.webrtc.CandidatePairChangeEvent
+import org.webrtc.DataChannel
+import org.webrtc.IceCandidate
+import org.webrtc.MediaConstraints
+import org.webrtc.MediaStream
+import org.webrtc.MediaStreamTrack
+import org.webrtc.PeerConnection
+import org.webrtc.PeerConnectionFactory
+import org.webrtc.RtpReceiver
+import org.webrtc.RtpTransceiver
+import org.webrtc.SdpObserver
+import org.webrtc.SessionDescription
+import java.util.concurrent.ConcurrentHashMap
+
+data class VoiceUiState(
+    val connected: Boolean = false,
+    val connecting: Boolean = false,
+    val micMuted: Boolean = false,
+    val deafened: Boolean = false,
+    val speakerOn: Boolean = true,
+    val localSpeaking: Boolean = false,
+    val localLevel: Float = 0f,
+    val connectedPeerUids: Set<String> = emptySet(),
+    val statusText: String = "STANDBY",
+    val errorMessage: String? = null
+)
+
+/**
+ * Audio-only WebRTC mesh intercom signaling over Firestore `/rooms/{roomCode}/signals`.
+ */
+class VoiceCallManager(
+    context: Context,
+    private val repository: RoomRepository,
+    private val roomCode: String,
+    private val selfUid: String,
+    private val scope: CoroutineScope
+) {
+    private val appContext = context.applicationContext
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+    private val _state = MutableStateFlow(VoiceUiState())
+    val state: StateFlow<VoiceUiState> = _state.asStateFlow()
+
+    private var factory: PeerConnectionFactory? = null
+    private var localAudioSource: AudioSource? = null
+    private var localAudioTrack: AudioTrack? = null
+
+    private val peerConnections = ConcurrentHashMap<String, PeerConnection>()
+    private val remoteAudioTracks = ConcurrentHashMap<String, AudioTrack>()
+    private val pendingIce = ConcurrentHashMap<String, MutableList<IceCandidate>>()
+    private val remoteDescSet = ConcurrentHashMap<String, Boolean>()
+    private val processedSignalIds = ConcurrentHashMap.newKeySet<String>()
+
+    private var signalCollectorJob: Job? = null
+    private var statsJob: Job? = null
+    private var lastSyncedSpeaking = false
+    private var previousAudioMode = AudioManager.MODE_NORMAL
+    private var previousSpeakerOn = false
+
+    private val iceServers = listOf(
+        PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
+        PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer()
+    )
+
+    fun joinVoice() {
+        if (_state.value.connected || _state.value.connecting) return
+        _state.value = _state.value.copy(
+            connecting = true,
+            statusText = "INITIALIZING AUDIO",
+            errorMessage = null
+        )
+
+        try {
+            ensureFactoryInitialized()
+            configureAudioForVoice(speakerOn = _state.value.speakerOn)
+
+            val audioConstraints = MediaConstraints().apply {
+                mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", "true"))
+                mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", "true"))
+                mandatory.add(MediaConstraints.KeyValuePair("googAutoGainControl", "true"))
+            }
+            val source = factory?.createAudioSource(audioConstraints)
+            val track = factory?.createAudioTrack("phasesync_audio_$selfUid", source)
+            track?.setEnabled(!_state.value.micMuted)
+            localAudioSource = source
+            localAudioTrack = track
+
+            _state.value = _state.value.copy(
+                connected = true,
+                connecting = false,
+                statusText = "CHANNEL OPEN · AWAITING PEERS"
+            )
+
+            scope.launch {
+                repository.upsertParticipant(
+                    roomCode = roomCode,
+                    inVoice = true,
+                    micMuted = _state.value.micMuted,
+                    deafened = _state.value.deafened,
+                    speaking = false
+                )
+            }
+
+            startSignalListener()
+            startAudioLevelPolling()
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to initialize WebRTC voice intercom", e)
+            _state.value = _state.value.copy(
+                connected = false,
+                connecting = false,
+                statusText = "AUDIO ERROR",
+                errorMessage = e.localizedMessage ?: "Failed to initialize voice intercom."
+            )
+        }
+    }
+
+    fun leaveVoice() {
+        val currentPeers = peerConnections.keys.toList()
+        scope.launch {
+            currentPeers.forEach { peerUid ->
+                repository.sendSignal(roomCode, peerUid, signalType = "bye")
+            }
+            repository.upsertParticipant(
+                roomCode = roomCode,
+                inVoice = false,
+                micMuted = _state.value.micMuted,
+                deafened = _state.value.deafened,
+                speaking = false
+            )
+        }
+        teardownConnections()
+        restoreAudioMode()
+        _state.value = VoiceUiState(
+            speakerOn = _state.value.speakerOn,
+            micMuted = false,
+            deafened = false,
+            statusText = "STANDBY"
+        )
+    }
+
+    fun toggleMute() {
+        val nextMuted = !_state.value.micMuted
+        localAudioTrack?.setEnabled(!nextMuted)
+        _state.value = _state.value.copy(
+            micMuted = nextMuted,
+            localSpeaking = if (nextMuted) false else _state.value.localSpeaking,
+            localLevel = if (nextMuted) 0f else _state.value.localLevel
+        )
+        if (_state.value.connected) {
+            scope.launch {
+                repository.upsertParticipant(
+                    roomCode = roomCode,
+                    inVoice = true,
+                    micMuted = nextMuted,
+                    deafened = _state.value.deafened,
+                    speaking = false
+                )
+            }
+        }
+    }
+
+    fun toggleDeafen() {
+        val nextDeafened = !_state.value.deafened
+        remoteAudioTracks.values.forEach { it.setEnabled(!nextDeafened) }
+        _state.value = _state.value.copy(deafened = nextDeafened)
+        if (_state.value.connected) {
+            scope.launch {
+                repository.upsertParticipant(
+                    roomCode = roomCode,
+                    inVoice = true,
+                    micMuted = _state.value.micMuted,
+                    deafened = nextDeafened,
+                    speaking = _state.value.localSpeaking
+                )
+            }
+        }
+    }
+
+    fun toggleSpeakerphone() {
+        val nextSpeaker = !_state.value.speakerOn
+        applySpeakerphone(nextSpeaker)
+        _state.value = _state.value.copy(speakerOn = nextSpeaker)
+    }
+
+    /**
+     * Synchronizes active WebRTC peer connections with the room's current voice participants.
+     * Uses deterministic lexicographical UID election so only one side sends the SDP offer.
+     */
+    fun onParticipantsUpdated(participants: List<Participant>) {
+        if (!_state.value.connected) return
+
+        val remoteVoiceUids = participants
+            .filter { it.inVoice && it.userId != selfUid && it.userId.isNotBlank() }
+            .map { it.userId }
+            .toSet()
+
+        // Drop departed peers
+        val toRemove = peerConnections.keys.filter { it !in remoteVoiceUids }
+        toRemove.forEach { closePeer(it) }
+
+        // Initiate offers only if selfUid < remoteUid
+        remoteVoiceUids.forEach { remoteUid ->
+            if (!peerConnections.containsKey(remoteUid) && selfUid < remoteUid) {
+                createAndSendOffer(remoteUid)
+            }
+        }
+
+        val connectedCount = _state.value.connectedPeerUids.size
+        val status = when {
+            connectedCount > 0 -> "LINKED · $connectedCount PEER${if (connectedCount == 1) "" else "S"}"
+            remoteVoiceUids.isNotEmpty() -> "NEGOTIATING ICE..."
+            else -> "CHANNEL OPEN · AWAITING PEERS"
+        }
+        _state.value = _state.value.copy(statusText = status)
+    }
+
+    fun release() {
+        teardownConnections()
+        restoreAudioMode()
+        factory?.dispose()
+        factory = null
+    }
+
+    private fun ensureFactoryInitialized() {
+        if (factory != null) return
+        val initOptions = PeerConnectionFactory.InitializationOptions.builder(appContext)
+            .setEnableInternalTracer(false)
+            .createInitializationOptions()
+        PeerConnectionFactory.initialize(initOptions)
+        factory = PeerConnectionFactory.builder().createPeerConnectionFactory()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun configureAudioForVoice(speakerOn: Boolean) {
+        previousAudioMode = audioManager.mode
+        previousSpeakerOn = audioManager.isSpeakerphoneOn
+        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+        applySpeakerphone(speakerOn)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applySpeakerphone(speakerOn: Boolean) {
+        try {
+            audioManager.isSpeakerphoneOn = speakerOn
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to toggle speakerphone", e)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun restoreAudioMode() {
+        try {
+            audioManager.isSpeakerphoneOn = previousSpeakerOn
+            audioManager.mode = previousAudioMode
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun startSignalListener() {
+        signalCollectorJob?.cancel()
+        signalCollectorJob = scope.launch {
+            repository.observeIncomingSignals(roomCode, selfUid)
+                .catch { e ->
+                    Log.w(TAG, "Signal listener interrupted", e)
+                }
+                .collect { signals ->
+                    signals.forEach { sig ->
+                        if (sig.id.isNotBlank() && processedSignalIds.add(sig.id)) {
+                            handleSignal(sig)
+                            scope.launch { repository.deleteSignal(roomCode, sig.id) }
+                        }
+                    }
+                }
+        }
+    }
+
+    private fun startAudioLevelPolling() {
+        statsJob?.cancel()
+        statsJob = scope.launch(Dispatchers.Default) {
+            while (isActive && _state.value.connected) {
+                val pc = peerConnections.values.firstOrNull()
+                if (pc != null && !_state.value.micMuted) {
+                    pc.getStats { report ->
+                        var level = 0f
+                        for (stats in report.statsMap.values) {
+                            if (stats.type == "media-source") {
+                                val raw = stats.members["audioLevel"] as? Number
+                                if (raw != null) level = raw.toFloat().coerceIn(0f, 1f)
+                            }
+                        }
+                        val speaking = level > 0.04f
+                        _state.value = _state.value.copy(
+                            localLevel = level,
+                            localSpeaking = speaking
+                        )
+                        if (speaking != lastSyncedSpeaking) {
+                            lastSyncedSpeaking = speaking
+                            scope.launch {
+                                repository.upsertParticipant(
+                                    roomCode = roomCode,
+                                    inVoice = true,
+                                    micMuted = _state.value.micMuted,
+                                    deafened = _state.value.deafened,
+                                    speaking = speaking
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    _state.value = _state.value.copy(localLevel = 0f, localSpeaking = false)
+                }
+                delay(220L)
+            }
+        }
+    }
+
+    private fun getOrCreatePeerConnection(remoteUid: String): PeerConnection? {
+        peerConnections[remoteUid]?.let { return it }
+        val rtcConfig = PeerConnection.RTCConfiguration(iceServers).apply {
+            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
+        }
+
+        val pc = factory?.createPeerConnection(rtcConfig, object : PeerConnection.Observer {
+            override fun onIceCandidate(candidate: IceCandidate?) {
+                if (candidate == null) return
+                scope.launch {
+                    repository.sendSignal(
+                        roomCode = roomCode,
+                        toUid = remoteUid,
+                        signalType = "ice",
+                        candidate = candidate.sdp,
+                        candidateMid = candidate.sdpMid ?: "",
+                        candidateIndex = candidate.sdpMLineIndex
+                    )
+                }
+            }
+
+            override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
+                val updated = _state.value.connectedPeerUids.toMutableSet()
+                when (newState) {
+                    PeerConnection.PeerConnectionState.CONNECTED -> updated.add(remoteUid)
+                    PeerConnection.PeerConnectionState.FAILED,
+                    PeerConnection.PeerConnectionState.DISCONNECTED,
+                    PeerConnection.PeerConnectionState.CLOSED -> updated.remove(remoteUid)
+                    else -> {}
+                }
+                val label = when {
+                    updated.isNotEmpty() -> "LINKED · ${updated.size} PEER${if (updated.size == 1) "" else "S"}"
+                    newState == PeerConnection.PeerConnectionState.CONNECTING -> "NEGOTIATING ICE..."
+                    else -> "CHANNEL OPEN · AWAITING PEERS"
+                }
+                _state.value = _state.value.copy(
+                    connectedPeerUids = updated,
+                    statusText = label
+                )
+            }
+
+            override fun onTrack(transceiver: RtpTransceiver?) {
+                val track = transceiver?.receiver?.track()
+                if (track is AudioTrack) {
+                    track.setEnabled(!_state.value.deafened)
+                    remoteAudioTracks[remoteUid] = track
+                }
+            }
+
+            override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {
+                val track = receiver?.track()
+                if (track is AudioTrack) {
+                    track.setEnabled(!_state.value.deafened)
+                    remoteAudioTracks[remoteUid] = track
+                }
+            }
+
+            override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
+            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {}
+            override fun onIceConnectionReceivingChange(receiving: Boolean) {}
+            override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
+            override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {}
+            override fun onAddStream(stream: MediaStream?) {}
+            override fun onRemoveStream(stream: MediaStream?) {}
+            override fun onDataChannel(channel: DataChannel?) {}
+            override fun onRenegotiationNeeded() {}
+            override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent?) {}
+        }) ?: return null
+
+        localAudioTrack?.let { track ->
+            pc.addTrack(track, listOf("phasesync_audio_stream"))
+        }
+        peerConnections[remoteUid] = pc
+        remoteDescSet[remoteUid] = false
+        return pc
+    }
+
+    private fun createAndSendOffer(remoteUid: String) {
+        val pc = getOrCreatePeerConnection(remoteUid) ?: return
+        val constraints = MediaConstraints().apply {
+            mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
+            mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "false"))
+        }
+        pc.createOffer(object : SimpleSdpObserver("createOffer") {
+            override fun onCreateSuccess(sdp: SessionDescription?) {
+                if (sdp == null) return
+                pc.setLocalDescription(SimpleSdpObserver("setLocalOffer"), sdp)
+                scope.launch {
+                    repository.sendSignal(
+                        roomCode = roomCode,
+                        toUid = remoteUid,
+                        signalType = "offer",
+                        sdp = sdp.description
+                    )
+                }
+            }
+        }, constraints)
+    }
+
+    private fun handleSignal(sig: VoiceSignal) {
+        val remoteUid = sig.fromUid
+        if (remoteUid.isBlank() || remoteUid == selfUid) return
+
+        when (sig.signalType) {
+            "offer" -> {
+                val pc = getOrCreatePeerConnection(remoteUid) ?: return
+                val desc = SessionDescription(SessionDescription.Type.OFFER, sig.sdp)
+                pc.setRemoteDescription(object : SimpleSdpObserver("setRemoteOffer") {
+                    override fun onSetSuccess() {
+                        remoteDescSet[remoteUid] = true
+                        flushPendingIce(remoteUid, pc)
+                        val constraints = MediaConstraints().apply {
+                            mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
+                            mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "false"))
+                        }
+                        pc.createAnswer(object : SimpleSdpObserver("createAnswer") {
+                            override fun onCreateSuccess(answerSdp: SessionDescription?) {
+                                if (answerSdp == null) return
+                                pc.setLocalDescription(SimpleSdpObserver("setLocalAnswer"), answerSdp)
+                                scope.launch {
+                                    repository.sendSignal(
+                                        roomCode = roomCode,
+                                        toUid = remoteUid,
+                                        signalType = "answer",
+                                        sdp = answerSdp.description
+                                    )
+                                }
+                            }
+                        }, constraints)
+                    }
+                }, desc)
+            }
+
+            "answer" -> {
+                val pc = peerConnections[remoteUid] ?: return
+                val desc = SessionDescription(SessionDescription.Type.ANSWER, sig.sdp)
+                pc.setRemoteDescription(object : SimpleSdpObserver("setRemoteAnswer") {
+                    override fun onSetSuccess() {
+                        remoteDescSet[remoteUid] = true
+                        flushPendingIce(remoteUid, pc)
+                    }
+                }, desc)
+            }
+
+            "ice" -> {
+                if (sig.candidate.isBlank()) return
+                val ice = IceCandidate(sig.candidateMid, sig.candidateIndex, sig.candidate)
+                val pc = peerConnections[remoteUid]
+                if (pc != null && remoteDescSet[remoteUid] == true) {
+                    pc.addIceCandidate(ice)
+                } else {
+                    pendingIce.getOrPut(remoteUid) { mutableListOf() }.add(ice)
+                }
+            }
+
+            "bye" -> closePeer(remoteUid)
+        }
+    }
+
+    private fun flushPendingIce(remoteUid: String, pc: PeerConnection) {
+        val queued = pendingIce.remove(remoteUid) ?: return
+        queued.forEach { pc.addIceCandidate(it) }
+    }
+
+    private fun closePeer(remoteUid: String) {
+        remoteAudioTracks.remove(remoteUid)?.setEnabled(false)
+        peerConnections.remove(remoteUid)?.close()
+        peerConnections.remove(remoteUid)?.dispose()
+        remoteDescSet.remove(remoteUid)
+        pendingIce.remove(remoteUid)
+        val updated = _state.value.connectedPeerUids - remoteUid
+        _state.value = _state.value.copy(
+            connectedPeerUids = updated,
+            statusText = if (updated.isNotEmpty()) {
+                "LINKED · ${updated.size} PEER${if (updated.size == 1) "" else "S"}"
+            } else if (_state.value.connected) {
+                "CHANNEL OPEN · AWAITING PEERS"
+            } else {
+                "STANDBY"
+            }
+        )
+    }
+
+    private fun teardownConnections() {
+        signalCollectorJob?.cancel()
+        signalCollectorJob = null
+        statsJob?.cancel()
+        statsJob = null
+        peerConnections.keys.toList().forEach { uid ->
+            peerConnections.remove(uid)?.let { pc ->
+                try {
+                    pc.close()
+                    pc.dispose()
+                } catch (_: Exception) {
+                }
+            }
+        }
+        remoteAudioTracks.clear()
+        remoteDescSet.clear()
+        pendingIce.clear()
+        processedSignalIds.clear()
+        try {
+            localAudioTrack?.dispose()
+            localAudioSource?.dispose()
+        } catch (_: Exception) {
+        }
+        localAudioTrack = null
+        localAudioSource = null
+    }
+
+    private open class SimpleSdpObserver(private val label: String) : SdpObserver {
+        override fun onCreateSuccess(sdp: SessionDescription?) {}
+        override fun onSetSuccess() {}
+        override fun onCreateFailure(error: String?) {
+            Log.w(TAG, "$label create failure: $error")
+        }
+        override fun onSetFailure(error: String?) {
+            Log.w(TAG, "$label set failure: $error")
+        }
+    }
+
+    private companion object {
+        const val TAG = "VoiceCallManager"
+    }
+}

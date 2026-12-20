@@ -1,0 +1,99 @@
+package com.example.ui.lobby
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.RoomRepository
+import com.example.data.UiState
+import com.example.data.WatchRoom
+import com.example.data.extractFirestoreMessage
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class LobbyViewModel(
+    private val repository: RoomRepository,
+    val currentUserId: String
+) : ViewModel() {
+
+    val roomsState: StateFlow<UiState<List<WatchRoom>>> = repository.observeMyRooms(currentUserId)
+        .map<List<WatchRoom>, UiState<List<WatchRoom>>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val root = firestoreError ?: error
+            emit(UiState.Error(extractFirestoreMessage(root, "Failed to load watch labs.")))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = UiState.Loading
+        )
+
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    private val _errorBanner = MutableStateFlow<String?>(null)
+    val errorBanner: StateFlow<String?> = _errorBanner.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            repository.upsertCurrentUserProfile()
+        }
+    }
+
+    fun clearError() {
+        _errorBanner.value = null
+    }
+
+    fun createRoom(title: String, initialMediaUrl: String, onCreated: (String) -> Unit) {
+        if (_busy.value) return
+        _busy.value = true
+        _errorBanner.value = null
+        viewModelScope.launch {
+            val result = repository.createRoom(title, initialMediaUrl)
+            _busy.value = false
+            result.onSuccess { code ->
+                onCreated(code)
+            }.onFailure { err ->
+                _errorBanner.value = extractFirestoreMessage(err, "Unable to create watch lab.")
+            }
+        }
+    }
+
+    fun joinRoom(rawCode: String, onJoined: (String) -> Unit) {
+        if (_busy.value) return
+        val normalized = repository.normalizeRoomCode(rawCode)
+        if (normalized.length != 6) {
+            _errorBanner.value = "Enter a valid 6-character room code."
+            return
+        }
+        _busy.value = true
+        _errorBanner.value = null
+        viewModelScope.launch {
+            val result = repository.joinRoom(normalized)
+            _busy.value = false
+            result.onSuccess { code ->
+                onJoined(code)
+            }.onFailure { err ->
+                _errorBanner.value = extractFirestoreMessage(err, "Unable to join room $normalized.")
+            }
+        }
+    }
+
+    fun leaveOrDeleteRoom(room: WatchRoom) {
+        viewModelScope.launch {
+            repository.leaveOrDeleteRoom(room).onFailure { err ->
+                _errorBanner.value = extractFirestoreMessage(err, "Action failed.")
+            }
+        }
+    }
+}

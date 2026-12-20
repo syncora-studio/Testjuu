@@ -1,0 +1,299 @@
+const {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} = require("@firebase/rules-unit-testing");
+const { test, before, after, beforeEach } = require("node:test");
+const fs = require("node:fs");
+
+let testEnv;
+const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
+const ALICE = "alice_uid_001";
+const BOB = "bob_uid_002";
+const EVE = "eve_uid_003";
+const ROOM = "SYN42A";
+
+const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
+const emulatorPort = parseInt(emulatorPortStr, 10);
+
+function pastDate(offsetMs = 2000) {
+  return new Date(Date.now() - offsetMs);
+}
+
+function validRoomPayload(hostUid = ALICE, overrides = {}) {
+  const ts = pastDate(5000);
+  return {
+    hostUid,
+    title: "Quantum Optics Lab",
+    memberUids: [hostUid],
+    mediaUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    mediaTitle: "Interferometry Lecture",
+    mediaType: "YOUTUBE",
+    youtubeId: "dQw4w9WgXcQ",
+    playing: false,
+    positionMs: 0,
+    playbackRate: 1.0,
+    syncSeq: 1,
+    stateUpdatedBy: hostUid,
+    stateUpdatedAt: ts,
+    createdAt: ts,
+    updatedAt: ts,
+    ...overrides,
+  };
+}
+
+before(async () => {
+  const rules = fs.readFileSync("./firestore.rules", "utf8");
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules,
+      host: emulatorHost,
+      port: emulatorPort,
+    },
+  });
+});
+
+after(async () => {
+  if (testEnv) {
+    await testEnv.cleanup();
+  }
+});
+
+beforeEach(async () => {
+  if (testEnv) {
+    await testEnv.clearFirestore();
+  }
+});
+
+test("User profiles are strictly owner-isolated", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const ts = pastDate();
+
+  await assertFails(unauthDb.collection("users").doc(ALICE).get());
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE).set({
+      userId: ALICE,
+      displayName: "Dr. Alice",
+      photoUrl: "",
+      lastRoomCode: ROOM,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(bobDb.collection("users").doc(ALICE).get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE).update({ displayName: "Spoof", updatedAt: pastDate(500) })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE).update({ displayName: "Alice K.", updatedAt: pastDate(500) })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE).update({
+      displayName: "Bad Time",
+      updatedAt: new Date(Date.now() + 60000),
+    })
+  );
+});
+
+test("Room creation, joining, playback sync, and security boundaries", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB).firestore();
+  const eveDb = testEnv.authenticatedContext(EVE).firestore();
+
+  // Unauthenticated denied
+  await assertFails(unauthDb.collection("rooms").doc(ROOM).get());
+  await assertFails(unauthDb.collection("rooms").doc(ROOM).set(validRoomPayload(ALICE)));
+
+  // Invalid room code denied
+  await assertFails(aliceDb.collection("rooms").doc("bad").set(validRoomPayload(ALICE)));
+
+  // Ghost field / @DocumentId id field denied
+  await assertFails(
+    aliceDb.collection("rooms").doc(ROOM).set(validRoomPayload(ALICE, { id: ROOM }))
+  );
+
+  // Alice creates valid room
+  await assertSucceeds(aliceDb.collection("rooms").doc(ROOM).set(validRoomPayload(ALICE)));
+
+  // Unfiltered list query denied; memberUids filtered query allowed
+  await assertFails(aliceDb.collection("rooms").get());
+  await assertSucceeds(
+    aliceDb.collection("rooms").where("memberUids", "array-contains", ALICE).get()
+  );
+
+  // Bob can fetch by exact 6-char room code
+  await assertSucceeds(bobDb.collection("rooms").doc(ROOM).get());
+
+  // Non-member Bob cannot sync playback before joining
+  await assertFails(
+    bobDb.collection("rooms").doc(ROOM).update({
+      playing: true,
+      positionMs: 12000,
+      syncSeq: 2,
+      stateUpdatedBy: BOB,
+      stateUpdatedAt: pastDate(500),
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Bob joins by appending only himself to memberUids
+  await assertSucceeds(
+    bobDb.collection("rooms").doc(ROOM).update({
+      memberUids: [ALICE, BOB],
+      updatedAt: pastDate(400),
+    })
+  );
+
+  // Eve cannot remove Alice or spoof join with Eve + random UID
+  await assertFails(
+    eveDb.collection("rooms").doc(ROOM).update({
+      memberUids: [EVE, BOB],
+      updatedAt: pastDate(300),
+    })
+  );
+
+  // Now Bob can sync playback
+  await assertSucceeds(
+    bobDb.collection("rooms").doc(ROOM).update({
+      playing: true,
+      positionMs: 14500,
+      syncSeq: 2,
+      stateUpdatedBy: BOB,
+      stateUpdatedAt: pastDate(200),
+      updatedAt: pastDate(200),
+    })
+  );
+
+  // Bob cannot rename room (host only) or delete room
+  await assertFails(
+    bobDb.collection("rooms").doc(ROOM).update({
+      title: "Hijacked",
+      updatedAt: pastDate(100),
+    })
+  );
+  await assertFails(bobDb.collection("rooms").doc(ROOM).delete());
+
+  // Host can rename room
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc(ROOM).update({
+      title: "Optical Lab II",
+      updatedAt: pastDate(100),
+    })
+  );
+});
+
+test("Room subcollections: participants, messages, queue, and private WebRTC signals", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB).firestore();
+  const eveDb = testEnv.authenticatedContext(EVE).firestore();
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("rooms").doc(ROOM).set(
+      validRoomPayload(ALICE, { memberUids: [ALICE, BOB] })
+    );
+  });
+
+  const ts = pastDate(500);
+
+  // Participant presence
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc(ROOM).collection("participants").doc(ALICE).set({
+      userId: ALICE,
+      displayName: "Alice",
+      photoUrl: "",
+      inVoice: true,
+      micMuted: false,
+      deafened: false,
+      speaking: true,
+      lastSeenAt: ts,
+    })
+  );
+  await assertFails(
+    bobDb.collection("rooms").doc(ROOM).collection("participants").doc(ALICE).update({
+      micMuted: true,
+      lastSeenAt: ts,
+    })
+  );
+  await assertFails(
+    eveDb.collection("rooms").doc(ROOM).collection("participants").get()
+  );
+
+  // Chat messages (immutable)
+  await assertSucceeds(
+    bobDb.collection("rooms").doc(ROOM).collection("messages").doc("msg_1").set({
+      senderUid: BOB,
+      senderName: "Bob",
+      senderPhotoUrl: "",
+      text: "Phase locked on frame 412.",
+      kind: "CHAT",
+      hasTimestamp: true,
+      videoPositionMs: 14200,
+      createdAt: ts,
+    })
+  );
+  await assertFails(
+    bobDb.collection("rooms").doc(ROOM).collection("messages").doc("msg_1").update({
+      text: "Edited",
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc(ROOM).collection("messages").get()
+  );
+  await assertFails(
+    eveDb.collection("rooms").doc(ROOM).collection("messages").get()
+  );
+
+  // Queue items
+  await assertSucceeds(
+    bobDb.collection("rooms").doc(ROOM).collection("queue").doc("q_1").set({
+      addedByUid: BOB,
+      addedByName: "Bob",
+      mediaUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+      mediaTitle: "Sample Stream",
+      mediaType: "DIRECT",
+      youtubeId: "",
+      createdAt: ts,
+    })
+  );
+  await assertFails(
+    eveDb.collection("rooms").doc(ROOM).collection("queue").get()
+  );
+
+  // WebRTC signals strictly peer-scoped
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc(ROOM).collection("signals").doc("sig_1").set({
+      fromUid: ALICE,
+      toUid: BOB,
+      signalType: "offer",
+      sdp: "v=0\r\no=- 123 2 IN IP4 127.0.0.1\r\n",
+      candidate: "",
+      candidateMid: "",
+      candidateIndex: -1,
+      createdAt: ts,
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("rooms").doc(ROOM).collection("signals").where("toUid", "==", BOB).get()
+  );
+  // Unfiltered list on signals denied
+  await assertFails(
+    bobDb.collection("rooms").doc(ROOM).collection("signals").get()
+  );
+  // Self-signal denied
+  await assertFails(
+    aliceDb.collection("rooms").doc(ROOM).collection("signals").doc("sig_self").set({
+      fromUid: ALICE,
+      toUid: ALICE,
+      signalType: "ice",
+      sdp: "",
+      candidate: "candidate:1",
+      candidateMid: "0",
+      candidateIndex: 0,
+      createdAt: ts,
+    })
+  );
+});

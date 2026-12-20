@@ -1,0 +1,285 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isRoomMember(roomCode) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/rooms/$(roomCode)) &&
+        request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomCode)).data.memberUids;
+    }
+
+    function isRoomHost(roomCode) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/rooms/$(roomCode)) &&
+        request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomCode)).data.hostUid;
+    }
+
+    function isPastOrNow(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        (!('lastRoomCode' in data) || (data.lastRoomCode is string && data.lastRoomCode.size() <= 6)) &&
+        isPastOrNow(data.createdAt) &&
+        isPastOrNow(data.updatedAt);
+    }
+
+    function isValidRoom(data) {
+      return data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 20 &&
+        data.memberUids[0] is string &&
+        data.hostUid in data.memberUids &&
+        data.mediaUrl is string && data.mediaUrl.size() <= 1000 &&
+        data.mediaTitle is string && data.mediaTitle.size() <= 120 &&
+        data.mediaType in ['NONE', 'YOUTUBE', 'DIRECT', 'HLS'] &&
+        data.youtubeId is string && data.youtubeId.size() <= 32 &&
+        data.playing is bool &&
+        data.positionMs is int && data.positionMs >= 0 && data.positionMs <= 86400000 &&
+        data.playbackRate is number && data.playbackRate >= 0.25 && data.playbackRate <= 4.0 &&
+        data.syncSeq is int && data.syncSeq >= 0 && data.syncSeq <= 100000000 &&
+        data.stateUpdatedBy is string && data.stateUpdatedBy.size() >= 1 && data.stateUpdatedBy.size() <= 128 &&
+        isPastOrNow(data.stateUpdatedAt) &&
+        isPastOrNow(data.createdAt) &&
+        isPastOrNow(data.updatedAt);
+    }
+
+    function isValidParticipant(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        data.photoUrl is string && data.photoUrl.size() <= 500 &&
+        data.inVoice is bool &&
+        data.micMuted is bool &&
+        data.deafened is bool &&
+        data.speaking is bool &&
+        isPastOrNow(data.lastSeenAt);
+    }
+
+    function isValidMessage(data) {
+      return data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+        data.senderPhotoUrl is string && data.senderPhotoUrl.size() <= 500 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+        data.kind in ['CHAT', 'SYSTEM'] &&
+        data.hasTimestamp is bool &&
+        data.videoPositionMs is int && data.videoPositionMs >= 0 && data.videoPositionMs <= 86400000 &&
+        isPastOrNow(data.createdAt);
+    }
+
+    function isValidQueueItem(data) {
+      return data.addedByUid is string && data.addedByUid.size() >= 1 && data.addedByUid.size() <= 128 &&
+        data.addedByName is string && data.addedByName.size() >= 1 && data.addedByName.size() <= 60 &&
+        data.mediaUrl is string && data.mediaUrl.size() >= 1 && data.mediaUrl.size() <= 1000 &&
+        data.mediaTitle is string && data.mediaTitle.size() >= 1 && data.mediaTitle.size() <= 120 &&
+        data.mediaType in ['YOUTUBE', 'DIRECT', 'HLS'] &&
+        data.youtubeId is string && data.youtubeId.size() <= 32 &&
+        isPastOrNow(data.createdAt);
+    }
+
+    function isValidSignal(data) {
+      return data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128 &&
+        data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128 &&
+        data.fromUid != data.toUid &&
+        data.signalType in ['offer', 'answer', 'ice', 'bye'] &&
+        data.sdp is string && data.sdp.size() <= 20000 &&
+        data.candidate is string && data.candidate.size() <= 4000 &&
+        data.candidateMid is string && data.candidateMid.size() <= 64 &&
+        data.candidateIndex is int && data.candidateIndex >= -1 && data.candidateIndex <= 100 &&
+        isPastOrNow(data.createdAt);
+    }
+
+    // --- Collection Rules ---
+
+    // 1. User Profiles (strictly owner-isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'lastRoomCode', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+      allow update: if isValidUserProfile(incoming()) &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'lastRoomCode', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // 2. Watch Rooms
+    match /rooms/{roomCode} {
+      // Any authenticated user knowing the 6-char room code can fetch it to join.
+      allow get: if isSignedIn() && isValidRoomCode(roomCode);
+      // Queries must filter with whereArrayContains("memberUids", uid).
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+        isValidRoomCode(roomCode) &&
+        incoming().keys().hasAll([
+          'hostUid', 'title', 'memberUids', 'mediaUrl', 'mediaTitle', 'mediaType',
+          'youtubeId', 'playing', 'positionMs', 'playbackRate', 'syncSeq',
+          'stateUpdatedBy', 'stateUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'hostUid', 'title', 'memberUids', 'mediaUrl', 'mediaTitle', 'mediaType',
+          'youtubeId', 'playing', 'positionMs', 'playbackRate', 'syncSeq',
+          'stateUpdatedBy', 'stateUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().hostUid == request.auth.uid &&
+        incoming().stateUpdatedBy == request.auth.uid &&
+        incoming().memberUids.size() == 1 &&
+        incoming().memberUids[0] == request.auth.uid &&
+        isValidRoom(incoming());
+
+      allow update: if isValidRoom(incoming()) &&
+        isSignedIn() &&
+        isValidRoomCode(roomCode) &&
+        incoming().hostUid == existing().hostUid &&
+        incoming().createdAt == existing().createdAt && (
+          // Action: Join room (append self only)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+            !(request.auth.uid in existing().memberUids) &&
+            request.auth.uid in incoming().memberUids &&
+            incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+            existing().memberUids.toSet().difference(incoming().memberUids.toSet()).size() == 0
+          ) ||
+          // Action: Leave room (remove self only, host cannot orphan themselves)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+            request.auth.uid != existing().hostUid &&
+            request.auth.uid in existing().memberUids &&
+            !(request.auth.uid in incoming().memberUids) &&
+            incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+            incoming().memberUids.toSet().difference(existing().memberUids.toSet()).size() == 0
+          ) ||
+          // Action: Synchronize playback or load media (members only)
+          (
+            request.auth.uid in existing().memberUids &&
+            incoming().stateUpdatedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'mediaUrl', 'mediaTitle', 'mediaType', 'youtubeId',
+              'playing', 'positionMs', 'playbackRate', 'syncSeq',
+              'stateUpdatedBy', 'stateUpdatedAt', 'updatedAt'
+            ])
+          ) ||
+          // Action: Host rename room
+          (
+            request.auth.uid == existing().hostUid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidRoomCode(roomCode) && existing().hostUid == request.auth.uid;
+
+      // 2a. Room Participants (Presence & Voice Intercom State)
+      match /participants/{participantUid} {
+        allow get: if isValidRoomCode(roomCode) && isValidId(participantUid) && isRoomMember(roomCode);
+        allow list: if isValidRoomCode(roomCode) && isRoomMember(roomCode);
+        allow create: if isValidRoomCode(roomCode) &&
+          isValidId(participantUid) &&
+          isRoomMember(roomCode) &&
+          request.auth.uid == participantUid &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'displayName', 'photoUrl', 'inVoice', 'micMuted', 'deafened', 'speaking', 'lastSeenAt']) &&
+          incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'inVoice', 'micMuted', 'deafened', 'speaking', 'lastSeenAt']) &&
+          isValidParticipant(incoming());
+        allow update: if isValidParticipant(incoming()) &&
+          isValidRoomCode(roomCode) &&
+          isValidId(participantUid) &&
+          isRoomMember(roomCode) &&
+          request.auth.uid == participantUid &&
+          incoming().userId == existing().userId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'inVoice', 'micMuted', 'deafened', 'speaking', 'lastSeenAt']);
+        allow delete: if isValidRoomCode(roomCode) && isValidId(participantUid) && isRoomMember(roomCode) && request.auth.uid == participantUid;
+      }
+
+      // 2b. Room Chat & System Telemetry Log
+      match /messages/{messageId} {
+        allow get: if isValidRoomCode(roomCode) && isValidId(messageId) && isRoomMember(roomCode);
+        allow list: if isValidRoomCode(roomCode) && isRoomMember(roomCode);
+        allow create: if isValidRoomCode(roomCode) &&
+          isValidId(messageId) &&
+          isRoomMember(roomCode) &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().keys().hasAll(['senderUid', 'senderName', 'senderPhotoUrl', 'text', 'kind', 'hasTimestamp', 'videoPositionMs', 'createdAt']) &&
+          incoming().keys().hasOnly(['senderUid', 'senderName', 'senderPhotoUrl', 'text', 'kind', 'hasTimestamp', 'videoPositionMs', 'createdAt']) &&
+          isValidMessage(incoming());
+        allow update: if false;
+        allow delete: if isValidRoomCode(roomCode) && isValidId(messageId) && isRoomMember(roomCode) &&
+          (existing().senderUid == request.auth.uid || isRoomHost(roomCode));
+      }
+
+      // 2c. Room Shared Media Queue
+      match /queue/{itemId} {
+        allow get: if isValidRoomCode(roomCode) && isValidId(itemId) && isRoomMember(roomCode);
+        allow list: if isValidRoomCode(roomCode) && isRoomMember(roomCode);
+        allow create: if isValidRoomCode(roomCode) &&
+          isValidId(itemId) &&
+          isRoomMember(roomCode) &&
+          incoming().addedByUid == request.auth.uid &&
+          incoming().keys().hasAll(['addedByUid', 'addedByName', 'mediaUrl', 'mediaTitle', 'mediaType', 'youtubeId', 'createdAt']) &&
+          incoming().keys().hasOnly(['addedByUid', 'addedByName', 'mediaUrl', 'mediaTitle', 'mediaType', 'youtubeId', 'createdAt']) &&
+          isValidQueueItem(incoming());
+        allow update: if false;
+        allow delete: if isValidRoomCode(roomCode) && isValidId(itemId) && isRoomMember(roomCode) &&
+          (existing().addedByUid == request.auth.uid || isRoomHost(roomCode));
+      }
+
+      // 2d. Ephemeral WebRTC Signaling (strictly peer-scoped)
+      match /signals/{signalId} {
+        allow get: if isValidRoomCode(roomCode) && isValidId(signalId) && isRoomMember(roomCode) &&
+          (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+        allow list: if isValidRoomCode(roomCode) && isRoomMember(roomCode) &&
+          (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+        allow create: if isValidRoomCode(roomCode) &&
+          isValidId(signalId) &&
+          isRoomMember(roomCode) &&
+          incoming().fromUid == request.auth.uid &&
+          incoming().keys().hasAll(['fromUid', 'toUid', 'signalType', 'sdp', 'candidate', 'candidateMid', 'candidateIndex', 'createdAt']) &&
+          incoming().keys().hasOnly(['fromUid', 'toUid', 'signalType', 'sdp', 'candidate', 'candidateMid', 'candidateIndex', 'createdAt']) &&
+          isValidSignal(incoming());
+        allow update: if false;
+        allow delete: if isValidRoomCode(roomCode) && isValidId(signalId) && isRoomMember(roomCode) &&
+          (existing().toUid == request.auth.uid || existing().fromUid == request.auth.uid);
+      }
+    }
+  }
+}

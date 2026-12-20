@@ -1,0 +1,363 @@
+package com.example.ui.components
+
+import android.annotation.SuppressLint
+import android.os.Handler
+import android.os.Looper
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import com.example.data.LocalPlayerTelemetry
+
+private val safeYoutubeIdRegex = Regex("^[a-zA-Z0-9_-]{11}$")
+
+/**
+ * Synchronized YouTube player powered by the official YouTube IFrame Player API
+ * with a JavaScript-to-Kotlin telemetry bridge.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun YouTubeSyncPlayer(
+    youtubeId: String,
+    command: PlayerCommand?,
+    onTelemetry: (LocalPlayerTelemetry) -> Unit,
+    onUserPlayStateChanged: (playing: Boolean, positionMs: Long, rate: Double) -> Unit,
+    onUserSeeked: (positionMs: Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val sanitizedId = youtubeId.takeIf { safeYoutubeIdRegex.matches(it) }.orEmpty()
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var playerReady by remember { mutableStateOf(false) }
+    var lastHandledCommandId by remember { mutableLongStateOf(-1L) }
+    var lastLoadedId by remember { mutableStateOf("") }
+    var suppressEventsUntilMs by remember { mutableLongStateOf(0L) }
+    var lastObservedPosMs by remember { mutableLongStateOf(0L) }
+    var lastObservedPlaying by remember { mutableStateOf(false) }
+    var lastObservedRate by remember { mutableStateOf(1.0) }
+
+    val currentOnTelemetry by rememberUpdatedState(onTelemetry)
+    val currentOnUserPlay by rememberUpdatedState(onUserPlayStateChanged)
+    val currentOnUserSeek by rememberUpdatedState(onUserSeeked)
+
+    val bridge = remember {
+        object {
+            @JavascriptInterface
+            fun onReady(durationSec: Double) {
+                mainHandler.post {
+                    playerReady = true
+                    currentOnTelemetry(
+                        LocalPlayerTelemetry(
+                            positionMs = 0L,
+                            durationMs = (durationSec * 1000.0).toLong().coerceAtLeast(0L),
+                            ready = true
+                        )
+                    )
+                }
+            }
+
+            @JavascriptInterface
+            fun onState(stateCode: Int, posSec: Double, durationSec: Double, rate: Double) {
+                mainHandler.post {
+                    val posMs = (posSec * 1000.0).toLong().coerceAtLeast(0L)
+                    val durMs = (durationSec * 1000.0).toLong().coerceAtLeast(0L)
+                    val playing = stateCode == 1
+                    val buffering = stateCode == 3
+                    val prevPlaying = lastObservedPlaying
+                    lastObservedPosMs = posMs
+                    lastObservedPlaying = playing
+                    lastObservedRate = rate.coerceIn(0.25, 4.0)
+
+                    currentOnTelemetry(
+                        LocalPlayerTelemetry(
+                            positionMs = posMs,
+                            durationMs = durMs,
+                            playing = playing,
+                            buffering = buffering,
+                            ready = true,
+                            playbackRate = lastObservedRate
+                        )
+                    )
+
+                    val now = System.currentTimeMillis()
+                    if (now > suppressEventsUntilMs && (stateCode == 1 || stateCode == 2)) {
+                        if (playing != prevPlaying) {
+                            currentOnUserPlay(playing, posMs, lastObservedRate)
+                        }
+                    }
+                }
+            }
+
+            @JavascriptInterface
+            fun onTick(posSec: Double, durationSec: Double, stateCode: Int, rate: Double) {
+                mainHandler.post {
+                    val posMs = (posSec * 1000.0).toLong().coerceAtLeast(0L)
+                    val durMs = (durationSec * 1000.0).toLong().coerceAtLeast(0L)
+                    val playing = stateCode == 1
+                    val buffering = stateCode == 3
+                    val jumpDelta = kotlin.math.abs(posMs - lastObservedPosMs)
+                    val now = System.currentTimeMillis()
+                    if (now > suppressEventsUntilMs && jumpDelta > 3000L && lastObservedPosMs > 0L) {
+                        currentOnUserSeek(posMs)
+                    }
+                    lastObservedPosMs = posMs
+                    lastObservedPlaying = playing
+                    lastObservedRate = rate.coerceIn(0.25, 4.0)
+
+                    currentOnTelemetry(
+                        LocalPlayerTelemetry(
+                            positionMs = posMs,
+                            durationMs = durMs,
+                            playing = playing,
+                            buffering = buffering,
+                            ready = true,
+                            playbackRate = lastObservedRate
+                        )
+                    )
+                }
+            }
+
+            @JavascriptInterface
+            fun onError(code: Int) {
+                mainHandler.post {
+                    val message = when (code) {
+                        2 -> "Invalid YouTube video ID."
+                        5 -> "HTML5 playback error for this video."
+                        100 -> "YouTube video not found or private."
+                        101, 150 -> "Video owner disabled embedded playback."
+                        else -> "YouTube playback error ($code)."
+                    }
+                    currentOnTelemetry(
+                        LocalPlayerTelemetry(
+                            positionMs = lastObservedPosMs,
+                            ready = playerReady,
+                            errorMessage = message
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    // Load new video ID if changed after player is ready
+    LaunchedEffect(sanitizedId, playerReady) {
+        if (playerReady && sanitizedId.isNotEmpty() && lastLoadedId != sanitizedId) {
+            lastLoadedId = sanitizedId
+            suppressEventsUntilMs = System.currentTimeMillis() + 1800L
+            webViewRef?.evaluateJavascript("window.psLoad && window.psLoad('$sanitizedId', 0);", null)
+        }
+    }
+
+    // Execute remote sync commands
+    LaunchedEffect(command?.id, playerReady) {
+        val cmd = command ?: return@LaunchedEffect
+        if (!playerReady || cmd.id == lastHandledCommandId) return@LaunchedEffect
+        lastHandledCommandId = cmd.id
+        suppressEventsUntilMs = System.currentTimeMillis() + 1600L
+        val webView = webViewRef ?: return@LaunchedEffect
+        when (cmd) {
+            is PlayerCommand.PlayAt -> {
+                val sec = cmd.positionMs / 1000.0
+                webView.evaluateJavascript(
+                    "window.psPlayAt && window.psPlayAt($sec, ${cmd.playbackRate});",
+                    null
+                )
+                lastObservedPlaying = true
+                lastObservedPosMs = cmd.positionMs
+            }
+
+            is PlayerCommand.PauseAt -> {
+                val sec = cmd.positionMs / 1000.0
+                webView.evaluateJavascript(
+                    "window.psPauseAt && window.psPauseAt($sec, ${cmd.playbackRate});",
+                    null
+                )
+                lastObservedPlaying = false
+                lastObservedPosMs = cmd.positionMs
+            }
+
+            is PlayerCommand.SeekTo -> {
+                val sec = cmd.positionMs / 1000.0
+                webView.evaluateJavascript("window.psSeek && window.psSeek($sec);", null)
+                lastObservedPosMs = cmd.positionMs
+            }
+
+            is PlayerCommand.SetRate -> {
+                webView.evaluateJavascript("window.psSetRate && window.psSetRate(${cmd.playbackRate});", null)
+                lastObservedRate = cmd.playbackRate
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            webViewRef?.apply {
+                stopLoading()
+                removeJavascriptInterface("PhaseSyncBridge")
+                destroy()
+            }
+            webViewRef = null
+        }
+    }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            WebView(context).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                setBackgroundColor(android.graphics.Color.parseColor("#0A0D12"))
+                settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    mediaPlaybackRequiresUserGesture = false
+                    cacheMode = WebSettings.LOAD_DEFAULT
+                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    allowFileAccess = false
+                }
+                webChromeClient = WebChromeClient()
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?
+                    ): Boolean {
+                        val host = request?.url?.host.orEmpty()
+                        return !(host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com") || host.endsWith("googlevideo.com") || host.endsWith("ytimg.com"))
+                    }
+                }
+                addJavascriptInterface(bridge, "PhaseSyncBridge")
+                lastLoadedId = sanitizedId
+                loadDataWithBaseURL(
+                    "https://www.youtube-nocookie.com",
+                    buildYouTubeHtml(sanitizedId),
+                    "text/html",
+                    "UTF-8",
+                    null
+                )
+                webViewRef = this
+            }
+        }
+    )
+}
+
+private fun buildYouTubeHtml(initialVideoId: String): String = """
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #0A0D12; overflow: hidden;
+  }
+  #player {
+    width: 100%; height: 100%; border: 0;
+  }
+</style>
+</head>
+<body>
+<div id="player"></div>
+<script>
+  var tag = document.createElement('script');
+  tag.src = "https://www.youtube.com/iframe_api";
+  var firstScriptTag = document.getElementsByTagName('script')[0];
+  firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+
+  var player = null;
+  var ticker = null;
+
+  function onYouTubeIframeAPIReady() {
+    player = new YT.Player('player', {
+      videoId: '$initialVideoId',
+      playerVars: {
+        autoplay: 0,
+        controls: 1,
+        playsinline: 1,
+        rel: 0,
+        modestbranding: 1,
+        enablejsapi: 1,
+        origin: 'https://www.youtube-nocookie.com'
+      },
+      events: {
+        onReady: function() {
+          var dur = player.getDuration() || 0;
+          PhaseSyncBridge.onReady(dur);
+          if (ticker) clearInterval(ticker);
+          ticker = setInterval(function() {
+            if (!player || !player.getCurrentTime) return;
+            try {
+              PhaseSyncBridge.onTick(
+                player.getCurrentTime() || 0,
+                player.getDuration() || 0,
+                player.getPlayerState(),
+                player.getPlaybackRate() || 1
+              );
+            } catch (e) {}
+          }, 300);
+        },
+        onStateChange: function(ev) {
+          try {
+            PhaseSyncBridge.onState(
+              ev.data,
+              player.getCurrentTime() || 0,
+              player.getDuration() || 0,
+              player.getPlaybackRate() || 1
+            );
+          } catch (e) {}
+        },
+        onError: function(ev) {
+          PhaseSyncBridge.onError(ev.data);
+        }
+      }
+    });
+  }
+
+  window.psLoad = function(videoId, startSec) {
+    if (player && player.loadVideoById) {
+      player.loadVideoById({ videoId: videoId, startSeconds: startSec || 0 });
+    }
+  };
+  window.psPlayAt = function(sec, rate) {
+    if (!player) return;
+    if (rate && player.setPlaybackRate) player.setPlaybackRate(rate);
+    var cur = player.getCurrentTime ? (player.getCurrentTime() || 0) : 0;
+    if (Math.abs(cur - sec) > 1.2 && player.seekTo) {
+      player.seekTo(sec, true);
+    }
+    if (player.playVideo) player.playVideo();
+  };
+  window.psPauseAt = function(sec, rate) {
+    if (!player) return;
+    if (rate && player.setPlaybackRate) player.setPlaybackRate(rate);
+    if (player.pauseVideo) player.pauseVideo();
+    var cur = player.getCurrentTime ? (player.getCurrentTime() || 0) : 0;
+    if (Math.abs(cur - sec) > 0.6 && player.seekTo) {
+      player.seekTo(sec, true);
+    }
+  };
+  window.psSeek = function(sec) {
+    if (player && player.seekTo) player.seekTo(sec, true);
+  };
+  window.psSetRate = function(rate) {
+    if (player && player.setPlaybackRate) player.setPlaybackRate(rate);
+  };
+</script>
+</body>
+</html>
+""".trimIndent()

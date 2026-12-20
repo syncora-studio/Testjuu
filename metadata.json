@@ -1,0 +1,6 @@
+{
+  "name": "PhaseSync",
+  "description": "Synchronized video watch rooms with real-time telemetry, text chat, and voice intercom.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

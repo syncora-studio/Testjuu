@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">PhaseSync</string>
+    <string name="tagline">SYNCHRONIZED MEDIA TELEMETRY &amp; INTERCOM</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_out">Sign out</string>
+    <string name="create_room">New Watch Lab</string>
+    <string name="join_room">Join</string>
+    <string name="room_code_hint">6-CHAR CODE</string>
+    <string name="paste_link_hint">https://youtube.com/watch?v=... or .mp4 / .m3u8</string>
+    <string name="share_invite_subject">Join my PhaseSync Watch Lab</string>
+    <string name="mic_permission_rationale">Microphone access is required for real-time voice intercom inside the watch room.</string>
+    <string name="grant_mic_permission">Enable Microphone</string>
+    <string name="cd_app_logo">PhaseSync phase-locked wave emblem</string>
+    <string name="cd_copy_code">Copy room code</string>
+    <string name="cd_share_room">Share room invite</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_load_media">Load video link</string>
+    <string name="cd_sync_now">Re-sync playback position</string>
+    <string name="cd_send_message">Send message</string>
+    <string name="cd_attach_timestamp">Attach current video timecode</string>
+    <string name="cd_toggle_mute">Toggle microphone mute</string>
+    <string name="cd_toggle_speaker">Toggle speakerphone</string>
+    <string name="cd_toggle_deafen">Toggle deafen incoming voice</string>
+    <string name="cd_leave_voice">Leave voice intercom</string>
+    <string name="cd_join_voice">Join voice intercom</string>
+</resources>

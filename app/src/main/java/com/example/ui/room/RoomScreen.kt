@@ -1,0 +1,635 @@
+package com.example.ui.room
+
+import android.content.Intent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.PlaylistPlay
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.data.LocalPlayerTelemetry
+import com.example.data.MediaSourceType
+import com.example.data.SyncLockStatus
+import com.example.data.WatchRoom
+import com.example.data.formatDriftMs
+import com.example.data.formatTimecode
+import com.example.ui.components.CoordinateGridOverlay
+import com.example.ui.components.ExoSyncPlayer
+import com.example.ui.components.PhaseLockWaveCanvas
+import com.example.ui.components.PlayerCommand
+import com.example.ui.components.StatusPill
+import com.example.ui.components.YouTubeSyncPlayer
+import com.example.ui.theme.MonoMicroLabel
+import com.example.ui.theme.MonoReadoutSmall
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RoomScreen(
+    viewModel: RoomViewModel,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val room by viewModel.room.collectAsStateWithLifecycle()
+    val roomError by viewModel.roomError.collectAsStateWithLifecycle()
+    val participants by viewModel.participants.collectAsStateWithLifecycle()
+    val messages by viewModel.messages.collectAsStateWithLifecycle()
+    val queue by viewModel.queue.collectAsStateWithLifecycle()
+    val telemetry by viewModel.localTelemetry.collectAsStateWithLifecycle()
+    val syncLockEnabled by viewModel.syncLockEnabled.collectAsStateWithLifecycle()
+    val driftMs by viewModel.driftMs.collectAsStateWithLifecycle()
+    val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val playerCommand by viewModel.playerCommand.collectAsStateWithLifecycle()
+    val voiceState by viewModel.voiceState.collectAsStateWithLifecycle()
+    val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
+
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var showLoadSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(toastMessage) {
+        val msg = toastMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        viewModel.clearToast()
+    }
+
+    val shareSubject = stringResource(R.string.share_invite_subject)
+    val voiceCount = participants.count { it.inVoice }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                navigationIcon = {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("room_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back)
+                        )
+                    }
+                },
+                title = {
+                    Column {
+                        Text(
+                            text = room?.title ?: "Watch Lab",
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "LAB // ${viewModel.roomCode} · ${participants.size} OBS",
+                            style = MonoMicroLabel,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(viewModel.roomCode))
+                        },
+                        modifier = Modifier.testTag("copy_room_code_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ContentCopy,
+                            contentDescription = stringResource(R.string.cd_copy_code),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, shareSubject)
+                                putExtra(
+                                    Intent.EXTRA_TEXT,
+                                    "Join my PhaseSync Watch Lab using code: ${viewModel.roomCode}"
+                                )
+                            }
+                            context.startActivity(Intent.createChooser(sendIntent, shareSubject))
+                        },
+                        modifier = Modifier.testTag("share_room_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = stringResource(R.string.cd_share_room),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { showLoadSheet = true },
+                        modifier = Modifier.testTag("load_media_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Link,
+                            contentDescription = stringResource(R.string.cd_load_media),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
+        if (roomError != null && room == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = roomError ?: "Error loading room",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Button(onClick = onBack, shape = MaterialTheme.shapes.small) {
+                        Text("BACK TO LOBBY", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+            return@Scaffold
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            val isExpanded = maxWidth >= 840.dp
+
+            val playerSection: @Composable (Modifier) -> Unit = { mod ->
+                Column(modifier = mod) {
+                    VideoStage(
+                        room = room,
+                        command = playerCommand,
+                        telemetry = telemetry,
+                        onTelemetry = viewModel::onLocalTelemetry,
+                        onUserPlayStateChanged = viewModel::onUserPlayStateChanged,
+                        onUserSeeked = viewModel::onUserSeeked,
+                        onOpenLoadSheet = { showLoadSheet = true }
+                    )
+
+                    TelemetryStrip(
+                        room = room,
+                        telemetry = telemetry,
+                        driftMs = driftMs,
+                        syncStatus = syncStatus,
+                        syncLockEnabled = syncLockEnabled,
+                        onForceSync = viewModel::forceReSync,
+                        onToggleSyncLock = viewModel::toggleSyncLock,
+                        onSelectRate = viewModel::setPlaybackRate
+                    )
+                }
+            }
+
+            val commsSection: @Composable (Modifier) -> Unit = { mod ->
+                Column(modifier = mod) {
+                    TabRow(
+                        selectedTabIndex = selectedTab,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        indicator = { tabPositions ->
+                            if (selectedTab < tabPositions.size) {
+                                TabRowDefaults.SecondaryIndicator(
+                                    modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
+                                    height = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        },
+                        divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
+                    ) {
+                        Tab(
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            modifier = Modifier.testTag("tab_chat")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Text("CHAT", style = MonoMicroLabel)
+                            }
+                        }
+                        Tab(
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            modifier = Modifier.testTag("tab_voice")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Outlined.GraphicEq,
+                                    contentDescription = null,
+                                    tint = if (voiceState.connected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = if (voiceCount > 0) "VOICE ($voiceCount)" else "VOICE",
+                                    style = MonoMicroLabel,
+                                    color = if (voiceState.connected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        Tab(
+                            selected = selectedTab == 2,
+                            onClick = { selectedTab = 2 },
+                            modifier = Modifier.testTag("tab_queue")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Outlined.PlaylistPlay, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = if (queue.isNotEmpty()) "QUEUE (${queue.size})" else "QUEUE",
+                                    style = MonoMicroLabel
+                                )
+                            }
+                        }
+                    }
+
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        when (selectedTab) {
+                            0 -> ChatPanel(
+                                messages = messages,
+                                currentUserId = viewModel.currentUserId,
+                                currentVideoPositionMs = telemetry.positionMs,
+                                onSendMessage = viewModel::sendChatMessage,
+                                onJumpToPosition = viewModel::jumpToPosition
+                            )
+                            1 -> VoiceIntercomPanel(
+                                voiceState = voiceState,
+                                participants = participants,
+                                currentUserId = viewModel.currentUserId,
+                                onJoinVoice = viewModel::joinVoice,
+                                onLeaveVoice = viewModel::leaveVoice,
+                                onToggleMute = viewModel::toggleMute,
+                                onToggleDeafen = viewModel::toggleDeafen,
+                                onToggleSpeaker = viewModel::toggleSpeakerphone
+                            )
+                            2 -> QueuePanel(
+                                queue = queue,
+                                onOpenAddSheet = { showLoadSheet = true },
+                                onPlayNow = viewModel::playFromQueue,
+                                onRemove = viewModel::removeFromQueue
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isExpanded) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    playerSection(
+                        Modifier
+                            .weight(1.45f)
+                            .fillMaxHeight()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.outline)
+                    )
+                    commsSection(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    playerSection(Modifier.fillMaxWidth())
+                    commsSection(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+
+    if (showLoadSheet) {
+        LoadMediaBottomSheet(
+            onDismiss = { showLoadSheet = false },
+            onLoadNow = { url, title -> viewModel.loadMediaLink(url, title) },
+            onAddToQueue = { url, title -> viewModel.enqueueMediaLink(url, title) }
+        )
+    }
+}
+
+@Composable
+private fun VideoStage(
+    room: WatchRoom?,
+    command: PlayerCommand?,
+    telemetry: LocalPlayerTelemetry,
+    onTelemetry: (LocalPlayerTelemetry) -> Unit,
+    onUserPlayStateChanged: (playing: Boolean, positionMs: Long, rate: Double) -> Unit,
+    onUserSeeked: (positionMs: Long) -> Unit,
+    onOpenLoadSheet: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+        contentAlignment = Alignment.Center
+    ) {
+        val type = room?.parsedMediaType ?: MediaSourceType.NONE
+        when {
+            type == MediaSourceType.YOUTUBE && !room?.youtubeId.isNullOrBlank() -> {
+                YouTubeSyncPlayer(
+                    youtubeId = room?.youtubeId.orEmpty(),
+                    command = command,
+                    onTelemetry = onTelemetry,
+                    onUserPlayStateChanged = onUserPlayStateChanged,
+                    onUserSeeked = onUserSeeked,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            (type == MediaSourceType.DIRECT || type == MediaSourceType.HLS) && !room?.mediaUrl.isNullOrBlank() -> {
+                ExoSyncPlayer(
+                    mediaUrl = room?.mediaUrl.orEmpty(),
+                    command = command,
+                    onTelemetry = onTelemetry,
+                    onUserPlayStateChanged = onUserPlayStateChanged,
+                    onUserSeeked = onUserSeeked,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            else -> {
+                CoordinateGridOverlay(modifier = Modifier.fillMaxSize())
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(20.dp)
+                ) {
+                    Text(
+                        text = "NO SIGNAL LOADED",
+                        style = MonoReadoutSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = onOpenLoadSheet,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.testTag("empty_stage_load_button")
+                    ) {
+                        Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("LOAD VIDEO LINK", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+
+        telemetry.errorMessage?.let { err ->
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TelemetryStrip(
+    room: WatchRoom?,
+    telemetry: LocalPlayerTelemetry,
+    driftMs: Long,
+    syncStatus: SyncLockStatus,
+    syncLockEnabled: Boolean,
+    onForceSync: () -> Unit,
+    onToggleSyncLock: () -> Unit,
+    onSelectRate: (Double) -> Unit
+) {
+    var rateMenuExpanded by remember { mutableStateOf(false) }
+    val rateOptions = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
+
+    val (statusColor, statusBg) = when (syncStatus) {
+        SyncLockStatus.LOCKED -> MaterialTheme.colorScheme.secondary to MaterialTheme.colorScheme.secondaryContainer
+        SyncLockStatus.DRIFT -> MaterialTheme.colorScheme.tertiary to MaterialTheme.colorScheme.tertiaryContainer
+        SyncLockStatus.SYNCING -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.primaryContainer
+        SyncLockStatus.DECOUPLED -> MaterialTheme.colorScheme.onSurfaceVariant to MaterialTheme.colorScheme.surfaceVariant
+        SyncLockStatus.STANDBY -> MaterialTheme.colorScheme.onSurfaceVariant to MaterialTheme.colorScheme.surfaceVariant
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StatusPill(
+                    label = syncStatus.label,
+                    color = statusColor,
+                    containerColor = statusBg,
+                    dotActive = syncStatus != SyncLockStatus.STANDBY
+                )
+
+                Text(
+                    text = formatDriftMs(driftMs),
+                    style = MonoMicroLabel,
+                    color = statusColor
+                )
+
+                PhaseLockWaveCanvas(
+                    driftMs = driftMs,
+                    isPlaying = telemetry.playing,
+                    status = syncStatus,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(22.dp)
+                )
+
+                Box {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        shape = MaterialTheme.shapes.extraSmall,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier
+                            .clickable { rateMenuExpanded = true }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .testTag("playback_rate_button")
+                    ) {
+                        Text(
+                            text = "${room?.playbackRate ?: 1.0}x",
+                            style = MonoMicroLabel,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = rateMenuExpanded,
+                        onDismissRequest = { rateMenuExpanded = false }
+                    ) {
+                        rateOptions.forEach { rate ->
+                            DropdownMenuItem(
+                                text = { Text("${rate}x", style = MonoReadoutSmall) },
+                                onClick = {
+                                    rateMenuExpanded = false
+                                    onSelectRate(rate)
+                                }
+                            )
+                        }
+                    }
+                }
+
+                IconButton(
+                    onClick = onForceSync,
+                    modifier = Modifier.testTag("force_resync_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Sync,
+                        contentDescription = stringResource(R.string.cd_sync_now),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onToggleSyncLock,
+                    modifier = Modifier.testTag("toggle_sync_lock_button")
+                ) {
+                    Icon(
+                        imageVector = if (syncLockEnabled) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                        contentDescription = if (syncLockEnabled) "Unlock independent playback" else "Lock to room sync",
+                        tint = if (syncLockEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = room?.mediaTitle?.ifBlank { "Awaiting source..." } ?: "Connecting...",
+                    style = MonoMicroLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "${formatTimecode(telemetry.positionMs, includeTenths = true)} / ${formatTimecode(telemetry.durationMs)}",
+                    style = MonoMicroLabel,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}

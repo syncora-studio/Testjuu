@@ -1,0 +1,1534 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import {
+  getAuth,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import {
+  addDoc,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getFirestore,
+  limitToLast,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { FIREBASE_CONFIG } from "./config.js";
+
+// Initialize Firebase targeting the EXACT same named database as the Android app
+const app = initializeApp({
+  apiKey: FIREBASE_CONFIG.apiKey,
+  authDomain: FIREBASE_CONFIG.authDomain,
+  projectId: FIREBASE_CONFIG.projectId,
+  storageBucket: FIREBASE_CONFIG.storageBucket,
+  messagingSenderId: FIREBASE_CONFIG.messagingSenderId,
+});
+const auth = getAuth(app);
+const db = getFirestore(app, FIREBASE_CONFIG.databaseId);
+
+// --- Constants & Presets ---
+const QUICK_PRESETS = [
+  {
+    title: "NASA ISS Earth View",
+    subtitle: "YouTube · Orbital telemetry feed",
+    url: "https://www.youtube.com/watch?v=fO9e9jnhYK8",
+    type: "YOUTUBE",
+  },
+  {
+    title: "Sintel Open Film",
+    subtitle: "Direct MP4 · Blender Foundation",
+    url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
+    type: "DIRECT",
+  },
+  {
+    title: "Big Buck Bunny",
+    subtitle: "Direct MP4 · Reference 1080p stream",
+    url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+    type: "DIRECT",
+  },
+  {
+    title: "Tears of Steel",
+    subtitle: "Direct MP4 · Sci-Fi VFX benchmark",
+    url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
+    type: "DIRECT",
+  },
+];
+
+const ICE_SERVERS = [
+  { urls: "stun:stun.l.google.com:19302" },
+  { urls: "stun:stun1.l.google.com:19302" },
+];
+
+// --- App State ---
+let currentUser = null;
+let unsubRooms = null;
+let roomUnsubs = [];
+let activeRoomCode = null;
+let activeRoom = null;
+let lastAppliedSeq = -1;
+let lastAutoCorrectMs = 0;
+let syncLockEnabled = true;
+let attachTimestamp = false;
+let localPosMs = 0;
+let localDurMs = 0;
+let localPlaying = false;
+let localRate = 1.0;
+let localDriftMs = 0;
+let syncStatus = "STANDBY";
+let suppressEventsUntilMs = 0;
+let currentParticipants = [];
+
+// Video player handles
+let ytApiReady = false;
+let ytPlayer = null;
+let loadedMediaKey = "";
+let hlsInstance = null;
+let telemetryTimer = null;
+
+// WebRTC voice state
+let voiceConnected = false;
+let micMuted = false;
+let deafened = false;
+let localStream = null;
+let localLevel = 0;
+let audioCtx = null;
+let analyser = null;
+let voiceMeterRaf = null;
+let lastSyncedSpeaking = false;
+const peerConnections = new Map();
+const remoteAudios = new Map();
+const pendingIce = new Map();
+const processedSignals = new Set();
+let unsubSignals = null;
+let phaseAnimPhase = 0;
+
+// --- DOM Helpers ---
+const $ = (id) => document.getElementById(id);
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function safeHttpUrl(raw) {
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function showToast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.remove("hidden");
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => t.classList.add("hidden"), 2800);
+}
+
+function showErrorBox(id, msg) {
+  const box = $(id);
+  if (!msg) {
+    box.classList.add("hidden");
+    box.textContent = "";
+    return;
+  }
+  box.textContent = msg;
+  box.classList.remove("hidden");
+}
+
+function normalizeCode(raw) {
+  return String(raw || "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 6);
+}
+
+function generateRoomCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const arr = new Uint8Array(6);
+  crypto.getRandomValues(arr);
+  return Array.from(arr, (b) => chars[b % chars.length]).join("");
+}
+
+function formatTimecode(ms, tenths = false) {
+  const safe = Math.max(0, Math.floor(ms || 0));
+  const totalSec = Math.floor(safe / 1000);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  const d = Math.floor((safe % 1000) / 100);
+  const pad = (n) => String(n).padStart(2, "0");
+  if (h > 0) return tenths ? `${pad(h)}:${pad(m)}:${pad(s)}.${d}` : `${pad(h)}:${pad(m)}:${pad(s)}`;
+  return tenths ? `${pad(m)}:${pad(s)}.${d}` : `${pad(m)}:${pad(s)}`;
+}
+
+function formatDrift(ms) {
+  const clamped = Math.max(-99999, Math.min(99999, Math.round(ms)));
+  const sign = clamped >= 0 ? "+" : "";
+  if (Math.abs(clamped) >= 1000) return `Δt ${sign}${(clamped / 1000).toFixed(2)}s`;
+  return `Δt ${sign}${clamped}ms`;
+}
+
+function displayName() {
+  if (!currentUser) return "Observer";
+  return (currentUser.displayName || currentUser.email?.split("@")[0] || "Observer").slice(0, 60);
+}
+
+function photoUrl() {
+  return safeHttpUrl(currentUser?.photoURL || "").slice(0, 500);
+}
+
+function extractYoutubeId(input) {
+  const trimmed = input.trim();
+  if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+  const match = trimmed.match(
+    /(?:youtube\.com\/watch\?.*?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/|youtube\.com\/live\/)([a-zA-Z0-9_-]{11})/
+  );
+  return match ? match[1] : null;
+}
+
+function parseMediaUrl(raw, customTitle = "") {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) throw new Error("Enter a YouTube or video URL.");
+  if (trimmed.length > 1000) throw new Error("URL exceeds 1000 characters.");
+  const ytId = extractYoutubeId(trimmed);
+  if (ytId) {
+    return {
+      normalizedUrl: `https://www.youtube.com/watch?v=${ytId}`,
+      type: "YOUTUBE",
+      youtubeId: ytId,
+      suggestedTitle: (customTitle.trim() || `YouTube · ${ytId}`).slice(0, 120),
+    };
+  }
+  const safe = safeHttpUrl(trimmed);
+  if (!safe) throw new Error("Only http:// or https:// video links are supported.");
+  const urlObj = new URL(safe);
+  const type = urlObj.pathname.toLowerCase().endsWith(".m3u8") || safe.toLowerCase().includes(".m3u8?")
+    ? "HLS"
+    : "DIRECT";
+  const lastSeg = urlObj.pathname.split("/").pop() || urlObj.host;
+  const fallback = lastSeg.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim() || urlObj.host;
+  return {
+    normalizedUrl: safe,
+    type,
+    youtubeId: "",
+    suggestedTitle: (customTitle.trim() || fallback).slice(0, 120),
+  };
+}
+
+function expectedRoomPositionMs(room) {
+  if (!room) return 0;
+  if (!room.playing) return Math.max(0, room.positionMs || 0);
+  const anchor = room.stateUpdatedAt?.toMillis ? room.stateUpdatedAt.toMillis() : Date.now();
+  const elapsed = Math.max(0, Date.now() - anchor);
+  const rate = Math.max(0.25, Math.min(4.0, Number(room.playbackRate) || 1.0));
+  return Math.min(86400000, Math.round((room.positionMs || 0) + elapsed * rate));
+}
+
+// --- View Routing ---
+function showView(view) {
+  $("auth-view").classList.toggle("hidden", view !== "auth");
+  $("lobby-view").classList.toggle("hidden", view !== "lobby");
+  $("room-view").classList.toggle("hidden", view !== "room");
+}
+
+// --- Auth ---
+$("google-signin-btn").addEventListener("click", async () => {
+  showErrorBox("auth-error", "");
+  try {
+    const provider = new GoogleAuthProvider();
+    await signInWithPopup(auth, provider);
+  } catch (err) {
+    showErrorBox("auth-error", err.message || "Google Sign-In failed.");
+  }
+});
+
+$("signout-btn").addEventListener("click", async () => {
+  await exitRoom();
+  await signOut(auth);
+});
+
+onAuthStateChanged(auth, async (user) => {
+  currentUser = user;
+  if (!user) {
+    cleanupLobby();
+    await exitRoom();
+    showView("auth");
+    return;
+  }
+
+  // Update lobby profile chip
+  $("lobby-user-name").textContent = displayName();
+  const p = photoUrl();
+  if (p) {
+    $("lobby-avatar").src = p;
+    $("lobby-avatar").classList.remove("hidden");
+    $("lobby-avatar-fallback").classList.add("hidden");
+  } else {
+    $("lobby-avatar").classList.add("hidden");
+    $("lobby-avatar-fallback").textContent = displayName().charAt(0).toUpperCase();
+    $("lobby-avatar-fallback").classList.remove("hidden");
+  }
+
+  await upsertUserProfile();
+  const urlRoom = normalizeCode(new URLSearchParams(location.search).get("room"));
+  if (urlRoom.length === 6) {
+    await joinAndOpenRoom(urlRoom);
+  } else {
+    openLobby();
+  }
+});
+
+async function upsertUserProfile(lastRoomCode = null) {
+  if (!currentUser) return;
+  try {
+    const ref = doc(db, "users", currentUser.uid);
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      const payload = {
+        displayName: displayName(),
+        photoUrl: photoUrl(),
+        updatedAt: serverTimestamp(),
+      };
+      if (lastRoomCode) payload.lastRoomCode = lastRoomCode;
+      await updateDoc(ref, payload);
+    } else {
+      const payload = {
+        userId: currentUser.uid,
+        displayName: displayName(),
+        photoUrl: photoUrl(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (lastRoomCode) payload.lastRoomCode = lastRoomCode;
+      await setDoc(ref, payload);
+    }
+  } catch (err) {
+    console.warn("Profile sync error:", err);
+  }
+}
+
+// --- Lobby ---
+function cleanupLobby() {
+  if (unsubRooms) {
+    unsubRooms();
+    unsubRooms = null;
+  }
+}
+
+function openLobby() {
+  showView("lobby");
+  cleanupLobby();
+  if (!currentUser) return;
+  const q = query(collection(db, "rooms"), where("memberUids", "array-contains", currentUser.uid));
+  unsubRooms = onSnapshot(
+    q,
+    (snap) => {
+      const rooms = snap.docs
+        .map((d) => ({ roomCode: d.id, ...d.data() }))
+        .sort((a, b) => (b.updatedAt?.toMillis?.() || 0) - (a.updatedAt?.toMillis?.() || 0));
+      renderRoomsGrid(rooms);
+    },
+    (err) => showErrorBox("lobby-error", err.message)
+  );
+}
+
+function renderRoomsGrid(rooms) {
+  $("rooms-count").textContent = `N = ${rooms.length}`;
+  const grid = $("rooms-grid");
+  grid.replaceChildren();
+  if (rooms.length === 0) {
+    const empty = el("div", "console-card");
+    empty.style.gridColumn = "1 / -1";
+    empty.style.alignItems = "center";
+    empty.style.textAlign = "center";
+    empty.appendChild(el("div", "micro", "NO ACTIVE WATCH LABS"));
+    empty.appendChild(
+      el(
+        "p",
+        "auth-desc",
+        "Click + New Lab to initialize a synchronized room or enter a 6-character code from the Android app."
+      )
+    );
+    grid.appendChild(empty);
+    return;
+  }
+
+  for (const room of rooms) {
+    const card = el("article", "room-card");
+    const body = el("div", "room-card-body");
+    const top = el("div");
+    top.style.display = "flex";
+    top.style.justifyContent = "space-between";
+    top.style.alignItems = "center";
+    top.style.gap = "8px";
+    top.appendChild(el("h3", "room-card-title", room.title || "Watch Lab"));
+    const livePill = el("span", `pill ${room.playing ? "emerald" : ""}`);
+    livePill.appendChild(el("span", "dot"));
+    livePill.appendChild(document.createTextNode(room.playing ? "LIVE" : "STANDBY"));
+    top.appendChild(livePill);
+    body.appendChild(top);
+    body.appendChild(el("p", "room-card-media", room.mediaTitle || "No stream loaded yet"));
+    const codeRow = el("div");
+    codeRow.style.display = "flex";
+    codeRow.style.justifyContent = "space-between";
+    codeRow.style.alignItems = "center";
+    const codeSpan = el("span", "mono", room.roomCode);
+    codeSpan.style.color = "var(--cyan)";
+    codeSpan.style.fontSize = "13px";
+    codeSpan.style.fontWeight = "600";
+    codeRow.appendChild(codeSpan);
+    codeRow.appendChild(el("span", "pill cyan", room.mediaType === "NONE" ? "IDLE" : room.mediaType));
+    body.appendChild(codeRow);
+    card.appendChild(body);
+
+    const foot = el("div", "room-card-foot");
+    const membersCount = Array.isArray(room.memberUids) ? room.memberUids.length : 1;
+    foot.appendChild(el("span", "micro", `${membersCount} OBSERVER${membersCount === 1 ? "" : "S"}`));
+    foot.appendChild(el("span", "micro", room.hostUid === currentUser?.uid ? "HOST" : "PEER"));
+    card.appendChild(foot);
+
+    card.addEventListener("click", () => enterRoom(room.roomCode));
+    grid.appendChild(card);
+  }
+}
+
+$("join-code-input").addEventListener("input", (e) => {
+  e.target.value = normalizeCode(e.target.value);
+});
+
+$("join-room-btn").addEventListener("click", () => {
+  const code = normalizeCode($("join-code-input").value);
+  if (code.length !== 6) {
+    showErrorBox("lobby-error", "Enter a valid 6-character room code.");
+    return;
+  }
+  joinAndOpenRoom(code);
+});
+
+$("open-create-btn").addEventListener("click", () => {
+  showErrorBox("create-error", "");
+  $("create-title-input").value = "";
+  $("create-url-input").value = "";
+  $("create-modal").classList.remove("hidden");
+});
+$("create-cancel-btn").addEventListener("click", () => $("create-modal").classList.add("hidden"));
+
+$("create-confirm-btn").addEventListener("click", async () => {
+  if (!currentUser) return;
+  showErrorBox("create-error", "");
+  try {
+    const title = ($("create-title-input").value.trim() || "Watch Lab Session").slice(0, 80);
+    const rawUrl = $("create-url-input").value.trim();
+    const parsed = rawUrl ? parseMediaUrl(rawUrl) : null;
+
+    let code = generateRoomCode();
+    for (let i = 0; i < 4; i++) {
+      const check = await getDoc(doc(db, "rooms", code));
+      if (!check.exists()) break;
+      code = generateRoomCode();
+    }
+
+    await setDoc(doc(db, "rooms", code), {
+      hostUid: currentUser.uid,
+      title,
+      memberUids: [currentUser.uid],
+      mediaUrl: parsed ? parsed.normalizedUrl : "",
+      mediaTitle: parsed ? parsed.suggestedTitle : "",
+      mediaType: parsed ? parsed.type : "NONE",
+      youtubeId: parsed ? parsed.youtubeId : "",
+      playing: false,
+      positionMs: 0,
+      playbackRate: 1.0,
+      syncSeq: 1,
+      stateUpdatedBy: currentUser.uid,
+      stateUpdatedAt: serverTimestamp(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await sendSystemMessage(code, `Created Watch Lab ${code}`);
+    if (parsed) await sendSystemMessage(code, `Loaded ${parsed.suggestedTitle}`);
+    await upsertUserProfile(code);
+    $("create-modal").classList.add("hidden");
+    enterRoom(code);
+  } catch (err) {
+    showErrorBox("create-error", err.message || "Unable to create watch lab.");
+  }
+});
+
+async function joinAndOpenRoom(rawCode) {
+  if (!currentUser) return;
+  showErrorBox("lobby-error", "");
+  const code = normalizeCode(rawCode);
+  try {
+    const ref = doc(db, "rooms", code);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      showErrorBox("lobby-error", `Room ${code} not found.`);
+      openLobby();
+      return;
+    }
+    const members = Array.isArray(snap.data().memberUids) ? snap.data().memberUids : [];
+    if (!members.includes(currentUser.uid)) {
+      if (members.length >= 20) {
+        showErrorBox("lobby-error", `Room ${code} is full (max 20 observers).`);
+        openLobby();
+        return;
+      }
+      await updateDoc(ref, {
+        memberUids: arrayUnion(currentUser.uid),
+        updatedAt: serverTimestamp(),
+      });
+      await sendSystemMessage(code, `${displayName()} joined from desktop web`);
+    }
+    await upsertUserProfile(code);
+    enterRoom(code);
+  } catch (err) {
+    showErrorBox("lobby-error", err.message || `Failed to join room ${code}.`);
+    openLobby();
+  }
+}
+
+// --- Room Entry / Exit ---
+function enterRoom(roomCode) {
+  cleanupLobby();
+  teardownRoomListeners();
+  activeRoomCode = roomCode;
+  activeRoom = null;
+  lastAppliedSeq = -1;
+  loadedMediaKey = "";
+  localPosMs = 0;
+  localDurMs = 0;
+  localDriftMs = 0;
+  syncStatus = "STANDBY";
+
+  history.replaceState(null, "", `?room=${roomCode}`);
+  $("room-subtitle").textContent = `LAB // ${roomCode}`;
+  showView("room");
+  upsertParticipant(false, false, false, false);
+
+  // Room document listener
+  roomUnsubs.push(
+    onSnapshot(doc(db, "rooms", roomCode), (snap) => {
+      if (!snap.exists()) {
+        showToast("Watch lab no longer exists.");
+        exitRoom().then(openLobby);
+        return;
+      }
+      activeRoom = { roomCode: snap.id, ...snap.data() };
+      $("room-title").textContent = activeRoom.title || "Watch Lab";
+      $("media-title-readout").textContent = activeRoom.mediaTitle || "Awaiting source...";
+      $("rate-select").value = String(activeRoom.playbackRate || 1);
+      handleRoomStateUpdate(activeRoom);
+    })
+  );
+
+  // Participants listener
+  roomUnsubs.push(
+    onSnapshot(collection(db, "rooms", roomCode, "participants"), (snap) => {
+      currentParticipants = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => Number(b.inVoice) - Number(a.inVoice));
+      renderParticipants(currentParticipants);
+      const voiceCount = currentParticipants.filter((p) => p.inVoice).length;
+      $("voice-tab-btn").textContent = voiceCount > 0 ? `VOICE (${voiceCount})` : "VOICE";
+      syncVoicePeers(currentParticipants);
+    })
+  );
+
+  // Messages listener
+  const msgQ = query(
+    collection(db, "rooms", roomCode, "messages"),
+    orderBy("createdAt", "asc"),
+    limitToLast(150)
+  );
+  roomUnsubs.push(
+    onSnapshot(msgQ, (snap) => {
+      const msgs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      renderMessages(msgs);
+    })
+  );
+
+  // Queue listener
+  const queueQ = query(collection(db, "rooms", roomCode, "queue"), orderBy("createdAt", "asc"));
+  roomUnsubs.push(
+    onSnapshot(queueQ, (snap) => {
+      const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      $("queue-tab-btn").textContent = items.length > 0 ? `QUEUE (${items.length})` : "QUEUE";
+      renderQueue(items);
+    })
+  );
+
+  startTelemetryLoop();
+}
+
+function teardownRoomListeners() {
+  for (const fn of roomUnsubs) fn();
+  roomUnsubs = [];
+  if (telemetryTimer) {
+    clearInterval(telemetryTimer);
+    telemetryTimer = null;
+  }
+}
+
+async function exitRoom() {
+  if (voiceConnected) {
+    await leaveVoice();
+  }
+  teardownRoomListeners();
+  destroyPlayers();
+  activeRoomCode = null;
+  activeRoom = null;
+  history.replaceState(null, "", location.pathname);
+}
+
+$("room-back-btn").addEventListener("click", async () => {
+  await exitRoom();
+  openLobby();
+});
+
+$("copy-code-btn").addEventListener("click", async () => {
+  if (!activeRoomCode) return;
+  await navigator.clipboard.writeText(activeRoomCode);
+  showToast(`Copied room code ${activeRoomCode}`);
+});
+
+$("copy-link-btn").addEventListener("click", async () => {
+  if (!activeRoomCode) return;
+  const invite = `${location.origin}${location.pathname}?room=${activeRoomCode}`;
+  await navigator.clipboard.writeText(invite);
+  showToast("Copied invite link");
+});
+
+// --- Tabs ---
+document.querySelectorAll(".tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const target = btn.dataset.tab;
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    $("tab-chat").classList.toggle("hidden", target !== "chat");
+    $("tab-voice").classList.toggle("hidden", target !== "voice");
+    $("tab-queue").classList.toggle("hidden", target !== "queue");
+  });
+});
+
+// --- Video Engine (YouTube IFrame + Native Video / HLS.js) ---
+window.onYouTubeIframeAPIReady = () => {
+  ytApiReady = true;
+  if (activeRoom && activeRoom.mediaType === "YOUTUBE" && activeRoom.youtubeId) {
+    ensureMediaLoaded(activeRoom);
+  }
+};
+
+function destroyPlayers() {
+  loadedMediaKey = "";
+  if (hlsInstance) {
+    hlsInstance.destroy();
+    hlsInstance = null;
+  }
+  const vid = $("native-video");
+  vid.pause();
+  vid.removeAttribute("src");
+  vid.load();
+  vid.classList.add("hidden");
+
+  if (ytPlayer) {
+    try {
+      ytPlayer.destroy();
+    } catch {}
+    ytPlayer = null;
+  }
+  $("yt-player-host").replaceChildren();
+  $("yt-player-host").classList.add("hidden");
+  $("empty-stage").classList.remove("hidden");
+}
+
+function ensureMediaLoaded(room) {
+  const type = room.mediaType || "NONE";
+  if (type === "NONE") {
+    destroyPlayers();
+    return;
+  }
+
+  const key = type === "YOUTUBE" ? `YT:${room.youtubeId}` : `${type}:${room.mediaUrl}`;
+  if (key === loadedMediaKey) return;
+  loadedMediaKey = key;
+  $("empty-stage").classList.add("hidden");
+
+  if (type === "YOUTUBE" && room.youtubeId) {
+    if (hlsInstance) {
+      hlsInstance.destroy();
+      hlsInstance = null;
+    }
+    const vid = $("native-video");
+    vid.pause();
+    vid.classList.add("hidden");
+
+    const host = $("yt-player-host");
+    host.classList.remove("hidden");
+    host.replaceChildren();
+    const mount = el("div");
+    mount.id = "yt-inner-frame";
+    host.appendChild(mount);
+
+    if (ytApiReady && window.YT?.Player) {
+      suppressEventsUntilMs = Date.now() + 2000;
+      ytPlayer = new window.YT.Player("yt-inner-frame", {
+        videoId: room.youtubeId,
+        playerVars: { autoplay: 0, controls: 1, playsinline: 1, rel: 0, modestbranding: 1 },
+        events: {
+          onReady: () => {
+            if (activeRoom) applyTargetState(activeRoom);
+          },
+          onStateChange: (ev) => {
+            if (Date.now() < suppressEventsUntilMs || !activeRoom || !syncLockEnabled) return;
+            if (ev.data === 1 || ev.data === 2) {
+              const playing = ev.data === 1;
+              const posMs = Math.round((ytPlayer.getCurrentTime?.() || 0) * 1000);
+              const rate = ytPlayer.getPlaybackRate?.() || 1;
+              pushPlaybackState(playing, posMs, rate);
+            }
+          },
+        },
+      });
+    } else {
+      loadedMediaKey = "";
+    }
+  } else if (room.mediaUrl) {
+    if (ytPlayer) {
+      try {
+        ytPlayer.destroy();
+      } catch {}
+      ytPlayer = null;
+    }
+    $("yt-player-host").classList.add("hidden");
+
+    const vid = $("native-video");
+    vid.classList.remove("hidden");
+    if (hlsInstance) {
+      hlsInstance.destroy();
+      hlsInstance = null;
+    }
+    suppressEventsUntilMs = Date.now() + 1800;
+    const safeUrl = safeHttpUrl(room.mediaUrl);
+    if (!safeUrl) return;
+
+    if (type === "HLS" && window.Hls?.isSupported()) {
+      hlsInstance = new window.Hls();
+      hlsInstance.loadSource(safeUrl);
+      hlsInstance.attachMedia(vid);
+    } else {
+      vid.src = safeUrl;
+    }
+    vid.onloadedmetadata = () => {
+      if (activeRoom) applyTargetState(activeRoom);
+    };
+  }
+}
+
+const nativeVideo = $("native-video");
+nativeVideo.addEventListener("play", () => {
+  if (Date.now() < suppressEventsUntilMs || !activeRoom || !syncLockEnabled) return;
+  pushPlaybackState(true, Math.round(nativeVideo.currentTime * 1000), nativeVideo.playbackRate || 1);
+});
+nativeVideo.addEventListener("pause", () => {
+  if (Date.now() < suppressEventsUntilMs || !activeRoom || !syncLockEnabled) return;
+  pushPlaybackState(false, Math.round(nativeVideo.currentTime * 1000), nativeVideo.playbackRate || 1);
+});
+nativeVideo.addEventListener("seeked", () => {
+  if (Date.now() < suppressEventsUntilMs || !activeRoom || !syncLockEnabled) return;
+  pushPlaybackState(!nativeVideo.paused, Math.round(nativeVideo.currentTime * 1000), nativeVideo.playbackRate || 1);
+});
+
+function handleRoomStateUpdate(room) {
+  ensureMediaLoaded(room);
+  if (room.mediaType === "NONE") {
+    syncStatus = "STANDBY";
+    localDriftMs = 0;
+    updateTelemetryUi();
+    return;
+  }
+  if (!syncLockEnabled) {
+    syncStatus = "DECOUPLED";
+    updateTelemetryUi();
+    return;
+  }
+  const seq = Number(room.syncSeq) || 0;
+  const isInitial = lastAppliedSeq < 0;
+  const fromPeer = room.stateUpdatedBy !== currentUser?.uid;
+  if (isInitial || (seq > lastAppliedSeq && fromPeer)) {
+    lastAppliedSeq = seq;
+    applyTargetState(room);
+  } else if (seq > lastAppliedSeq) {
+    lastAppliedSeq = seq;
+  }
+}
+
+function applyTargetState(room) {
+  const targetMs = expectedRoomPositionMs(room);
+  const targetSec = targetMs / 1000;
+  const rate = Math.max(0.25, Math.min(4.0, Number(room.playbackRate) || 1.0));
+  suppressEventsUntilMs = Date.now() + 1800;
+  syncStatus = "SYNCING";
+
+  if (room.mediaType === "YOUTUBE" && ytPlayer?.seekTo) {
+    ytPlayer.setPlaybackRate?.(rate);
+    const cur = ytPlayer.getCurrentTime?.() || 0;
+    if (Math.abs(cur - targetSec) > 1.2) ytPlayer.seekTo(targetSec, true);
+    if (room.playing) ytPlayer.playVideo?.();
+    else ytPlayer.pauseVideo?.();
+  } else if (room.mediaType !== "NONE") {
+    const vid = $("native-video");
+    vid.playbackRate = rate;
+    if (Math.abs((vid.currentTime || 0) - targetSec) > 1.2) {
+      try {
+        vid.currentTime = targetSec;
+      } catch {}
+    }
+    if (room.playing) vid.play().catch(() => {});
+    else vid.pause();
+  }
+  updateTelemetryUi();
+}
+
+async function pushPlaybackState(playing, positionMs, rate) {
+  if (!activeRoomCode || !activeRoom || !currentUser) return;
+  const nextSeq = (Number(activeRoom.syncSeq) || 0) + 1;
+  lastAppliedSeq = nextSeq;
+  try {
+    await updateDoc(doc(db, "rooms", activeRoomCode), {
+      playing: Boolean(playing),
+      positionMs: Math.max(0, Math.min(86400000, Math.round(positionMs || 0))),
+      playbackRate: Math.max(0.25, Math.min(4.0, Number(rate) || 1.0)),
+      syncSeq: Math.min(100000000, nextSeq),
+      stateUpdatedBy: currentUser.uid,
+      stateUpdatedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    console.warn("Playback sync write failed:", err);
+  }
+}
+
+function startTelemetryLoop() {
+  if (telemetryTimer) clearInterval(telemetryTimer);
+  telemetryTimer = setInterval(() => {
+    if (!activeRoom || activeRoom.mediaType === "NONE") {
+      syncStatus = "STANDBY";
+      localDriftMs = 0;
+      updateTelemetryUi();
+      return;
+    }
+
+    if (activeRoom.mediaType === "YOUTUBE" && ytPlayer?.getCurrentTime) {
+      localPosMs = Math.round((ytPlayer.getCurrentTime() || 0) * 1000);
+      localDurMs = Math.round((ytPlayer.getDuration() || 0) * 1000);
+      localPlaying = ytPlayer.getPlayerState?.() === 1;
+      localRate = ytPlayer.getPlaybackRate?.() || 1;
+    } else if (!$("native-video").classList.contains("hidden")) {
+      const vid = $("native-video");
+      localPosMs = Math.round((vid.currentTime || 0) * 1000);
+      localDurMs = Number.isFinite(vid.duration) ? Math.round(vid.duration * 1000) : 0;
+      localPlaying = !vid.paused;
+      localRate = vid.playbackRate || 1;
+    }
+
+    if (!syncLockEnabled) {
+      syncStatus = "DECOUPLED";
+    } else {
+      const expected = expectedRoomPositionMs(activeRoom);
+      localDriftMs = localPosMs - expected;
+      syncStatus = Math.abs(localDriftMs) <= 1200 ? "LOCKED" : "DRIFT";
+      if (Math.abs(localDriftMs) > 2400 && Date.now() - lastAutoCorrectMs > 3800) {
+        lastAutoCorrectMs = Date.now();
+        applyTargetState(activeRoom);
+      }
+    }
+    updateTelemetryUi();
+  }, 280);
+}
+
+function updateTelemetryUi() {
+  const pill = $("sync-status-pill");
+  const colorClass =
+    syncStatus === "LOCKED"
+      ? "emerald"
+      : syncStatus === "DRIFT"
+        ? "amber"
+        : syncStatus === "SYNCING"
+          ? "cyan"
+          : "";
+  pill.className = `pill ${colorClass}`;
+  pill.replaceChildren(el("span", "dot"), document.createTextNode(syncStatus === "DECOUPLED" ? "FREE" : syncStatus));
+  $("drift-readout").textContent = formatDrift(localDriftMs);
+  $("drift-readout").style.color =
+    syncStatus === "LOCKED"
+      ? "var(--emerald)"
+      : syncStatus === "DRIFT"
+        ? "var(--amber)"
+        : "var(--cyan)";
+  $("timecode-readout").textContent = `${formatTimecode(localPosMs, true)} / ${formatTimecode(localDurMs)}`;
+}
+
+// Animated dual-wave phase lock oscilloscope
+function drawPhaseWave() {
+  const canvas = $("phase-wave-canvas");
+  if (canvas && !$("room-view").classList.contains("hidden")) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth || 160;
+    const h = canvas.clientHeight || 28;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const midY = h / 2;
+    const amp = h * 0.34;
+    ctx.strokeStyle = "#1d2635";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, midY);
+    ctx.lineTo(w, midY);
+    ctx.stroke();
+
+    phaseAnimPhase += localPlaying ? 0.08 : 0.025;
+    const phaseShift = Math.max(-1, Math.min(1, localDriftMs / 2000)) * Math.PI * 0.85;
+    const freq = 2.6 * Math.PI * 2;
+    const steps = 48;
+
+    const strokeWave = (color, shift, alpha) => {
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const env = Math.sin(t * Math.PI);
+        const x = t * w;
+        const y = midY - Math.sin(t * freq - phaseAnimPhase + shift) * amp * env;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    };
+
+    strokeWave("#00d4ff", 0, Math.abs(localDriftMs) < 120 ? 0.55 : 0.85);
+    const peerColor =
+      syncStatus === "LOCKED"
+        ? "#10b981"
+        : syncStatus === "DRIFT"
+          ? "#f59e0b"
+          : syncStatus === "SYNCING"
+            ? "#00d4ff"
+            : "#6b7c93";
+    strokeWave(peerColor, phaseShift, 1);
+  }
+  requestAnimationFrame(drawPhaseWave);
+}
+requestAnimationFrame(drawPhaseWave);
+
+$("rate-select").addEventListener("change", (e) => {
+  const rate = Number(e.target.value) || 1;
+  if (activeRoom?.mediaType === "YOUTUBE") ytPlayer?.setPlaybackRate?.(rate);
+  else $("native-video").playbackRate = rate;
+  if (syncLockEnabled) pushPlaybackState(localPlaying, localPosMs, rate);
+});
+
+$("resync-btn").addEventListener("click", () => {
+  if (!activeRoom || activeRoom.mediaType === "NONE") return;
+  syncLockEnabled = true;
+  $("synclock-btn").textContent = "Sync: ON";
+  $("synclock-btn").classList.add("active-cyan");
+  applyTargetState(activeRoom);
+  showToast("Phase re-locked");
+});
+
+$("synclock-btn").addEventListener("click", () => {
+  syncLockEnabled = !syncLockEnabled;
+  $("synclock-btn").textContent = syncLockEnabled ? "Sync: ON" : "Sync: FREE";
+  $("synclock-btn").classList.toggle("active-cyan", syncLockEnabled);
+  if (syncLockEnabled && activeRoom) applyTargetState(activeRoom);
+});
+
+// --- Load Media Modal & Presets ---
+function renderPresets() {
+  const host = $("presets-list");
+  host.replaceChildren();
+  for (const preset of QUICK_PRESETS) {
+    const row = el("div", "preset-row");
+    const left = el("div");
+    left.appendChild(el("div", "", preset.title)).style.fontWeight = "600";
+    left.appendChild(el("div", "micro", preset.subtitle)).style.color = "var(--ink-muted)";
+    row.appendChild(left);
+    row.appendChild(el("span", "pill cyan", preset.type));
+    row.addEventListener("click", async () => {
+      await loadMediaLink(preset.url, preset.title);
+      $("load-modal").classList.add("hidden");
+    });
+    host.appendChild(row);
+  }
+}
+renderPresets();
+
+const openLoadModal = () => {
+  showErrorBox("load-error", "");
+  $("load-url-input").value = "";
+  $("load-title-input").value = "";
+  $("load-modal").classList.remove("hidden");
+};
+$("open-load-btn").addEventListener("click", openLoadModal);
+$("empty-load-btn").addEventListener("click", openLoadModal);
+$("queue-open-load-btn").addEventListener("click", openLoadModal);
+$("load-close-btn").addEventListener("click", () => $("load-modal").classList.add("hidden"));
+
+$("load-now-btn").addEventListener("click", async () => {
+  try {
+    await loadMediaLink($("load-url-input").value, $("load-title-input").value);
+    $("load-modal").classList.add("hidden");
+  } catch (err) {
+    showErrorBox("load-error", err.message);
+  }
+});
+
+$("load-queue-btn").addEventListener("click", async () => {
+  try {
+    const parsed = parseMediaUrl($("load-url-input").value, $("load-title-input").value);
+    await addDoc(collection(db, "rooms", activeRoomCode, "queue"), {
+      addedByUid: currentUser.uid,
+      addedByName: displayName(),
+      mediaUrl: parsed.normalizedUrl,
+      mediaTitle: parsed.suggestedTitle,
+      mediaType: parsed.type,
+      youtubeId: parsed.youtubeId,
+      createdAt: serverTimestamp(),
+    });
+    $("load-modal").classList.add("hidden");
+    showToast(`Queued ${parsed.suggestedTitle}`);
+  } catch (err) {
+    showErrorBox("load-error", err.message);
+  }
+});
+
+async function loadMediaLink(rawUrl, customTitle = "") {
+  if (!activeRoomCode || !activeRoom || !currentUser) return;
+  const parsed = parseMediaUrl(rawUrl, customTitle);
+  const nextSeq = (Number(activeRoom.syncSeq) || 0) + 1;
+  lastAppliedSeq = nextSeq;
+  await updateDoc(doc(db, "rooms", activeRoomCode), {
+    mediaUrl: parsed.normalizedUrl,
+    mediaTitle: parsed.suggestedTitle,
+    mediaType: parsed.type,
+    youtubeId: parsed.youtubeId,
+    playing: true,
+    positionMs: 0,
+    playbackRate: 1.0,
+    syncSeq: Math.min(100000000, nextSeq),
+    stateUpdatedBy: currentUser.uid,
+    stateUpdatedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await sendSystemMessage(activeRoomCode, `Loaded [${parsed.type}] ${parsed.suggestedTitle}`);
+  showToast(`Loaded ${parsed.suggestedTitle}`);
+}
+
+// --- Chat ---
+function renderMessages(messages) {
+  const list = $("messages-list");
+  list.replaceChildren();
+  if (messages.length === 0) {
+    const empty = el("div", "micro", "TELEMETRY LOG EMPTY · SEND FIRST MESSAGE");
+    empty.style.color = "var(--ink-muted)";
+    empty.style.textAlign = "center";
+    empty.style.padding = "28px 0";
+    list.appendChild(empty);
+    return;
+  }
+  for (const msg of messages) {
+    const timeStr = msg.createdAt?.toDate
+      ? msg.createdAt.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      : "";
+    if (msg.kind === "SYSTEM") {
+      const row = el("div", "sys-msg");
+      row.appendChild(el("span", "", `SYS // ${msg.text}`));
+      row.appendChild(el("span", "", timeStr));
+      list.appendChild(row);
+    } else {
+      const isSelf = msg.senderUid === currentUser?.uid;
+      const box = el("div", `chat-msg ${isSelf ? "self" : ""}`);
+      const head = el("div", "chat-msg-head");
+      const nameEl = el("span", "", isSelf ? `YOU · ${msg.senderName}` : msg.senderName);
+      nameEl.style.color = isSelf ? "var(--cyan)" : "var(--emerald)";
+      head.appendChild(nameEl);
+      head.appendChild(el("span", "", timeStr)).style.color = "var(--ink-muted)";
+      box.appendChild(head);
+      box.appendChild(el("p", "chat-msg-text", msg.text));
+      if (msg.hasTimestamp) {
+        const chip = el("button", "ts-chip", `⏱ JUMP ${formatTimecode(msg.videoPositionMs)}`);
+        chip.addEventListener("click", () => {
+          const target = Math.max(0, Number(msg.videoPositionMs) || 0);
+          if (activeRoom?.mediaType === "YOUTUBE") ytPlayer?.seekTo?.(target / 1000, true);
+          else $("native-video").currentTime = target / 1000;
+          if (syncLockEnabled) pushPlaybackState(localPlaying, target, localRate);
+        });
+        box.appendChild(chip);
+      }
+      list.appendChild(box);
+    }
+  }
+  list.scrollTop = list.scrollHeight;
+}
+
+async function sendSystemMessage(roomCode, text) {
+  if (!currentUser) return;
+  await addDoc(collection(db, "rooms", roomCode, "messages"), {
+    senderUid: currentUser.uid,
+    senderName: displayName(),
+    senderPhotoUrl: photoUrl(),
+    text: text.slice(0, 500),
+    kind: "SYSTEM",
+    hasTimestamp: false,
+    videoPositionMs: 0,
+    createdAt: serverTimestamp(),
+  });
+}
+
+async function sendChat() {
+  const input = $("chat-input");
+  const text = input.value.trim();
+  if (!text || !activeRoomCode || !currentUser) return;
+  input.value = "";
+  const attach = attachTimestamp;
+  attachTimestamp = false;
+  $("attach-ts-btn").style.color = "var(--ink-secondary)";
+  await addDoc(collection(db, "rooms", activeRoomCode, "messages"), {
+    senderUid: currentUser.uid,
+    senderName: displayName(),
+    senderPhotoUrl: photoUrl(),
+    text: text.slice(0, 500),
+    kind: "CHAT",
+    hasTimestamp: attach,
+    videoPositionMs: attach ? Math.max(0, Math.round(localPosMs)) : 0,
+    createdAt: serverTimestamp(),
+  });
+}
+
+$("attach-ts-btn").addEventListener("click", () => {
+  attachTimestamp = !attachTimestamp;
+  $("attach-ts-btn").style.color = attachTimestamp ? "var(--emerald)" : "var(--ink-secondary)";
+  $("chat-input").placeholder = attachTimestamp
+    ? `Note at ${formatTimecode(localPosMs)}...`
+    : "Transmit message...";
+});
+$("chat-send-btn").addEventListener("click", sendChat);
+$("chat-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") sendChat();
+});
+
+// --- Queue ---
+function renderQueue(items) {
+  const list = $("queue-list");
+  list.replaceChildren();
+  if (items.length === 0) {
+    const empty = el("div", "micro", "QUEUE EMPTY · ADD YOUTUBE, HLS, OR MP4 LINKS");
+    empty.style.color = "var(--ink-muted)";
+    empty.style.textAlign = "center";
+    empty.style.padding = "28px 0";
+    list.appendChild(empty);
+    return;
+  }
+  for (const item of items) {
+    const row = el("div", "queue-item");
+    if (item.mediaType === "YOUTUBE" && /^[a-zA-Z0-9_-]{11}$/.test(item.youtubeId || "")) {
+      const img = el("img", "queue-thumb");
+      img.src = `https://img.youtube.com/vi/${item.youtubeId}/hqdefault.jpg`;
+      img.alt = item.mediaTitle;
+      row.appendChild(img);
+    }
+    const meta = el("div");
+    meta.style.flex = "1";
+    meta.style.minWidth = "0";
+    const t = el("div", "", item.mediaTitle);
+    t.style.fontWeight = "600";
+    t.style.fontSize = "13px";
+    t.style.whiteSpace = "nowrap";
+    t.style.overflow = "hidden";
+    t.style.textOverflow = "ellipsis";
+    meta.appendChild(t);
+    meta.appendChild(el("div", "micro", `${item.mediaType} · ${item.addedByName}`)).style.color = "var(--ink-muted)";
+    row.appendChild(meta);
+
+    const playBtn = el("button", "btn-outline", "Play");
+    playBtn.addEventListener("click", async () => {
+      await loadMediaLink(item.mediaUrl, item.mediaTitle);
+      await deleteDoc(doc(db, "rooms", activeRoomCode, "queue", item.id));
+    });
+    const rmBtn = el("button", "btn-icon", "✕");
+    rmBtn.addEventListener("click", async () => {
+      await deleteDoc(doc(db, "rooms", activeRoomCode, "queue", item.id));
+    });
+    row.appendChild(playBtn);
+    row.appendChild(rmBtn);
+    list.appendChild(row);
+  }
+}
+
+// --- Participants & WebRTC Voice Intercom ---
+async function upsertParticipant(inVoice, muted, deaf, speaking) {
+  if (!activeRoomCode || !currentUser) return;
+  try {
+    await setDoc(doc(db, "rooms", activeRoomCode, "participants", currentUser.uid), {
+      userId: currentUser.uid,
+      displayName: displayName(),
+      photoUrl: photoUrl(),
+      inVoice: Boolean(inVoice),
+      micMuted: Boolean(muted),
+      deafened: Boolean(deaf),
+      speaking: Boolean(speaking),
+      lastSeenAt: serverTimestamp(),
+    });
+  } catch (err) {
+    console.warn("Participant update error:", err);
+  }
+}
+
+function renderParticipants(list) {
+  $("observers-label").textContent = `OBSERVERS IN LAB (${list.length})`;
+  const host = $("participants-list");
+  host.replaceChildren();
+  for (const peer of list) {
+    const isSelf = peer.userId === currentUser?.uid;
+    const inVoice = isSelf ? voiceConnected : peer.inVoice;
+    const muted = isSelf ? micMuted : peer.micMuted;
+    const speaking = isSelf ? localLevel > 0.05 && !micMuted : peer.speaking;
+
+    const row = el("div", `peer-row ${inVoice && speaking ? "speaking" : ""}`);
+    const safePhoto = safeHttpUrl(peer.photoUrl || "");
+    if (safePhoto) {
+      const img = el("img", "avatar");
+      img.src = safePhoto;
+      img.alt = peer.displayName;
+      row.appendChild(img);
+    } else {
+      row.appendChild(el("div", "avatar", (peer.displayName || "O").charAt(0).toUpperCase()));
+    }
+
+    const meta = el("div");
+    meta.style.flex = "1";
+    meta.style.minWidth = "0";
+    meta.appendChild(el("div", "", isSelf ? `${peer.displayName} (You)` : peer.displayName)).style.fontSize = "13px";
+    const statusText = !inVoice ? "TEXT ONLY" : muted ? "VOICE · MIC MUTED" : speaking ? "TRANSMITTING" : "VOICE · OPEN";
+    const statusEl = el("div", "micro", statusText);
+    statusEl.style.color = !inVoice
+      ? "var(--ink-muted)"
+      : muted
+        ? "var(--crimson)"
+        : speaking
+          ? "var(--emerald)"
+          : "var(--cyan)";
+    meta.appendChild(statusEl);
+    row.appendChild(meta);
+    host.appendChild(row);
+  }
+}
+
+function updateVoiceUi(statusText) {
+  $("voice-card").classList.toggle("live", voiceConnected);
+  $("join-voice-btn").classList.toggle("hidden", voiceConnected);
+  $("voice-active-controls").classList.toggle("hidden", !voiceConnected);
+  const pill = $("voice-status-pill");
+  pill.className = `pill ${voiceConnected ? "emerald" : ""}`;
+  pill.replaceChildren(el("span", "dot"), document.createTextNode(statusText));
+  $("mute-btn").textContent = micMuted ? "Unmute" : "Mute";
+  $("mute-btn").classList.toggle("active-danger", micMuted);
+  $("deafen-btn").textContent = deafened ? "Undeafen" : "Deafen";
+  $("deafen-btn").classList.toggle("active-amber", deafened);
+}
+
+$("join-voice-btn").addEventListener("click", async () => {
+  showErrorBox("voice-error", "");
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: false,
+    });
+    voiceConnected = true;
+    micMuted = false;
+    deafened = false;
+    updateVoiceUi("CHANNEL OPEN · AWAITING PEERS");
+    await upsertParticipant(true, false, false, false);
+    startSignalListener();
+    startVoiceMeter();
+    syncVoicePeers(currentParticipants);
+  } catch (err) {
+    showErrorBox("voice-error", err.message || "Microphone access denied.");
+  }
+});
+
+$("leave-voice-btn").addEventListener("click", leaveVoice);
+$("mute-btn").addEventListener("click", () => {
+  micMuted = !micMuted;
+  localStream?.getAudioTracks().forEach((t) => (t.enabled = !micMuted));
+  upsertParticipant(voiceConnected, micMuted, deafened, false);
+  updateVoiceUi(connectedPeersLabel());
+});
+$("deafen-btn").addEventListener("click", () => {
+  deafened = !deafened;
+  remoteAudios.forEach((a) => (a.muted = deafened));
+  upsertParticipant(voiceConnected, micMuted, deafened, lastSyncedSpeaking);
+  updateVoiceUi(connectedPeersLabel());
+});
+
+function connectedPeersLabel() {
+  if (!voiceConnected) return "STANDBY";
+  const count = Array.from(peerConnections.values()).filter((pc) => pc.connectionState === "connected").length;
+  return count > 0 ? `LINKED · ${count} PEER${count === 1 ? "" : "S"}` : "CHANNEL OPEN · AWAITING PEERS";
+}
+
+function startSignalListener() {
+  if (unsubSignals) unsubSignals();
+  if (!activeRoomCode || !currentUser) return;
+  const sigQ = query(
+    collection(db, "rooms", activeRoomCode, "signals"),
+    where("toUid", "==", currentUser.uid)
+  );
+  unsubSignals = onSnapshot(sigQ, (snap) => {
+    snap.docs.forEach((d) => {
+      if (processedSignals.has(d.id)) return;
+      processedSignals.add(d.id);
+      const sig = d.data();
+      handleSignal(sig);
+      deleteDoc(doc(db, "rooms", activeRoomCode, "signals", d.id)).catch(() => {});
+    });
+  });
+}
+
+async function sendSignal(toUid, signalType, sdp = "", candidate = "", candidateMid = "", candidateIndex = -1) {
+  if (!activeRoomCode || !currentUser || toUid === currentUser.uid) return;
+  await addDoc(collection(db, "rooms", activeRoomCode, "signals"), {
+    fromUid: currentUser.uid,
+    toUid,
+    signalType,
+    sdp: String(sdp).slice(0, 20000),
+    candidate: String(candidate).slice(0, 4000),
+    candidateMid: String(candidateMid).slice(0, 64),
+    candidateIndex: Number.isInteger(candidateIndex) ? Math.max(-1, Math.min(100, candidateIndex)) : -1,
+    createdAt: serverTimestamp(),
+  });
+}
+
+function getOrCreatePeer(remoteUid) {
+  if (peerConnections.has(remoteUid)) return peerConnections.get(remoteUid);
+  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  if (localStream) {
+    localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+  }
+  pc.onicecandidate = (ev) => {
+    if (ev.candidate) {
+      sendSignal(
+        remoteUid,
+        "ice",
+        "",
+        ev.candidate.candidate,
+        ev.candidate.sdpMid || "",
+        ev.candidate.sdpMLineIndex ?? -1
+      );
+    }
+  };
+  pc.ontrack = (ev) => {
+    let audio = remoteAudios.get(remoteUid);
+    if (!audio) {
+      audio = document.createElement("audio");
+      audio.autoplay = true;
+      audio.muted = deafened;
+      remoteAudios.set(remoteUid, audio);
+    }
+    audio.srcObject = ev.streams[0];
+    audio.play().catch(() => {});
+  };
+  pc.onconnectionstatechange = () => {
+    updateVoiceUi(connectedPeersLabel());
+  };
+  peerConnections.set(remoteUid, pc);
+  return pc;
+}
+
+function syncVoicePeers(participants) {
+  if (!voiceConnected || !currentUser) return;
+  const voiceRemote = new Set(
+    participants.filter((p) => p.inVoice && p.userId && p.userId !== currentUser.uid).map((p) => p.userId)
+  );
+  for (const uid of Array.from(peerConnections.keys())) {
+    if (!voiceRemote.has(uid)) closePeer(uid);
+  }
+  for (const uid of voiceRemote) {
+    if (!peerConnections.has(uid) && currentUser.uid < uid) {
+      createOffer(uid);
+    }
+  }
+}
+
+async function createOffer(remoteUid) {
+  const pc = getOrCreatePeer(remoteUid);
+  const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: false });
+  await pc.setLocalDescription(offer);
+  await sendSignal(remoteUid, "offer", offer.sdp || "");
+}
+
+async function handleSignal(sig) {
+  const remoteUid = sig.fromUid;
+  if (!remoteUid || remoteUid === currentUser?.uid) return;
+  if (sig.signalType === "offer") {
+    const pc = getOrCreatePeer(remoteUid);
+    await pc.setRemoteDescription({ type: "offer", sdp: sig.sdp });
+    const ans = await pc.createAnswer();
+    await pc.setLocalDescription(ans);
+    await sendSignal(remoteUid, "answer", ans.sdp || "");
+    flushIce(remoteUid, pc);
+  } else if (sig.signalType === "answer") {
+    const pc = peerConnections.get(remoteUid);
+    if (pc) {
+      await pc.setRemoteDescription({ type: "answer", sdp: sig.sdp });
+      flushIce(remoteUid, pc);
+    }
+  } else if (sig.signalType === "ice" && sig.candidate) {
+    const candidateObj = {
+      candidate: sig.candidate,
+      sdpMid: sig.candidateMid || null,
+      sdpMLineIndex: sig.candidateIndex >= 0 ? sig.candidateIndex : 0,
+    };
+    const pc = peerConnections.get(remoteUid);
+    if (pc && pc.remoteDescription) {
+      await pc.addIceCandidate(candidateObj).catch(() => {});
+    } else {
+      const q = pendingIce.get(remoteUid) || [];
+      q.push(candidateObj);
+      pendingIce.set(remoteUid, q);
+    }
+  } else if (sig.signalType === "bye") {
+    closePeer(remoteUid);
+  }
+}
+
+function flushIce(remoteUid, pc) {
+  const q = pendingIce.get(remoteUid) || [];
+  pendingIce.delete(remoteUid);
+  for (const c of q) pc.addIceCandidate(c).catch(() => {});
+}
+
+function closePeer(uid) {
+  const pc = peerConnections.get(uid);
+  if (pc) {
+    pc.close();
+    peerConnections.delete(uid);
+  }
+  const audio = remoteAudios.get(uid);
+  if (audio) {
+    audio.srcObject = null;
+    remoteAudios.delete(uid);
+  }
+  pendingIce.delete(uid);
+  updateVoiceUi(connectedPeersLabel());
+}
+
+async function leaveVoice() {
+  const peers = Array.from(peerConnections.keys());
+  for (const uid of peers) {
+    sendSignal(uid, "bye").catch(() => {});
+    closePeer(uid);
+  }
+  if (unsubSignals) {
+    unsubSignals();
+    unsubSignals = null;
+  }
+  processedSignals.clear();
+  if (localStream) {
+    localStream.getTracks().forEach((t) => t.stop());
+    localStream = null;
+  }
+  if (voiceMeterRaf) {
+    cancelAnimationFrame(voiceMeterRaf);
+    voiceMeterRaf = null;
+  }
+  if (audioCtx) {
+    audioCtx.close().catch(() => {});
+    audioCtx = null;
+    analyser = null;
+  }
+  voiceConnected = false;
+  micMuted = false;
+  deafened = false;
+  localLevel = 0;
+  await upsertParticipant(false, false, false, false);
+  updateVoiceUi("STANDBY");
+}
+
+function startVoiceMeter() {
+  if (!localStream) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const source = audioCtx.createMediaStreamSource(localStream);
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 256;
+  source.connect(analyser);
+  const data = new Uint8Array(analyser.frequencyBinCount);
+
+  const tick = () => {
+    const canvas = $("voice-meter-canvas");
+    if (analyser && canvas) {
+      analyser.getByteFrequencyData(data);
+      const avg = data.reduce((s, v) => s + v, 0) / data.length / 255;
+      localLevel = micMuted ? 0 : Math.min(1, avg * 2.4);
+      const speaking = localLevel > 0.05 && !micMuted;
+      if (speaking !== lastSyncedSpeaking && voiceConnected) {
+        lastSyncedSpeaking = speaking;
+        upsertParticipant(true, micMuted, deafened, speaking);
+      }
+
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth || 78;
+      const h = canvas.clientHeight || 24;
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      const bars = 12;
+      const gap = 3;
+      const bw = (w - gap * (bars - 1)) / bars;
+      for (let i = 0; i < bars; i++) {
+        const thresh = (i + 1) / bars;
+        const lit = voiceConnected && !micMuted && localLevel >= thresh * 0.65;
+        const bh = h * (0.28 + 0.72 * thresh);
+        ctx.fillStyle =
+          micMuted && i < 3
+            ? "#ef4444"
+            : lit && i >= 9
+              ? "#f59e0b"
+              : lit
+                ? "#10b981"
+                : "#283448";
+        ctx.fillRect(i * (bw + gap), h - bh, bw, bh);
+      }
+    }
+    voiceMeterRaf = requestAnimationFrame(tick);
+  };
+  voiceMeterRaf = requestAnimationFrame(tick);
+}

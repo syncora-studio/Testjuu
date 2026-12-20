@@ -1,0 +1,231 @@
+package com.example.ui.components
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.example.data.SyncLockStatus
+import com.example.ui.theme.MonoMicroLabel
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+
+/**
+ * Subtle laboratory coordinate grid drawn behind headers and instrument panels.
+ */
+@Composable
+fun CoordinateGridOverlay(
+    modifier: Modifier = Modifier,
+    gridSpacing: Dp = 28.dp,
+    lineColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+) {
+    Canvas(modifier = modifier) {
+        val step = gridSpacing.toPx().coerceAtLeast(16f)
+        var x = 0f
+        while (x <= size.width) {
+            drawLine(
+                color = lineColor,
+                start = Offset(x, 0f),
+                end = Offset(x, size.height),
+                strokeWidth = 1f
+            )
+            x += step
+        }
+        var y = 0f
+        while (y <= size.height) {
+            drawLine(
+                color = lineColor,
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = 1f
+            )
+            y += step
+        }
+    }
+}
+
+/**
+ * Live dual-wave oscilloscope trace reflecting actual synchronization phase offset.
+ * Waves overlap smoothly when drift is near 0ms and visibly shift apart as |driftMs| increases.
+ */
+@Composable
+fun PhaseLockWaveCanvas(
+    driftMs: Long,
+    isPlaying: Boolean,
+    status: SyncLockStatus,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "phase_wave")
+    val animPhase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (isPlaying) 2200 else 5200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "wave_phase"
+    )
+
+    val refColor = MaterialTheme.colorScheme.primary
+    val peerColor = when (status) {
+        SyncLockStatus.LOCKED -> MaterialTheme.colorScheme.secondary
+        SyncLockStatus.DRIFT -> MaterialTheme.colorScheme.tertiary
+        SyncLockStatus.SYNCING -> MaterialTheme.colorScheme.primary
+        SyncLockStatus.DECOUPLED -> MaterialTheme.colorScheme.onSurfaceVariant
+        SyncLockStatus.STANDBY -> MaterialTheme.colorScheme.outline
+    }
+    val axisColor = MaterialTheme.colorScheme.outlineVariant
+
+    Canvas(modifier = modifier) {
+        val midY = size.height / 2f
+        val amp = (size.height * 0.34f).coerceAtLeast(3f)
+        val w = size.width.coerceAtLeast(1f)
+        val freq = 2.6f * (2f * PI).toFloat()
+
+        // Horizontal datum axis
+        drawLine(
+            color = axisColor,
+            start = Offset(0f, midY),
+            end = Offset(w, midY),
+            strokeWidth = 1f
+        )
+
+        // Vertical tick marks
+        val ticks = 8
+        for (i in 1 until ticks) {
+            val tx = w * i / ticks
+            drawLine(
+                color = axisColor.copy(alpha = 0.7f),
+                start = Offset(tx, midY - 3f),
+                end = Offset(tx, midY + 3f),
+                strokeWidth = 1f
+            )
+        }
+
+        val phaseShift = ((driftMs.toFloat() / 2000f).coerceIn(-1f, 1f)) * (PI.toFloat() * 0.85f)
+        val refPath = Path()
+        val peerPath = Path()
+        val steps = 48
+        for (i in 0..steps) {
+            val t = i.toFloat() / steps
+            val x = t * w
+            val env = sin(t * PI.toFloat())
+            val yRef = midY - sin(t * freq - animPhase) * amp * env
+            val yPeer = midY - sin(t * freq - animPhase + phaseShift) * amp * env
+            if (i == 0) {
+                refPath.moveTo(x, yRef)
+                peerPath.moveTo(x, yPeer)
+            } else {
+                refPath.lineTo(x, yRef)
+                peerPath.lineTo(x, yPeer)
+            }
+        }
+
+        drawPath(
+            path = refPath,
+            color = refColor.copy(alpha = if (abs(driftMs) < 120L) 0.55f else 0.85f),
+            style = Stroke(width = 2.dp.toPx() * 0.7f, cap = StrokeCap.Round)
+        )
+        drawPath(
+            path = peerPath,
+            color = peerColor,
+            style = Stroke(width = 2.dp.toPx() * 0.85f, cap = StrokeCap.Round)
+        )
+    }
+}
+
+/**
+ * Compact oscilloscope bar visualizer driven by real WebRTC audioLevel (0f..1f).
+ */
+@Composable
+fun VoiceLevelMeter(
+    level: Float,
+    active: Boolean,
+    muted: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val activeColor = MaterialTheme.colorScheme.secondary
+    val peakColor = MaterialTheme.colorScheme.tertiary
+    val mutedColor = MaterialTheme.colorScheme.error
+    val idleColor = MaterialTheme.colorScheme.outline
+
+    val bars = 12
+    Canvas(modifier = modifier) {
+        val gap = 3.dp.toPx()
+        val barWidth = ((size.width - gap * (bars - 1)) / bars).coerceAtLeast(2f)
+        val maxH = size.height
+        val scaled = if (active && !muted) level.coerceIn(0f, 1f) else 0f
+
+        for (i in 0 until bars) {
+            val threshold = (i + 1).toFloat() / bars
+            val lit = active && !muted && (scaled >= threshold * 0.65f || (scaled > 0.02f && i == 0))
+            val barH = maxH * (0.28f + 0.72f * threshold)
+            val x = i * (barWidth + gap)
+            val color = when {
+                muted && i < 3 -> mutedColor.copy(alpha = 0.65f)
+                lit && i >= 9 -> peakColor
+                lit -> activeColor
+                else -> idleColor.copy(alpha = 0.55f)
+            }
+            drawRect(
+                color = color,
+                topLeft = Offset(x, maxH - barH),
+                size = androidx.compose.ui.geometry.Size(barWidth, barH)
+            )
+        }
+    }
+}
+
+@Composable
+fun StatusPill(
+    label: String,
+    color: Color,
+    containerColor: Color,
+    modifier: Modifier = Modifier,
+    dotActive: Boolean = true
+) {
+    Row(
+        modifier = modifier
+            .background(containerColor, MaterialTheme.shapes.extraSmall)
+            .border(1.dp, color.copy(alpha = 0.55f), MaterialTheme.shapes.extraSmall)
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        if (dotActive) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .background(color, MaterialTheme.shapes.extraSmall)
+            )
+        }
+        Text(
+            text = label,
+            style = MonoMicroLabel,
+            color = color
+        )
+    }
+}

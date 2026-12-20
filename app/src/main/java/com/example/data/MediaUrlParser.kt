@@ -1,0 +1,176 @@
+package com.example.data
+
+import android.net.Uri
+import java.util.Locale
+
+enum class MediaSourceType(val wire: String) {
+    NONE("NONE"),
+    YOUTUBE("YOUTUBE"),
+    DIRECT("DIRECT"),
+    HLS("HLS");
+
+    companion object {
+        fun fromWire(value: String?): MediaSourceType =
+            entries.firstOrNull { it.wire == value?.uppercase(Locale.ROOT) } ?: NONE
+    }
+}
+
+data class ParsedMedia(
+    val normalizedUrl: String,
+    val type: MediaSourceType,
+    val youtubeId: String,
+    val suggestedTitle: String
+)
+
+data class MediaPreset(
+    val title: String,
+    val subtitle: String,
+    val url: String,
+    val type: MediaSourceType
+)
+
+object MediaUrlParser {
+
+    private val youtubeIdRegex = Regex("^[a-zA-Z0-9_-]{11}$")
+    private val youtubePatterns = listOf(
+        Regex("""(?:youtube\.com/watch\?.*?v=|youtu\.be/|youtube\.com/embed/|youtube\.com/shorts/|youtube\.com/live/)([a-zA-Z0-9_-]{11})"""),
+        Regex("""[?&]v=([a-zA-Z0-9_-]{11})""")
+    )
+
+    // Curated public open-access streams so users can test sync immediately if they don't have a link handy.
+    val quickPresets: List<MediaPreset> = listOf(
+        MediaPreset(
+            title = "NASA ISS Earth View",
+            subtitle = "YouTube · Orbital telemetry feed",
+            url = "https://www.youtube.com/watch?v=fO9e9jnhYK8",
+            type = MediaSourceType.YOUTUBE
+        ),
+        MediaPreset(
+            title = "Sintel Open Film",
+            subtitle = "Direct MP4 · Blender Foundation",
+            url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
+            type = MediaSourceType.DIRECT
+        ),
+        MediaPreset(
+            title = "Big Buck Bunny",
+            subtitle = "Direct MP4 · Reference 1080p stream",
+            url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+            type = MediaSourceType.DIRECT
+        ),
+        MediaPreset(
+            title = "Tears of Steel",
+            subtitle = "Direct MP4 · Sci-Fi VFX benchmark",
+            url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
+            type = MediaSourceType.DIRECT
+        )
+    )
+
+    fun extractYoutubeId(input: String): String? {
+        val trimmed = input.trim()
+        if (youtubeIdRegex.matches(trimmed)) return trimmed
+        for (pattern in youtubePatterns) {
+            val match = pattern.find(trimmed)
+            val id = match?.groupValues?.getOrNull(1)
+            if (id != null && youtubeIdRegex.matches(id)) return id
+        }
+        return null
+    }
+
+    fun parse(rawInput: String, customTitle: String = ""): Result<ParsedMedia> {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Enter a YouTube or video URL."))
+        }
+        if (trimmed.length > 1000) {
+            return Result.failure(IllegalArgumentException("URL exceeds 1000 character limit."))
+        }
+
+        val ytId = extractYoutubeId(trimmed)
+        if (ytId != null) {
+            val title = customTitle.trim().ifBlank { "YouTube · $ytId" }.take(120)
+            return Result.success(
+                ParsedMedia(
+                    normalizedUrl = "https://www.youtube.com/watch?v=$ytId",
+                    type = MediaSourceType.YOUTUBE,
+                    youtubeId = ytId,
+                    suggestedTitle = title
+                )
+            )
+        }
+
+        val uri = try {
+            Uri.parse(trimmed)
+        } catch (_: Exception) {
+            return Result.failure(IllegalArgumentException("Invalid URL syntax."))
+        }
+        val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        if (scheme != "http" && scheme != "https") {
+            return Result.failure(IllegalArgumentException("Only http:// or https:// video links are supported."))
+        }
+        val host = uri.host
+        if (host.isNullOrBlank()) {
+            return Result.failure(IllegalArgumentException("Video URL must include a valid host."))
+        }
+
+        val pathLower = uri.path?.lowercase(Locale.ROOT).orEmpty()
+        val type = if (pathLower.endsWith(".m3u8") || trimmed.contains(".m3u8?", ignoreCase = true)) {
+            MediaSourceType.HLS
+        } else {
+            MediaSourceType.DIRECT
+        }
+
+        val fallbackName = uri.lastPathSegment
+            ?.substringBeforeLast('.')
+            ?.replace('_', ' ')
+            ?.replace('-', ' ')
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: host
+        val title = customTitle.trim().ifBlank { fallbackName }.take(120)
+
+        return Result.success(
+            ParsedMedia(
+                normalizedUrl = trimmed,
+                type = type,
+                youtubeId = "",
+                suggestedTitle = title
+            )
+        )
+    }
+
+    fun youtubeThumbnailUrl(youtubeId: String): String? =
+        youtubeId.takeIf { youtubeIdRegex.matches(it) }
+            ?.let { "https://img.youtube.com/vi/$it/hqdefault.jpg" }
+}
+
+fun formatTimecode(ms: Long, includeTenths: Boolean = false): String {
+    val safe = ms.coerceAtLeast(0L)
+    val totalSeconds = safe / 1000L
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    val tenths = (safe % 1000L) / 100L
+    return if (hours > 0L) {
+        if (includeTenths) {
+            String.format(Locale.US, "%02d:%02d:%02d.%d", hours, minutes, seconds, tenths)
+        } else {
+            String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
+        }
+    } else {
+        if (includeTenths) {
+            String.format(Locale.US, "%02d:%02d.%d", minutes, seconds, tenths)
+        } else {
+            String.format(Locale.US, "%02d:%02d", minutes, seconds)
+        }
+    }
+}
+
+fun formatDriftMs(driftMs: Long): String {
+    val clamped = driftMs.coerceIn(-99999L, 99999L)
+    val sign = if (clamped >= 0L) "+" else ""
+    return if (kotlin.math.abs(clamped) >= 1000L) {
+        String.format(Locale.US, "Δt %s%.2fs", sign, clamped / 1000.0)
+    } else {
+        String.format(Locale.US, "Δt %s%dms", sign, clamped)
+    }
+}

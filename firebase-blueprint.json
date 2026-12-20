@@ -1,0 +1,134 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile document.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "User display name (1..60 chars)." },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL (0..500 chars)." },
+        "lastRoomCode": { "type": "string", "description": "Optional most recently joined room code." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "WatchRoom": {
+      "title": "WatchRoom",
+      "description": "Synchronized watch lab room holding authoritative media playback state.",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string", "description": "Creator UID (immutable)." },
+        "title": { "type": "string", "description": "Room title (1..80 chars)." },
+        "memberUids": { "type": "array", "description": "Bounded list (1..20) of authorized member UIDs." },
+        "mediaUrl": { "type": "string", "description": "Active video URL (0..1000 chars)." },
+        "mediaTitle": { "type": "string", "description": "Active video label (0..120 chars)." },
+        "mediaType": { "type": "string", "enum": ["NONE", "YOUTUBE", "DIRECT", "HLS"] },
+        "youtubeId": { "type": "string", "description": "Extracted YouTube 11-char ID or empty string." },
+        "playing": { "type": "boolean", "description": "Authoritative play/pause state." },
+        "positionMs": { "type": "integer", "description": "Playback position in milliseconds at stateUpdatedAt." },
+        "playbackRate": { "type": "number", "description": "Playback speed multiplier (0.25..4.0)." },
+        "syncSeq": { "type": "integer", "description": "Monotonic sync event sequence counter." },
+        "stateUpdatedBy": { "type": "string", "description": "UID that issued the latest playback mutation." },
+        "stateUpdatedAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "hostUid", "title", "memberUids", "mediaUrl", "mediaTitle", "mediaType",
+        "youtubeId", "playing", "positionMs", "playbackRate", "syncSeq",
+        "stateUpdatedBy", "stateUpdatedAt", "createdAt", "updatedAt"
+      ]
+    },
+    "Participant": {
+      "title": "Participant",
+      "description": "Active room member presence and voice intercom status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Participant Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Display name (1..60 chars)." },
+        "photoUrl": { "type": "string", "description": "Avatar URL (0..500 chars)." },
+        "inVoice": { "type": "boolean", "description": "Whether connected to WebRTC voice intercom." },
+        "micMuted": { "type": "boolean", "description": "Whether local microphone is muted." },
+        "deafened": { "type": "boolean", "description": "Whether incoming voice audio is muted." },
+        "speaking": { "type": "boolean", "description": "Whether voice activity threshold is exceeded." },
+        "lastSeenAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "photoUrl", "inVoice", "micMuted", "deafened", "speaking", "lastSeenAt"]
+    },
+    "RoomMessage": {
+      "title": "RoomMessage",
+      "description": "Immutable chat message or system telemetry log entry inside a watch room.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "description": "Author UID." },
+        "senderName": { "type": "string", "description": "Author display name (1..60 chars)." },
+        "senderPhotoUrl": { "type": "string", "description": "Author avatar URL (0..500 chars)." },
+        "text": { "type": "string", "description": "Message body (1..500 chars)." },
+        "kind": { "type": "string", "enum": ["CHAT", "SYSTEM"] },
+        "hasTimestamp": { "type": "boolean", "description": "Whether videoPositionMs chip is attached." },
+        "videoPositionMs": { "type": "integer", "description": "Optional video seek marker in milliseconds." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["senderUid", "senderName", "senderPhotoUrl", "text", "kind", "hasTimestamp", "videoPositionMs", "createdAt"]
+    },
+    "QueueItem": {
+      "title": "QueueItem",
+      "description": "Queued YouTube or direct media link shared in a watch room.",
+      "type": "object",
+      "properties": {
+        "addedByUid": { "type": "string", "description": "UID of member who queued the video." },
+        "addedByName": { "type": "string", "description": "Name of member who queued the video." },
+        "mediaUrl": { "type": "string", "description": "Video URL (1..1000 chars)." },
+        "mediaTitle": { "type": "string", "description": "Video title (1..120 chars)." },
+        "mediaType": { "type": "string", "enum": ["YOUTUBE", "DIRECT", "HLS"] },
+        "youtubeId": { "type": "string", "description": "Extracted YouTube video ID or empty string." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["addedByUid", "addedByName", "mediaUrl", "mediaTitle", "mediaType", "youtubeId", "createdAt"]
+    },
+    "VoiceSignal": {
+      "title": "VoiceSignal",
+      "description": "Ephemeral WebRTC SDP offer/answer or ICE candidate exchanged between two room peers.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string", "description": "Sender UID." },
+        "toUid": { "type": "string", "description": "Recipient UID." },
+        "signalType": { "type": "string", "enum": ["offer", "answer", "ice", "bye"] },
+        "sdp": { "type": "string", "description": "SDP payload (0..20000 chars)." },
+        "candidate": { "type": "string", "description": "ICE candidate string (0..4000 chars)." },
+        "candidateMid": { "type": "string", "description": "ICE sdpMid (0..64 chars)." },
+        "candidateIndex": { "type": "integer", "description": "ICE sdpMLineIndex (-1..100)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["fromUid", "toUid", "signalType", "sdp", "candidate", "candidateMid", "candidateIndex", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile documents."
+    },
+    "/rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/WatchRoom" },
+      "description": "Synchronized watch rooms keyed by 6-char uppercase room code."
+    },
+    "/rooms/{roomCode}/participants/{participantUid}": {
+      "schema": { "$ref": "#/entities/Participant" },
+      "description": "Room member presence and voice intercom state."
+    },
+    "/rooms/{roomCode}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/RoomMessage" },
+      "description": "Chat messages and playback telemetry events."
+    },
+    "/rooms/{roomCode}/queue/{itemId}": {
+      "schema": { "$ref": "#/entities/QueueItem" },
+      "description": "Shared upcoming media queue."
+    },
+    "/rooms/{roomCode}/signals/{signalId}": {
+      "schema": { "$ref": "#/entities/VoiceSignal" },
+      "description": "Peer-scoped WebRTC audio signaling messages."
+    }
+  }
+}
