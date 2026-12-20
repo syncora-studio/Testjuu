@@ -88,10 +88,13 @@ import com.example.data.formatTimecode
 import androidx.compose.material.icons.outlined.SentimentSatisfiedAlt
 import com.example.data.PhaseSyncSticker
 import com.example.data.PhaseSyncStickers
+import com.example.data.VoiceNotePlaybackState
 import com.example.ui.components.StatusPill
 import com.example.ui.components.StickerBubble
 import com.example.ui.components.StickerPickerStrip
 import com.example.ui.components.VoiceLevelMeter
+import com.example.ui.components.VoiceNoteBubble
+import com.example.ui.components.VoiceRecordingBar
 import com.example.ui.theme.MonoMicroLabel
 import com.example.ui.theme.MonoReadoutSmall
 import java.text.SimpleDateFormat
@@ -102,16 +105,35 @@ fun ChatPanel(
     messages: List<RoomMessage>,
     currentUserId: String,
     currentVideoPositionMs: Long,
+    isRecordingVoice: Boolean = false,
+    recordElapsedMs: Long = 0L,
+    voicePlayback: VoiceNotePlaybackState = VoiceNotePlaybackState(),
     onSendMessage: (text: String, attachTimestamp: Boolean) -> Unit,
     onSendSticker: (PhaseSyncSticker) -> Unit = {},
+    onStartRecordVoice: () -> Unit = {},
+    onStopSendVoice: () -> Unit = {},
+    onCancelRecordVoice: () -> Unit = {},
+    onTogglePlayVoice: (RoomMessage) -> Unit = {},
     onJumpToPosition: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var draft by remember { mutableStateOf("") }
     var attachTs by remember { mutableStateOf(false) }
     var showStickers by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.US) }
+
+    val micPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) onStartRecordVoice()
+    }
+    val startVoiceWithPerm = {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) onStartRecordVoice() else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
@@ -219,14 +241,27 @@ fun ChatPanel(
                             }
                         }
                         val sticker = if (msg.kind == "STICKER") PhaseSyncStickers.find(msg.stickerId) else null
-                        if (sticker != null) {
-                            StickerBubble(sticker = sticker, modifier = Modifier.padding(vertical = 2.dp))
-                        } else {
-                            Text(
-                                text = msg.text,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                        when {
+                            sticker != null -> {
+                                StickerBubble(sticker = sticker, modifier = Modifier.padding(vertical = 2.dp))
+                            }
+                            msg.kind == "VOICE" && msg.audioData.isNotBlank() -> {
+                                val isThisPlaying = voicePlayback.playingMessageId == msg.id && voicePlayback.isPlaying
+                                VoiceNoteBubble(
+                                    durationMs = msg.audioDurationMs,
+                                    isPlaying = isThisPlaying,
+                                    progress = if (isThisPlaying) voicePlayback.progress else 0f,
+                                    onTogglePlay = { onTogglePlayVoice(msg) },
+                                    modifier = Modifier.padding(vertical = 2.dp)
+                                )
+                            }
+                            else -> {
+                                Text(
+                                    text = msg.text,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                         if (msg.hasTimestamp) {
                             Surface(
@@ -275,88 +310,114 @@ fun ChatPanel(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
 
-        // Composer bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 4.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            IconButton(
-                onClick = { showStickers = !showStickers },
-                modifier = Modifier.testTag("sticker_picker_toggle")
+        // Composer bar (or active voice recording bar)
+        if (isRecordingVoice) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.SentimentSatisfiedAlt,
-                    contentDescription = stringResource(R.string.cd_stickers),
-                    tint = if (showStickers) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
+                VoiceRecordingBar(
+                    elapsedMs = recordElapsedMs,
+                    onCancel = onCancelRecordVoice,
+                    onSend = onStopSendVoice
                 )
             }
-            IconButton(
-                onClick = { attachTs = !attachTs },
-                modifier = Modifier.testTag("attach_timestamp_button")
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Schedule,
-                    contentDescription = stringResource(R.string.cd_attach_timestamp),
-                    tint = if (attachTs) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it.take(500) },
-                placeholder = {
-                    Text(
-                        text = if (attachTs) "Note at ${formatTimecode(currentVideoPositionMs)}..." else "Transmit message...",
-                        style = MaterialTheme.typography.bodySmall
+                IconButton(
+                    onClick = { showStickers = !showStickers },
+                    modifier = Modifier.testTag("sticker_picker_toggle")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.SentimentSatisfiedAlt,
+                        contentDescription = stringResource(R.string.cd_stickers),
+                        tint = if (showStickers) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
                     )
-                },
-                textStyle = MaterialTheme.typography.bodyMedium,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(
-                    onSend = {
-                        if (draft.isNotBlank()) {
+                }
+                IconButton(
+                    onClick = { attachTs = !attachTs },
+                    modifier = Modifier.testTag("attach_timestamp_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Schedule,
+                        contentDescription = stringResource(R.string.cd_attach_timestamp),
+                        tint = if (attachTs) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it.take(500) },
+                    placeholder = {
+                        Text(
+                            text = if (attachTs) "Note at ${formatTimecode(currentVideoPositionMs)}..." else "Message room...",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(
+                        onSend = {
+                            if (draft.isNotBlank()) {
+                                onSendMessage(draft, attachTs)
+                                draft = ""
+                                attachTs = false
+                            }
+                        }
+                    ),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                    ),
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("chat_message_input")
+                )
+
+                if (draft.isBlank()) {
+                    IconButton(
+                        onClick = startVoiceWithPerm,
+                        modifier = Modifier.testTag("chat_voice_record_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Mic,
+                            contentDescription = stringResource(R.string.cd_record_voice),
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                } else {
+                    IconButton(
+                        onClick = {
                             onSendMessage(draft, attachTs)
                             draft = ""
                             attachTs = false
-                        }
+                        },
+                        modifier = Modifier.testTag("chat_send_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Send,
+                            contentDescription = stringResource(R.string.cd_send_message),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
-                ),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                ),
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("chat_message_input")
-            )
-
-            IconButton(
-                onClick = {
-                    if (draft.isNotBlank()) {
-                        onSendMessage(draft, attachTs)
-                        draft = ""
-                        attachTs = false
-                    }
-                },
-                enabled = draft.isNotBlank(),
-                modifier = Modifier.testTag("chat_send_button")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.Send,
-                    contentDescription = stringResource(R.string.cd_send_message),
-                    tint = if (draft.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
+                }
             }
         }
     }

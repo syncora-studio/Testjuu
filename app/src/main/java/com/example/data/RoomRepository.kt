@@ -36,22 +36,33 @@ class RoomRepository(private val db: FirebaseFirestore) {
         private set
 
     @Volatile
+    private var bestRttMs: Long = Long.MAX_VALUE
+
+    @Volatile
     private var pendingWriteMidpointMs: Long = 0L
 
+    @Volatile
+    private var pendingWriteRttMs: Long = Long.MAX_VALUE
+
     /**
-     * Calibrates server clock offset from the authoritative serverTimestamp returned
-     * right after our own write is acknowledged by the server.
+     * RTT-aware clock offset calibration: prefers lowest-latency server round-trips
+     * so transient mobile spikes never pull playback out of lockstep.
      */
     fun recordServerAckForSelfWrite(serverTimestampMs: Long) {
         val mid = pendingWriteMidpointMs
+        val rtt = pendingWriteRttMs
         if (mid <= 0L || serverTimestampMs <= 0L) return
         val sample = (serverTimestampMs - mid).coerceIn(-60_000L, 60_000L)
-        serverClockOffsetMs = if (serverClockOffsetMs == 0L) {
-            sample
-        } else {
-            ((serverClockOffsetMs * 0.65) + (sample * 0.35)).toLong()
+        if (serverClockOffsetMs == 0L || rtt <= bestRttMs + 80L) {
+            bestRttMs = minOf(bestRttMs, rtt)
+            serverClockOffsetMs = if (serverClockOffsetMs == 0L) {
+                sample
+            } else {
+                ((serverClockOffsetMs * 0.55) + (sample * 0.45)).toLong()
+            }
         }
         pendingWriteMidpointMs = 0L
+        pendingWriteRttMs = Long.MAX_VALUE
     }
 
     private fun requireUserId(): String =
@@ -398,6 +409,7 @@ class RoomRepository(private val db: FirebaseFirestore) {
             ).await()
             val t1 = System.currentTimeMillis()
             pendingWriteMidpointMs = (t0 + t1) / 2L
+            pendingWriteRttMs = (t1 - t0).coerceAtLeast(1L)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -438,7 +450,8 @@ class RoomRepository(private val db: FirebaseFirestore) {
             ).await()
             val t1 = System.currentTimeMillis()
             pendingWriteMidpointMs = (t0 + t1) / 2L
-            sendMessage(code, "Loaded [${parsed.type.wire}] ${parsed.suggestedTitle}", kind = "SYSTEM")
+            pendingWriteRttMs = (t1 - t0).coerceAtLeast(1L)
+            sendMessage(code, "Loaded ${parsed.suggestedTitle}", kind = "SYSTEM")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -525,7 +538,9 @@ class RoomRepository(private val db: FirebaseFirestore) {
         text: String,
         kind: String = "CHAT",
         videoPositionMs: Long? = null,
-        stickerId: String = ""
+        stickerId: String = "",
+        audioData: String = "",
+        audioDurationMs: Long = 0L
     ): Result<Unit> {
         val code = normalizeRoomCode(roomCode)
         val cleanText = text.trim()
@@ -538,6 +553,7 @@ class RoomRepository(private val db: FirebaseFirestore) {
             val safeKind = when {
                 kind == "SYSTEM" -> "SYSTEM"
                 kind == "STICKER" && stickerId.isNotBlank() -> "STICKER"
+                kind == "VOICE" && audioData.isNotBlank() -> "VOICE"
                 else -> "CHAT"
             }
             val payload = mutableMapOf<String, Any>(
@@ -552,6 +568,10 @@ class RoomRepository(private val db: FirebaseFirestore) {
             )
             if (safeKind == "STICKER") {
                 payload["stickerId"] = stickerId.take(48)
+            }
+            if (safeKind == "VOICE") {
+                payload["audioData"] = audioData.take(260_000)
+                payload["audioDurationMs"] = audioDurationMs.coerceIn(0L, 60_000L)
             }
             ref.set(payload).await()
             Result.success(Unit)

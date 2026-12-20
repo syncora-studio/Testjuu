@@ -140,6 +140,8 @@ data class RoomMessage(
     val text: String = "",
     val kind: String = "CHAT",
     val stickerId: String = "",
+    val audioData: String = "",
+    val audioDurationMs: Long = 0L,
     val hasTimestamp: Boolean = false,
     val videoPositionMs: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null

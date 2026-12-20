@@ -78,15 +78,17 @@
     },
     "RoomMessage": {
       "title": "RoomMessage",
-      "description": "Immutable chat message, sticker reaction, or system telemetry log entry inside a watch room.",
+      "description": "Immutable chat message, sticker reaction, voice note, or system log entry inside a watch room.",
       "type": "object",
       "properties": {
         "senderUid": { "type": "string", "description": "Author UID." },
         "senderName": { "type": "string", "description": "Author display name (1..60 chars)." },
         "senderPhotoUrl": { "type": "string", "description": "Author avatar URL (0..500 chars)." },
-        "text": { "type": "string", "description": "Message body or sticker fallback label (1..500 chars)." },
-        "kind": { "type": "string", "enum": ["CHAT", "SYSTEM", "STICKER"] },
+        "text": { "type": "string", "description": "Message body or fallback label (1..500 chars)." },
+        "kind": { "type": "string", "enum": ["CHAT", "SYSTEM", "STICKER", "VOICE"] },
         "stickerId": { "type": "string", "description": "Optional sticker identifier (0..48 chars)." },
+        "audioData": { "type": "string", "description": "Optional compact base64 data URI for voice notes (0..260000 chars)." },
+        "audioDurationMs": { "type": "integer", "description": "Optional voice note duration in ms (0..60000)." },
         "hasTimestamp": { "type": "boolean", "description": "Whether videoPositionMs chip is attached." },
         "videoPositionMs": { "type": "integer", "description": "Optional video seek marker in milliseconds." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }

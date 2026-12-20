@@ -297,7 +297,7 @@ test("Room subcollections: participants, messages, queue, and private WebRTC sig
     })
   );
 
-  // Sticker message allowed, invalid kind denied
+  // Sticker message allowed
   await assertSucceeds(
     aliceDb.collection("rooms").doc(ROOM).collection("messages").doc("msg_stk").set({
       senderUid: ALICE,
@@ -306,6 +306,36 @@ test("Room subcollections: participants, messages, queue, and private WebRTC sig
       text: "[Sticker: HYPE]",
       kind: "STICKER",
       stickerId: "fire",
+      hasTimestamp: false,
+      videoPositionMs: 0,
+      createdAt: ts,
+    })
+  );
+
+  // Voice message allowed; excessive duration denied
+  await assertSucceeds(
+    bobDb.collection("rooms").doc(ROOM).collection("messages").doc("msg_voice").set({
+      senderUid: BOB,
+      senderName: "Bob",
+      senderPhotoUrl: "",
+      text: "[Voice note · 0:04]",
+      kind: "VOICE",
+      audioData: "data:audio/mp4;base64,AAAA",
+      audioDurationMs: 4200,
+      hasTimestamp: false,
+      videoPositionMs: 0,
+      createdAt: ts,
+    })
+  );
+  await assertFails(
+    bobDb.collection("rooms").doc(ROOM).collection("messages").doc("msg_voice_bad").set({
+      senderUid: BOB,
+      senderName: "Bob",
+      senderPhotoUrl: "",
+      text: "[Voice note · too long]",
+      kind: "VOICE",
+      audioData: "data:audio/mp4;base64,AAAA",
+      audioDurationMs: 99000,
       hasTimestamp: false,
       videoPositionMs: 0,
       createdAt: ts,

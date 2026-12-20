@@ -15,9 +15,12 @@ import com.example.data.RoomMessage
 import com.example.data.RoomRepository
 import com.example.data.SyncLockStatus
 import com.example.data.VoiceCallManager
+import com.example.data.VoiceNoteManager
+import com.example.data.VoiceNotePlaybackState
 import com.example.data.VoiceUiState
 import com.example.data.WatchRoom
 import com.example.data.extractFirestoreMessage
+import com.example.data.formatTimecode
 import com.example.ui.components.PlayerCommand
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -47,6 +50,14 @@ class RoomViewModel(
     )
 
     val voiceState: StateFlow<VoiceUiState> = voiceManager.state
+
+    private val voiceNoteManager = VoiceNoteManager(
+        context = appContext,
+        scope = viewModelScope
+    )
+    val isRecordingVoiceNote: StateFlow<Boolean> = voiceNoteManager.isRecording
+    val voiceRecordElapsedMs: StateFlow<Long> = voiceNoteManager.recordElapsedMs
+    val voiceNotePlayback: StateFlow<VoiceNotePlaybackState> = voiceNoteManager.playback
 
     private val _room = MutableStateFlow<WatchRoom?>(null)
     val room: StateFlow<WatchRoom?> = _room.asStateFlow()
@@ -466,6 +477,45 @@ class RoomViewModel(
         }
     }
 
+    fun startVoiceNoteRecording() {
+        voiceNoteManager.startRecording(
+            onMaxReached = { stopAndSendVoiceNote() }
+        ).onFailure { err ->
+            _toastMessage.value = err.localizedMessage ?: "Unable to start recording."
+        }
+    }
+
+    fun cancelVoiceNoteRecording() {
+        voiceNoteManager.cancelRecording()
+    }
+
+    fun stopAndSendVoiceNote() {
+        val note = voiceNoteManager.stopAndBuildNote().getOrElse { err ->
+            _toastMessage.value = err.localizedMessage ?: "Voice message cancelled."
+            return
+        }
+        viewModelScope.launch {
+            repository.sendMessage(
+                roomCode = roomCode,
+                text = "Voice note · ${formatTimecode(note.durationMs)}",
+                kind = "VOICE",
+                videoPositionMs = null,
+                audioData = note.dataUri,
+                audioDurationMs = note.durationMs
+            ).onFailure { err ->
+                _toastMessage.value = extractFirestoreMessage(err, "Voice message failed to send.")
+            }
+        }
+    }
+
+    fun toggleVoiceNotePlayback(message: RoomMessage) {
+        voiceNoteManager.togglePlay(
+            messageId = message.id,
+            audioData = message.audioData,
+            onError = { err -> _toastMessage.value = err }
+        )
+    }
+
     fun joinVoice() = voiceManager.joinVoice()
     fun leaveVoice() = voiceManager.leaveVoice()
     fun toggleMute() = voiceManager.toggleMute()
@@ -479,5 +529,6 @@ class RoomViewModel(
     override fun onCleared() {
         super.onCleared()
         voiceManager.release()
+        voiceNoteManager.release()
     }
 }

@@ -153,12 +153,24 @@ fun LobbyScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            CoordinateGridOverlay(
+            Image(
+                painter = painterResource(id = R.drawable.cinema_backdrop),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(220.dp)
-                    .align(Alignment.TopCenter),
-                lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xCC0E1015),
+                                Color(0xEB0E1015),
+                                Color(0xFA0E1015)
+                            )
+                        )
+                    )
             )
 
             LazyColumn(
@@ -183,7 +195,7 @@ fun LobbyScreen(
                                 color = MaterialTheme.colorScheme.onBackground
                             )
                             Text(
-                                text = "OBSERVATORY // LOBBY",
+                                text = "WATCH PARTIES",
                                 style = MonoMicroLabel,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -246,7 +258,7 @@ fun LobbyScreen(
                         Tab(
                             selected = activeTab == 0,
                             onClick = { activeTab = 0 },
-                            text = { Text("WATCH LABS", style = MonoMicroLabel) },
+                            text = { Text("ROOMS", style = MonoMicroLabel) },
                             modifier = Modifier.testTag("lobby_tab_rooms")
                         )
                         Tab(
@@ -297,7 +309,7 @@ fun LobbyScreen(
                                     .height(104.dp)
                             ) {
                                 Image(
-                                    painter = painterResource(id = R.drawable.img_scientific_hero),
+                                    painter = painterResource(id = R.drawable.cinema_backdrop),
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
@@ -308,8 +320,8 @@ fun LobbyScreen(
                                         .background(
                                             Brush.horizontalGradient(
                                                 colors = listOf(
-                                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                                                    Color(0xEB16181F),
+                                                    Color(0x9916181F),
                                                     Color.Transparent
                                                 )
                                             )
@@ -322,12 +334,12 @@ fun LobbyScreen(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     StatusPill(
-                                        label = "OPERATOR · ${userName.uppercase().take(16)}",
+                                        label = "HI, ${userName.uppercase().take(16)}",
                                         color = MaterialTheme.colorScheme.secondary,
                                         containerColor = MaterialTheme.colorScheme.secondaryContainer
                                     )
                                     Text(
-                                        text = "Synchronized Video & Voice",
+                                        text = "Watch together, anywhere",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -467,13 +479,13 @@ fun LobbyScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "ACTIVE WATCH LABS",
+                            text = "YOUR ROOMS",
                             style = MonoMicroLabel,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         val count = (roomsState as? UiState.Success)?.data?.size ?: 0
                         Text(
-                            text = "N = $count",
+                            text = "$count LIVE",
                             style = MonoMicroLabel,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -536,12 +548,12 @@ fun LobbyScreen(
                                             modifier = Modifier.size(36.dp)
                                         )
                                         Text(
-                                            text = "No active watch labs",
+                                            text = "No rooms yet",
                                             style = MaterialTheme.typography.titleMedium,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "Initialize a new room to synchronize YouTube or direct video links with chat and voice intercom.",
+                                            text = "Start a watch party to stream YouTube or video links in sync with live chat, voice messages, and calls.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -778,7 +790,7 @@ private fun CreateRoomDialog(
         shape = MaterialTheme.shapes.medium,
         title = {
             Text(
-                text = "Initialize Watch Lab",
+                text = "Start a Watch Party",
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -788,8 +800,8 @@ private fun CreateRoomDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it.take(80) },
-                    label = { Text("Lab Title") },
-                    placeholder = { Text("e.g. Astrophysics Stream") },
+                    label = { Text("Room Name") },
+                    placeholder = { Text("e.g. Movie Night") },
                     singleLine = true,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier

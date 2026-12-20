@@ -16,70 +16,70 @@
 </head>
 <body>
   <!-- AUTH VIEW -->
-  <main id="auth-view" class="auth-shell grid-bg ambient-bg">
+  <main id="auth-view" class="auth-shell backdrop-bg">
     <section class="auth-card">
       <div class="auth-top">
-        <span class="pill emerald"><span class="dot"></span>SYS // READY</span>
-        <span class="micro" style="color: var(--ink-muted)">DESKTOP WEB · RTC v3.0</span>
+        <span class="pill emerald"><span class="dot"></span>ONLINE</span>
+        <span class="micro" style="color: var(--ink-muted)">WATCH PARTY · DESKTOP</span>
       </div>
       <div>
         <h1 class="auth-title">PhaseSync</h1>
-        <p class="auth-tagline">SYNCHRONIZED CINEMA · LIVE OVERLAY CHAT &amp; INTERCOM</p>
+        <p class="auth-tagline">WATCH TOGETHER · LIVE CHAT · VOICE NOTES</p>
       </div>
       <p class="auth-desc">
-        Co-watch movies, YouTube, HLS, and direct links in lockstep with the PhaseSync Android app — featuring adaptive micro-nudge sync, personal poster library, Twitch-style fullscreen chat, stickers, and peer-to-peer voice intercom.
+        Watch YouTube, movies, and live streams together with auto-fading fullscreen live chat, voice messages, stickers, and real-time voice rooms — synced seamlessly with Android.
       </p>
       <div class="spec-table">
-        <div class="spec-row"><span>01 · ADAPTIVE SYNC</span><span class="spec-val">CLOCK-OFFSET ±350ms</span></div>
-        <div class="spec-row"><span>02 · CINEMA LIBRARY</span><span class="spec-val">POSTERS · ANDROID ⇄ WEB</span></div>
-        <div class="spec-row"><span>03 · LIVE OVERLAY</span><span class="spec-val">FULLSCREEN CHAT + STICKERS</span></div>
-        <div class="spec-row"><span>04 · VOICE INTERCOM</span><span class="spec-val">WEBRTC P2P AUDIO</span></div>
+        <div class="spec-row"><span>01 · RTT-LOCKED SYNC</span><span class="spec-val">AUTO DRIFT FIX</span></div>
+        <div class="spec-row"><span>02 · SHARED LIBRARY</span><span class="spec-val">POSTERS · PHONE ⇄ WEB</span></div>
+        <div class="spec-row"><span>03 · LIVE OVERLAY</span><span class="spec-val">AUTO-FADE CHAT + STICKERS</span></div>
+        <div class="spec-row"><span>04 · VOICE ROOMS</span><span class="spec-val">CALLS + VOICE NOTES</span></div>
       </div>
       <div id="auth-error" class="error-box hidden"></div>
       <button id="google-signin-btn" class="btn-primary">Sign in with Google</button>
       <p class="micro" style="color: var(--ink-muted); margin: 0; line-height: 1.5">
-        Same Firebase account &amp; database as Android. Rooms and saved movies sync instantaneously.
+        Same account as Android. Your rooms, library, and voice messages stay synced everywhere.
       </p>
     </section>
   </main>
 
   <!-- LOBBY VIEW -->
-  <div id="lobby-view" class="hidden ambient-bg">
+  <div id="lobby-view" class="hidden backdrop-bg">
     <header class="topbar">
       <div class="brand-group">
         <h1 class="brand-name">PhaseSync</h1>
-        <span class="pill cyan">OBSERVATORY // LOBBY</span>
+        <span class="pill cyan">WATCH PARTIES</span>
       </div>
       <div class="topbar-right">
         <img id="lobby-avatar" class="avatar hidden" alt="" />
         <div id="lobby-avatar-fallback" class="avatar">O</div>
-        <span id="lobby-user-name" class="micro" style="color: var(--ink-secondary)">Observer</span>
+        <span id="lobby-user-name" class="micro" style="color: var(--ink-secondary)">Guest</span>
         <button id="open-add-library-btn" class="btn-secondary hidden">+ Add Movie</button>
-        <button id="open-create-btn" class="btn-primary">+ New Lab</button>
+        <button id="open-create-btn" class="btn-primary">+ New Room</button>
         <button id="signout-btn" class="btn-outline">Sign out</button>
       </div>
     </header>
 
     <main class="lobby-container">
       <div class="lobby-tabs" role="tablist">
-        <button class="lobby-tab active" data-lobby-tab="labs" role="tab">WATCH LABS</button>
+        <button class="lobby-tab active" data-lobby-tab="labs" role="tab">ROOMS</button>
         <button class="lobby-tab" data-lobby-tab="library" role="tab">LIBRARY <span id="lobby-lib-badge" class="tab-count hidden">0</span></button>
       </div>
 
-      <!-- WATCH LABS PANE -->
+      <!-- WATCH ROOMS PANE -->
       <section id="lobby-labs-pane" class="lobby-pane">
-        <section class="console-card grid-bg">
+        <section class="console-card">
           <span class="micro" style="color: var(--ink-muted)">Join with 6-character invite code</span>
           <div class="join-row">
             <input id="join-code-input" class="input-code" type="text" maxlength="6" placeholder="K4N9X2" />
-            <button id="join-room-btn" class="btn-primary">Join Lab →</button>
+            <button id="join-room-btn" class="btn-primary">Join Room →</button>
           </div>
           <div id="lobby-error" class="error-box hidden"></div>
         </section>
 
         <div class="section-head">
-          <span class="micro" style="color: var(--ink-muted)">Active Watch Labs</span>
-          <span id="rooms-count" class="micro" style="color: var(--cyan)">N = 0</span>
+          <span class="micro" style="color: var(--ink-muted)">Your Rooms</span>
+          <span id="rooms-count" class="micro" style="color: var(--cyan)">0 LIVE</span>
         </div>
 
         <section id="rooms-grid" class="rooms-grid"></section>
@@ -100,10 +100,10 @@
   <div id="room-view" class="hidden">
     <header class="topbar">
       <div class="brand-group">
-        <button id="room-back-btn" class="btn-outline">← Lobby</button>
+        <button id="room-back-btn" class="btn-outline">← Rooms</button>
         <div style="min-width: 0">
-          <h1 id="room-title" class="brand-name">Watch Lab</h1>
-          <div id="room-subtitle" class="micro" style="color: var(--cyan)">LAB // ------</div>
+          <h1 id="room-title" class="brand-name">Watch Party</h1>
+          <div id="room-subtitle" class="micro" style="color: var(--cyan)">CODE ------</div>
         </div>
       </div>
       <div class="topbar-right">
@@ -124,10 +124,10 @@
           <div id="yt-player-host" class="hidden"></div>
           <video id="native-video" class="hidden" controls playsinline></video>
 
-          <!-- Fullscreen Top HUD -->
+          <!-- Auto-hiding Fullscreen Top HUD -->
           <div id="fs-hud-top" class="fs-hud-top">
             <div class="fs-hud-left">
-              <span id="fs-room-title" class="fs-title">Watch Lab</span>
+              <span id="fs-room-title" class="fs-title">Watch Party</span>
               <span id="fs-sync-pill" class="pill"><span class="dot"></span>STANDBY</span>
               <span id="fs-drift-readout" class="micro" style="color: var(--emerald)">Δt +0ms</span>
             </div>
@@ -135,27 +135,39 @@
               <button id="fs-rew-btn" class="fs-btn" title="Back 10s">↺ 10s</button>
               <button id="fs-play-btn" class="fs-btn" title="Play / Pause">▶</button>
               <button id="fs-fwd-btn" class="fs-btn" title="Forward 10s">10s ↻</button>
-              <button id="fs-resync-btn" class="fs-btn" title="Re-Lock Phase">Re-Lock</button>
+              <button id="fs-resync-btn" class="fs-btn" title="Re-Sync">Re-Sync</button>
+              <button id="fs-history-toggle-btn" class="fs-btn" title="Toggle Live auto-fade vs Full chat history">LIVE</button>
               <button id="fs-chat-toggle-btn" class="fs-btn active" title="Toggle Live Chat">💬 Chat</button>
               <button id="fs-exit-btn" class="fs-btn" title="Exit Fullscreen (Esc)">✕ Exit</button>
             </div>
           </div>
 
-          <!-- Twitch-style Translucent Live Chat Overlay (visible in fullscreen) -->
+          <!-- Broadcast-style Auto-Fading Live Chat Overlay (bottom-left, clean & unobtrusive) -->
           <aside id="fs-chat-overlay" class="fs-chat-overlay">
-            <div class="fs-chat-head">
-              <span class="micro" style="color: var(--cyan)">● LIVE STREAM CHAT</span>
-              <button id="fs-chat-hide-btn" class="fs-mini-btn" title="Hide Chat">Hide</button>
+            <div class="fs-chat-head hidden" id="fs-chat-head">
+              <span class="micro" style="color: var(--cyan)">● FULL CHAT HISTORY</span>
+              <button id="fs-chat-hide-btn" class="fs-mini-btn" title="Switch to auto-fade mode">Auto-Fade</button>
             </div>
             <div id="fs-messages-list" class="fs-messages-list"></div>
+          </aside>
+
+          <!-- Floating Bottom Quick Reply + Stickers + Voice Note Pill -->
+          <div id="fs-quick-bar" class="fs-quick-bar">
             <div id="fs-sticker-strip" class="sticker-strip fs-sticker-strip hidden"></div>
-            <div class="fs-composer">
+            <div id="fs-voice-rec-bar" class="voice-rec-bar compact hidden">
+              <span class="rec-dot"></span>
+              <span id="fs-rec-timer" class="micro">REC 0:00 / 0:25</span>
+              <button id="fs-rec-cancel-btn" class="rec-btn cancel" title="Cancel recording">✕</button>
+              <button id="fs-rec-send-btn" class="rec-btn send" title="Send voice note">Send</button>
+            </div>
+            <div id="fs-composer-row" class="fs-composer">
               <button id="fs-sticker-btn" class="btn-icon" title="Stickers">😀</button>
               <button id="fs-ts-btn" class="btn-icon" title="Attach timecode">⏱</button>
-              <input id="fs-chat-input" type="text" maxlength="500" placeholder="Send live message..." />
-              <button id="fs-chat-send-btn" class="fs-send-btn">Send</button>
+              <input id="fs-chat-input" type="text" maxlength="500" placeholder="Quick reply..." />
+              <button id="fs-voice-btn" class="btn-icon voice-mic-btn" title="Record voice note (max 25s)">🎙</button>
+              <button id="fs-chat-send-btn" class="fs-send-btn hidden">Send</button>
             </div>
-          </aside>
+          </div>
         </div>
 
         <div class="telemetry-bar">
@@ -199,11 +211,19 @@
         <div id="tab-chat" class="panel-body">
           <div id="messages-list" class="scroll-list"></div>
           <div id="chat-sticker-strip" class="sticker-strip hidden"></div>
-          <div class="composer">
+          <div id="chat-voice-rec-bar" class="voice-rec-bar hidden">
+            <span class="rec-dot"></span>
+            <span id="chat-rec-timer" class="micro">REC 0:00 / 0:25</span>
+            <span class="micro" style="color: var(--ink-muted); flex:1;">VOICE MESSAGE</span>
+            <button id="chat-rec-cancel-btn" class="rec-btn cancel" title="Cancel recording">Cancel</button>
+            <button id="chat-rec-send-btn" class="rec-btn send" title="Send voice note">Send</button>
+          </div>
+          <div id="chat-composer-row" class="composer">
             <button id="chat-sticker-btn" class="btn-icon" title="Open stickers">😀</button>
             <button id="attach-ts-btn" class="btn-icon" title="Attach current timecode">⏱</button>
-            <input id="chat-input" type="text" maxlength="500" placeholder="Transmit message..." />
-            <button id="chat-send-btn" class="btn-primary" style="padding: 10px 14px">Send</button>
+            <input id="chat-input" type="text" maxlength="500" placeholder="Message room..." />
+            <button id="chat-voice-btn" class="btn-icon voice-mic-btn" title="Record voice note (max 25s)">🎙</button>
+            <button id="chat-send-btn" class="btn-primary hidden" style="padding: 10px 14px">Send</button>
           </div>
         </div>
 
@@ -255,14 +275,14 @@
   <!-- CREATE ROOM MODAL -->
   <div id="create-modal" class="modal-backdrop hidden">
     <div class="modal-card">
-      <h3>Initialize Watch Lab</h3>
-      <input id="create-title-input" type="text" maxlength="80" placeholder="Lab title (e.g. Astrophysics Stream)" />
+      <h3>Start a Watch Party</h3>
+      <input id="create-title-input" type="text" maxlength="80" placeholder="Room name (e.g. Movie Night)" />
       <input id="create-url-input" type="url" maxlength="1000" placeholder="Initial video URL (optional)" />
       <input id="create-poster-input" type="url" maxlength="1000" placeholder="Poster image URL (optional)" />
       <div id="create-error" class="error-box hidden"></div>
       <div style="display:flex; justify-content:flex-end; gap:8px;">
         <button id="create-cancel-btn" class="btn-outline">Cancel</button>
-        <button id="create-confirm-btn" class="btn-primary">Initialize</button>
+        <button id="create-confirm-btn" class="btn-primary">Create Room</button>
       </div>
     </div>
   </div>

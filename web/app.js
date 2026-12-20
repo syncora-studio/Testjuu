@@ -92,7 +92,14 @@ const QUICK_PRESETS = [
 const ICE_SERVERS = [
   { urls: "stun:stun.l.google.com:19302" },
   { urls: "stun:stun1.l.google.com:19302" },
+  { urls: "stun:stun2.l.google.com:19302" },
+  { urls: "stun:stun3.l.google.com:19302" },
+  { urls: "stun:stun4.l.google.com:19302" },
 ];
+
+const LIVE_MSG_TTL_MS = 10000;
+const MAX_VOICE_NOTE_MS = 25000;
+const MAX_VOICE_DATA_CHARS = 255000;
 
 // --- App State ---
 let currentUser = null;
@@ -121,13 +128,30 @@ let syncStatus = "STANDBY";
 let suppressEventsUntilMs = 0;
 let currentParticipants = [];
 
-// Server clock-offset calibration
+// RTT-aware lowest-latency clock-offset calibration
 let serverClockOffsetMs = 0;
+let bestRttMs = Number.POSITIVE_INFINITY;
 let pendingWriteMidpointMs = null;
+let pendingWriteRttMs = 0;
 
 // Fullscreen state
 let isFullscreenActive = false;
 let fsChatVisible = true;
+let fsHistoryMode = false;
+let fsHudTimer = null;
+const fsSeenTimes = new Map();
+let fsFadeTickTimer = null;
+
+// Voice notes state
+let voiceNoteRecorder = null;
+let voiceNoteStream = null;
+let voiceNoteChunks = [];
+let voiceNoteStartMs = 0;
+let voiceNoteTickTimer = null;
+let isRecordingVoiceNote = false;
+let activeVoiceAudio = null;
+let playingVoiceMsgId = null;
+let playingVoiceProgress = 0;
 
 // Video player handles
 let ytApiReady = false;
@@ -299,11 +323,18 @@ function recordServerAckIfSelfWrite(snap, room) {
   if (snap.metadata?.hasPendingWrites || !room || room.stateUpdatedBy !== currentUser?.uid) return;
   const serverMs = room.stateUpdatedAt?.toMillis?.();
   if (!serverMs || !pendingWriteMidpointMs) return;
+  const sampleRtt = Math.max(0, pendingWriteRttMs || 0);
   const delta = serverMs - pendingWriteMidpointMs;
   pendingWriteMidpointMs = null;
+  pendingWriteRttMs = 0;
   if (Math.abs(delta) < 600000) {
-    // Smooth exponential moving average so transient latency spikes don't jitter sync
-    serverClockOffsetMs = serverClockOffsetMs === 0 ? delta : Math.round(serverClockOffsetMs * 0.65 + delta * 0.35);
+    // Prefer lowest-RTT samples for accurate cross-device clock offset (NTP-inspired)
+    if (sampleRtt <= bestRttMs * 1.15 || !Number.isFinite(bestRttMs)) {
+      bestRttMs = Math.min(bestRttMs, sampleRtt > 0 ? sampleRtt : bestRttMs);
+      serverClockOffsetMs = delta;
+    } else {
+      serverClockOffsetMs = Math.round(serverClockOffsetMs * 0.85 + delta * 0.15);
+    }
   }
 }
 
@@ -919,10 +950,15 @@ function enterRoom(roomCode) {
   isNudgingRate = false;
   syncStatus = "STANDBY";
   fsChatVisible = true;
-  $("stage-pane").classList.remove("fs-chat-hidden");
+  fsHistoryMode = false;
+  fsSeenTimes.clear();
+  $("stage-pane").classList.remove("fs-chat-hidden", "fs-history-mode", "fs-hud-idle");
+  $("fs-chat-head").classList.add("hidden");
+  $("fs-history-toggle-btn").textContent = "LIVE";
+  $("fs-history-toggle-btn").classList.remove("active");
 
   history.replaceState(null, "", `?room=${roomCode}`);
-  $("room-subtitle").textContent = `LAB // ${roomCode}`;
+  $("room-subtitle").textContent = `CODE ${roomCode}`;
   showView("room");
   renderRoomLibrary();
   upsertParticipant(false, false, false, false);
@@ -1016,6 +1052,13 @@ function teardownRoomListeners() {
     clearInterval(telemetryTimer);
     telemetryTimer = null;
   }
+  if (fsFadeTickTimer) {
+    clearInterval(fsFadeTickTimer);
+    fsFadeTickTimer = null;
+  }
+  clearTimeout(fsHudTimer);
+  cancelVoiceNoteRecording();
+  stopVoiceNotePlayback();
 }
 
 async function exitRoom() {
@@ -1070,7 +1113,40 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
   });
 });
 
-// --- Fullscreen Mode + Twitch-style Live Chat Overlay ---
+// --- Fullscreen Mode + Auto-Fading Broadcast Live Chat & Idle HUD ---
+function bumpFsHudActivity() {
+  const pane = $("stage-pane");
+  if (!pane) return;
+  pane.classList.remove("fs-hud-idle");
+  clearTimeout(fsHudTimer);
+  if (isFullscreenActive && !fsHistoryMode && !isRecordingVoiceNote) {
+    fsHudTimer = setTimeout(() => {
+      if (isFullscreenActive && !fsHistoryMode && !isRecordingVoiceNote && document.activeElement !== $("fs-chat-input")) {
+        pane.classList.add("fs-hud-idle");
+      }
+    }, 4500);
+  }
+}
+
+function setFsHistoryMode(enabled) {
+  fsHistoryMode = enabled;
+  $("stage-pane").classList.toggle("fs-history-mode", enabled);
+  $("fs-chat-head").classList.toggle("hidden", !enabled);
+  $("fs-history-toggle-btn").textContent = enabled ? "ALL" : "LIVE";
+  $("fs-history-toggle-btn").classList.toggle("active", enabled);
+  bumpFsHudActivity();
+  renderFullscreenMessages(currentMessages);
+}
+
+function startFsFadeTicker() {
+  if (fsFadeTickTimer) clearInterval(fsFadeTickTimer);
+  fsFadeTickTimer = setInterval(() => {
+    if (isFullscreenActive && fsChatVisible && !fsHistoryMode) {
+      renderFullscreenMessages(currentMessages);
+    }
+  }, 1000);
+}
+
 async function enterFullscreenMode() {
   const pane = $("stage-pane");
   pane.classList.add("is-fullscreen");
@@ -1082,13 +1158,20 @@ async function enterFullscreenMode() {
       // Fallback CSS fullscreen already applied
     }
   }
+  startFsFadeTicker();
+  bumpFsHudActivity();
   renderFullscreenMessages(currentMessages);
 }
 
 async function exitFullscreenMode() {
   const pane = $("stage-pane");
-  pane.classList.remove("is-fullscreen");
+  pane.classList.remove("is-fullscreen", "fs-hud-idle");
   isFullscreenActive = false;
+  clearTimeout(fsHudTimer);
+  if (fsFadeTickTimer) {
+    clearInterval(fsFadeTickTimer);
+    fsFadeTickTimer = null;
+  }
   if (document.fullscreenElement) {
     try {
       await document.exitFullscreen();
@@ -1096,11 +1179,25 @@ async function exitFullscreenMode() {
   }
 }
 
+$("stage-pane").addEventListener("mousemove", bumpFsHudActivity);
+$("stage-pane").addEventListener("pointerdown", bumpFsHudActivity);
+
 document.addEventListener("fullscreenchange", () => {
   const active = Boolean(document.fullscreenElement);
   isFullscreenActive = active;
   $("stage-pane").classList.toggle("is-fullscreen", active);
-  if (active) renderFullscreenMessages(currentMessages);
+  if (active) {
+    startFsFadeTicker();
+    bumpFsHudActivity();
+    renderFullscreenMessages(currentMessages);
+  } else {
+    clearTimeout(fsHudTimer);
+    if (fsFadeTickTimer) {
+      clearInterval(fsFadeTickTimer);
+      fsFadeTickTimer = null;
+    }
+    $("stage-pane").classList.remove("fs-hud-idle");
+  }
 });
 
 document.addEventListener("keydown", (e) => {
@@ -1119,9 +1216,11 @@ function setFsChatVisible(visible) {
   fsChatVisible = visible;
   $("stage-pane").classList.toggle("fs-chat-hidden", !visible);
   $("fs-chat-toggle-btn").classList.toggle("active", visible);
+  bumpFsHudActivity();
 }
 $("fs-chat-toggle-btn").addEventListener("click", () => setFsChatVisible(!fsChatVisible));
-$("fs-chat-hide-btn").addEventListener("click", () => setFsChatVisible(false));
+$("fs-history-toggle-btn").addEventListener("click", () => setFsHistoryMode(!fsHistoryMode));
+$("fs-chat-hide-btn").addEventListener("click", () => setFsHistoryMode(false));
 
 // --- Video Engine (YouTube IFrame + Native Video / HLS.js) ---
 if (window.YT?.Player) {
@@ -1333,7 +1432,9 @@ async function pushPlaybackState(playing, positionMs, rate) {
       stateUpdatedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    pendingWriteMidpointMs = Math.round((sendStartMs + Date.now()) / 2);
+    const ackMs = Date.now();
+    pendingWriteRttMs = ackMs - sendStartMs;
+    pendingWriteMidpointMs = Math.round((sendStartMs + ackMs) / 2);
   } catch (err) {
     console.warn("Playback sync write failed:", err);
   }
@@ -1532,15 +1633,15 @@ function drawPhaseWave() {
       ctx.globalAlpha = 1;
     };
 
-    strokeWave("#00d4ff", 0, Math.abs(localDriftMs) < 120 ? 0.55 : 0.85);
+    strokeWave("#5865f2", 0, Math.abs(localDriftMs) < 120 ? 0.55 : 0.85);
     const peerColor =
       syncStatus === "LOCKED"
-        ? "#10b981"
+        ? "#23a55a"
         : syncStatus === "DRIFT"
-          ? "#f59e0b"
+          ? "#f0b232"
           : syncStatus === "NUDGING" || syncStatus === "SYNCING"
-            ? "#00d4ff"
-            : "#6c7e96";
+            ? "#5865f2"
+            : "#7a8194";
     strokeWave(peerColor, phaseShift, 1);
   }
   requestAnimationFrame(drawPhaseWave);
@@ -1672,7 +1773,9 @@ async function loadMediaLink(rawUrl, customTitle = "", customPoster = "") {
     stateUpdatedAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
-  pendingWriteMidpointMs = Math.round((sendStartMs + Date.now()) / 2);
+  const ackMs = Date.now();
+  pendingWriteRttMs = ackMs - sendStartMs;
+  pendingWriteMidpointMs = Math.round((sendStartMs + ackMs) / 2);
   await sendSystemMessage(activeRoomCode, `Loaded [${parsed.type}] ${parsed.suggestedTitle}`);
   showToast(`Loaded ${parsed.suggestedTitle}`);
 }
@@ -1723,12 +1826,210 @@ function createStickerBubble(sticker, compact = false) {
   return bubble;
 }
 
-// --- Chat & Fullscreen Twitch-style Overlay ---
+// --- Cross-Platform Voice Messages (Record & Play) ---
+function formatShortSec(ms) {
+  const s = Math.max(0, Math.floor((ms || 0) / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function pickSupportedAudioMime() {
+  if (typeof MediaRecorder === "undefined") return "";
+  const candidates = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
+  for (const c of candidates) {
+    if (MediaRecorder.isTypeSupported?.(c)) return c;
+  }
+  return "";
+}
+
+function setRecordingUi(active, elapsedMs = 0) {
+  const text = `REC ${formatShortSec(elapsedMs)} / 0:25`;
+  $("chat-voice-rec-bar").classList.toggle("hidden", !active);
+  $("chat-composer-row").classList.toggle("hidden", active);
+  $("chat-rec-timer").textContent = text;
+  $("fs-voice-rec-bar").classList.toggle("hidden", !active);
+  $("fs-composer-row").classList.toggle("hidden", active);
+  $("fs-rec-timer").textContent = text;
+  if (active) bumpFsHudActivity();
+}
+
+async function startVoiceNoteRecording() {
+  if (isRecordingVoiceNote || !activeRoomCode || !currentUser) return;
+  try {
+    voiceNoteStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    const mimeType = pickSupportedAudioMime();
+    const opts = { audioBitsPerSecond: 24000 };
+    if (mimeType) opts.mimeType = mimeType;
+    voiceNoteChunks = [];
+    voiceNoteRecorder = new MediaRecorder(voiceNoteStream, opts);
+    voiceNoteRecorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) voiceNoteChunks.push(ev.data);
+    };
+    voiceNoteStartMs = Date.now();
+    isRecordingVoiceNote = true;
+    voiceNoteRecorder.start(250);
+    setRecordingUi(true, 0);
+    clearInterval(voiceNoteTickTimer);
+    voiceNoteTickTimer = setInterval(() => {
+      const elapsed = Date.now() - voiceNoteStartMs;
+      setRecordingUi(true, elapsed);
+      if (elapsed >= MAX_VOICE_NOTE_MS) {
+        stopAndSendVoiceNote();
+      }
+    }, 250);
+  } catch (err) {
+    showToast(err?.message || "Microphone access denied.");
+    cancelVoiceNoteRecording();
+  }
+}
+
+function cleanupVoiceRecorderTracks() {
+  clearInterval(voiceNoteTickTimer);
+  voiceNoteTickTimer = null;
+  if (voiceNoteStream) {
+    voiceNoteStream.getTracks().forEach((t) => t.stop());
+    voiceNoteStream = null;
+  }
+  voiceNoteRecorder = null;
+  voiceNoteChunks = [];
+  isRecordingVoiceNote = false;
+  setRecordingUi(false, 0);
+}
+
+function cancelVoiceNoteRecording() {
+  if (voiceNoteRecorder && voiceNoteRecorder.state !== "inactive") {
+    try {
+      voiceNoteRecorder.stop();
+    } catch {}
+  }
+  cleanupVoiceRecorderTracks();
+}
+
+async function stopAndSendVoiceNote() {
+  if (!isRecordingVoiceNote || !voiceNoteRecorder) return;
+  const recorder = voiceNoteRecorder;
+  const elapsedMs = Math.max(400, Math.min(MAX_VOICE_NOTE_MS, Date.now() - voiceNoteStartMs));
+  const mime = recorder.mimeType || "audio/webm";
+  const blobPromise = new Promise((resolve) => {
+    recorder.onstop = () => resolve(new Blob(voiceNoteChunks, { type: mime }));
+  });
+  try {
+    if (recorder.state !== "inactive") recorder.stop();
+  } catch {}
+  const blob = await blobPromise;
+  cleanupVoiceRecorderTracks();
+  if (!blob || blob.size < 400) {
+    showToast("Voice message too short.");
+    return;
+  }
+  const reader = new FileReader();
+  const dataUrl = await new Promise((resolve, reject) => {
+    reader.onloadend = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Failed to encode audio."));
+    reader.readAsDataURL(blob);
+  });
+  if (dataUrl.length > MAX_VOICE_DATA_CHARS) {
+    showToast("Voice message is too large. Try a shorter clip.");
+    return;
+  }
+  try {
+    await addDoc(collection(db, "rooms", activeRoomCode, "messages"), {
+      senderUid: currentUser.uid,
+      senderName: displayName(),
+      senderPhotoUrl: photoUrl(),
+      text: "Voice message",
+      kind: "VOICE",
+      audioData: dataUrl,
+      audioDurationMs: elapsedMs,
+      hasTimestamp: false,
+      videoPositionMs: 0,
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    showToast(err?.message || "Failed to send voice message.");
+  }
+}
+
+function stopVoiceNotePlayback() {
+  if (activeVoiceAudio) {
+    activeVoiceAudio.pause();
+    activeVoiceAudio = null;
+  }
+  playingVoiceMsgId = null;
+  playingVoiceProgress = 0;
+}
+
+function toggleVoiceNotePlayback(msg) {
+  if (!msg?.audioData || !msg.audioData.startsWith("data:audio/")) return;
+  if (playingVoiceMsgId === msg.id && activeVoiceAudio) {
+    stopVoiceNotePlayback();
+    renderMessages(currentMessages);
+    renderFullscreenMessages(currentMessages);
+    return;
+  }
+  stopVoiceNotePlayback();
+  const audio = new Audio(msg.audioData);
+  activeVoiceAudio = audio;
+  playingVoiceMsgId = msg.id;
+  playingVoiceProgress = 0;
+  audio.addEventListener("timeupdate", () => {
+    if (audio.duration > 0) {
+      playingVoiceProgress = Math.min(1, audio.currentTime / audio.duration);
+      updateVoiceBubbleBars();
+    }
+  });
+  audio.addEventListener("ended", () => {
+    stopVoiceNotePlayback();
+    renderMessages(currentMessages);
+    renderFullscreenMessages(currentMessages);
+  });
+  audio.play().catch((err) => {
+    stopVoiceNotePlayback();
+    showToast(err?.message || "Unable to play voice message.");
+  });
+  renderMessages(currentMessages);
+  renderFullscreenMessages(currentMessages);
+}
+
+function updateVoiceBubbleBars() {
+  document.querySelectorAll(".voice-note-bubble").forEach((node) => {
+    if (node.dataset.msgId !== playingVoiceMsgId) return;
+    const bars = node.querySelectorAll(".voice-bar");
+    const litCount = Math.round(playingVoiceProgress * bars.length);
+    bars.forEach((b, i) => b.classList.toggle("active", i < litCount));
+  });
+}
+
+function createVoiceNoteBubble(msg, compact = false) {
+  const isPlaying = playingVoiceMsgId === msg.id;
+  const bubble = el("div", `voice-note-bubble ${compact ? "compact" : ""}`);
+  bubble.dataset.msgId = msg.id || "";
+  const playBtn = el("button", "voice-play-btn", isPlaying ? "⏸" : "▶");
+  playBtn.title = isPlaying ? "Pause voice message" : "Play voice message";
+  playBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleVoiceNotePlayback(msg);
+  });
+  bubble.appendChild(playBtn);
+
+  const bars = el("div", "voice-bars");
+  const pattern = [35, 65, 90, 50, 80, 100, 45, 70, 85, 40, 60, 75, 55, 45];
+  const lit = isPlaying ? Math.round(playingVoiceProgress * pattern.length) : 0;
+  pattern.forEach((pct, idx) => {
+    const b = el("span", `voice-bar ${idx < lit ? "active" : ""}`);
+    b.style.height = `${Math.max(25, pct)}%`;
+    bars.appendChild(b);
+  });
+  bubble.appendChild(bars);
+  bubble.appendChild(el("span", "voice-dur", formatShortSec(msg.audioDurationMs)));
+  return bubble;
+}
+
+// --- Chat & Auto-Fading Fullscreen Broadcast Overlay ---
 function renderMessages(messages) {
   const list = $("messages-list");
   list.replaceChildren();
   if (messages.length === 0) {
-    const empty = el("div", "micro", "TELEMETRY LOG EMPTY · SEND FIRST MESSAGE OR STICKER");
+    const empty = el("div", "micro", "NO MESSAGES YET · SAY HI OR RECORD A VOICE NOTE");
     empty.style.color = "var(--ink-muted)";
     empty.style.textAlign = "center";
     empty.style.padding = "28px 0";
@@ -1741,14 +2042,14 @@ function renderMessages(messages) {
       : "";
     if (msg.kind === "SYSTEM") {
       const row = el("div", "sys-msg");
-      row.appendChild(el("span", "", `SYS // ${msg.text}`));
+      row.appendChild(el("span", "", msg.text));
       row.appendChild(el("span", "", timeStr));
       list.appendChild(row);
     } else {
       const isSelf = msg.senderUid === currentUser?.uid;
       const box = el("div", `chat-msg ${isSelf ? "self" : ""}`);
       const head = el("div", "chat-msg-head");
-      const nameEl = el("span", "", isSelf ? `YOU · ${msg.senderName}` : msg.senderName);
+      const nameEl = el("span", "", isSelf ? `You · ${msg.senderName}` : msg.senderName);
       nameEl.style.color = isSelf ? "var(--cyan)" : "var(--emerald)";
       head.appendChild(nameEl);
       head.appendChild(el("span", "", timeStr)).style.color = "var(--ink-muted)";
@@ -1757,6 +2058,8 @@ function renderMessages(messages) {
       const sticker = msg.kind === "STICKER" ? findSticker(msg.stickerId) : null;
       if (sticker) {
         box.appendChild(createStickerBubble(sticker, false));
+      } else if (msg.kind === "VOICE" && msg.audioData) {
+        box.appendChild(createVoiceNoteBubble(msg, false));
       } else {
         box.appendChild(el("p", "chat-msg-text", msg.text));
       }
@@ -1775,16 +2078,31 @@ function renderMessages(messages) {
 function renderFullscreenMessages(messages) {
   const list = $("fs-messages-list");
   if (!list) return;
+  const now = Date.now();
+  for (const msg of messages) {
+    const k = msg.id || `${msg.senderUid}:${msg.text}`;
+    if (!fsSeenTimes.has(k)) fsSeenTimes.set(k, now);
+  }
+  const visible = fsHistoryMode
+    ? messages.slice(-50)
+    : messages
+        .filter((msg) => {
+          const k = msg.id || `${msg.senderUid}:${msg.text}`;
+          return now - (fsSeenTimes.get(k) || now) < LIVE_MSG_TTL_MS;
+        })
+        .slice(-6);
+
   list.replaceChildren();
-  const tail = messages.slice(-60);
-  for (const msg of tail) {
+  for (const msg of visible) {
     if (msg.kind === "SYSTEM") {
-      list.appendChild(el("div", "fs-sys-msg", `SYS // ${msg.text}`));
+      list.appendChild(el("div", "fs-sys-msg", msg.text));
       continue;
     }
     const isSelf = msg.senderUid === currentUser?.uid;
-    const row = el("div", "fs-msg");
-    const author = el("span", "fs-msg-author", `${msg.senderName || "Observer"}:`);
+    const k = msg.id || `${msg.senderUid}:${msg.text}`;
+    const age = now - (fsSeenTimes.get(k) || now);
+    const row = el("div", `fs-msg ${!fsHistoryMode && age > LIVE_MSG_TTL_MS - 1200 ? "fading" : ""}`);
+    const author = el("span", "fs-msg-author", `${isSelf ? "You" : msg.senderName || "Guest"}:`);
     author.style.color = isSelf ? "var(--cyan)" : "var(--emerald)";
     row.appendChild(author);
 
@@ -1792,6 +2110,9 @@ function renderFullscreenMessages(messages) {
     if (sticker) {
       row.appendChild(document.createElement("br"));
       row.appendChild(createStickerBubble(sticker, true));
+    } else if (msg.kind === "VOICE" && msg.audioData) {
+      row.appendChild(document.createElement("br"));
+      row.appendChild(createVoiceNoteBubble(msg, true));
     } else {
       row.appendChild(document.createTextNode(msg.text || ""));
     }
@@ -1852,11 +2173,19 @@ async function sendSticker(sticker) {
   }
 }
 
+function syncComposerButtons(fromFullscreen) {
+  const input = $(fromFullscreen ? "fs-chat-input" : "chat-input");
+  const hasText = input.value.trim().length > 0;
+  $(fromFullscreen ? "fs-voice-btn" : "chat-voice-btn").classList.toggle("hidden", hasText);
+  $(fromFullscreen ? "fs-chat-send-btn" : "chat-send-btn").classList.toggle("hidden", !hasText);
+}
+
 async function sendChat(fromFullscreen = false) {
   const input = $(fromFullscreen ? "fs-chat-input" : "chat-input");
   const text = input.value.trim();
   if (!text || !activeRoomCode || !currentUser) return;
   input.value = "";
+  syncComposerButtons(fromFullscreen);
   const attach = fromFullscreen ? fsAttachTimestamp : attachTimestamp;
   if (fromFullscreen) {
     fsAttachTimestamp = false;
@@ -1878,23 +2207,36 @@ async function sendChat(fromFullscreen = false) {
     });
   } catch (err) {
     input.value = text;
+    syncComposerButtons(fromFullscreen);
     showToast(err?.message || "Failed to send message.");
   }
 }
+
+$("chat-input").addEventListener("input", () => syncComposerButtons(false));
+$("fs-chat-input").addEventListener("input", () => {
+  syncComposerButtons(true);
+  bumpFsHudActivity();
+});
+$("chat-voice-btn").addEventListener("click", startVoiceNoteRecording);
+$("fs-voice-btn").addEventListener("click", startVoiceNoteRecording);
+$("chat-rec-cancel-btn").addEventListener("click", cancelVoiceNoteRecording);
+$("fs-rec-cancel-btn").addEventListener("click", cancelVoiceNoteRecording);
+$("chat-rec-send-btn").addEventListener("click", stopAndSendVoiceNote);
+$("fs-rec-send-btn").addEventListener("click", stopAndSendVoiceNote);
 
 $("attach-ts-btn").addEventListener("click", () => {
   attachTimestamp = !attachTimestamp;
   $("attach-ts-btn").classList.toggle("active", attachTimestamp);
   $("chat-input").placeholder = attachTimestamp
     ? `Note at ${formatTimecode(localPosMs)}...`
-    : "Transmit message...";
+    : "Message room...";
 });
 $("fs-ts-btn").addEventListener("click", () => {
   fsAttachTimestamp = !fsAttachTimestamp;
   $("fs-ts-btn").classList.toggle("active", fsAttachTimestamp);
   $("fs-chat-input").placeholder = fsAttachTimestamp
     ? `Note at ${formatTimecode(localPosMs)}...`
-    : "Send live message...";
+    : "Quick reply...";
 });
 $("chat-send-btn").addEventListener("click", () => sendChat(false));
 $("chat-input").addEventListener("keydown", (e) => {
@@ -2148,6 +2490,9 @@ function getOrCreatePeer(remoteUid) {
   };
   pc.onconnectionstatechange = () => {
     updateVoiceUi(connectedPeersLabel());
+    if (pc.connectionState === "failed" && voiceConnected && currentUser?.uid < remoteUid) {
+      createOffer(remoteUid, true);
+    }
   };
   peerConnections.set(remoteUid, pc);
   return pc;
@@ -2163,15 +2508,24 @@ function syncVoicePeers(participants) {
   }
   for (const uid of voiceRemote) {
     if (!peerConnections.has(uid) && currentUser.uid < uid) {
-      createOffer(uid);
+      createOffer(uid, false);
     }
   }
 }
 
-async function createOffer(remoteUid) {
+async function createOffer(remoteUid, iceRestart = false) {
   try {
     const pc = getOrCreatePeer(remoteUid);
-    const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: false });
+    if (iceRestart && pc.restartIce) {
+      try {
+        pc.restartIce();
+      } catch {}
+    }
+    const offer = await pc.createOffer({
+      offerToReceiveAudio: true,
+      offerToReceiveVideo: false,
+      iceRestart: Boolean(iceRestart),
+    });
     await pc.setLocalDescription(offer);
     await sendSignal(remoteUid, "offer", offer.sdp || "");
   } catch (err) {

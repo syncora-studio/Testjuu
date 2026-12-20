@@ -31,12 +31,34 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Restore debug keystore
+      - name: Ensure debug keystore
         run: |
           if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            base64 -di debug.keystore.base64 > debug.keystore
+            echo "Restoring debug.keystore from debug.keystore.base64..."
+            base64 -di debug.keystore.base64 > debug.keystore || \
+              python3 -c "import base64; open('debug.keystore','wb').write(base64.b64decode(open('debug.keystore.base64','rb').read().strip()))"
+          fi
+          if [ ! -f debug.keystore ] || [ ! -s debug.keystore ]; then
+            echo "debug.keystore not found; generating a fresh Android debug keystore..."
+            keytool -genkeypair -noprompt \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
           ls -lh debug.keystore
+
+      - name: Verify google-services.json presence
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            echo "::warning::app/google-services.json is missing; build will proceed with WARN strategy."
+          else
+            echo "Found app/google-services.json"
+          fi
 
       - name: Accept Android SDK licenses & ensure platform tools
         run: |
@@ -51,7 +73,10 @@ jobs:
           fi
 
       - name: Ensure Gradle wrapper is executable
-        run: chmod +x gradlew
+        run: |
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+          fi
 
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon --no-configuration-cache --stacktrace

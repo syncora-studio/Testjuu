@@ -8,11 +8,11 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
-private val ScientificDarkColorScheme = darkColorScheme(
+private val CinemaDarkColorScheme = darkColorScheme(
     primary = OpticalCyan,
     onPrimary = OnOpticalCyan,
     primaryContainer = OpticalCyanContainer,
-    onPrimaryContainer = OpticalCyan,
+    onPrimaryContainer = InkPrimary,
     secondary = LockEmerald,
     onSecondary = OnLockEmerald,
     secondaryContainer = LockEmeraldContainer,
@@ -37,10 +37,10 @@ private val ScientificDarkColorScheme = darkColorScheme(
     error = SignalCrimson,
     onError = InkPrimary,
     errorContainer = SignalCrimsonContainer,
-    onErrorContainer = SignalCrimson
+    onErrorContainer = InkPrimary
 )
 
-private val ScientificLightColorScheme = lightColorScheme(
+private val CinemaLightColorScheme = lightColorScheme(
     primary = LabCyan,
     onPrimary = LabSurface,
     background = LabPaper,
@@ -54,21 +54,21 @@ private val ScientificLightColorScheme = lightColorScheme(
     onError = LabSurface
 )
 
-// Precision instrument corners — crisp and technical instead of rounded bubbles
+// Modern rounded cinema/Discord corners — softer and cleaner than boxy instruments
 val PhaseSyncShapes = Shapes(
-    extraSmall = RoundedCornerShape(2.dp),
-    small = RoundedCornerShape(4.dp),
-    medium = RoundedCornerShape(6.dp),
-    large = RoundedCornerShape(8.dp),
-    extraLarge = RoundedCornerShape(10.dp)
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 @Composable
 fun PhaseSyncTheme(
-    darkTheme: Boolean = true, // Pure scientific instrument defaults to obsidian carbon dark mode
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) ScientificDarkColorScheme else ScientificLightColorScheme
+    val colorScheme = if (darkTheme) CinemaDarkColorScheme else CinemaLightColorScheme
 
     MaterialTheme(
         colorScheme = colorScheme,

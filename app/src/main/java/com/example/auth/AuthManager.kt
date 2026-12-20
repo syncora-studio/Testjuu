@@ -219,27 +219,22 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Scientific interferometry hero artwork bleeding edge-to-edge behind header
+        // Atmospheric cinema backdrop bleeding edge-to-edge behind the login screen
         Image(
-            painter = painterResource(id = R.drawable.img_scientific_hero),
+            painter = painterResource(id = R.drawable.cinema_backdrop),
             contentDescription = stringResource(R.string.cd_app_logo),
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(340.dp)
-                .align(Alignment.TopCenter)
+            modifier = Modifier.fillMaxSize()
         )
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(360.dp)
-                .align(Alignment.TopCenter)
+                .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.Transparent,
-                            MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
-                            MaterialTheme.colorScheme.background
+                            Color(0x660E1015),
+                            Color(0xBF0E1015),
+                            Color(0xF50E1015)
                         )
                     )
                 )
@@ -272,13 +267,13 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                             .background(MaterialTheme.colorScheme.secondary, MaterialTheme.shapes.extraSmall)
                     )
                     Text(
-                        text = "SYS // READY",
+                        text = "ONLINE",
                         style = MonoMicroLabel,
                         color = MaterialTheme.colorScheme.secondary
                     )
                 }
                 Text(
-                    text = "PROTO v2.4 · RTC",
+                    text = "WATCH PARTY",
                     style = MonoMicroLabel,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -300,38 +295,38 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Co-watch YouTube and direct video streams in lockstep with live drift telemetry, timestamped chat, and WebRTC voice intercom.",
+                        text = "Watch YouTube, movies, and live streams together with auto-fading live chat, voice messages, and real-time voice rooms.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                // Spec grid
+                // Highlights card
                 Surface(
-                    color = MaterialTheme.colorScheme.surface,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
                     shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         SpecRow(
                             icon = Icons.Outlined.Sync,
                             code = "01",
-                            label = "PHASE-LOCK SYNC",
-                            value = "±1.5s AUTO-LOCK"
+                            label = "RTT-LOCKED SYNC",
+                            value = "AUTO DRIFT FIX"
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SpecRow(
                             icon = Icons.Outlined.Link,
                             code = "02",
-                            label = "MEDIA SOURCES",
+                            label = "ANY VIDEO SOURCE",
                             value = "YT · HLS · MP4"
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SpecRow(
                             icon = Icons.Outlined.GraphicEq,
                             code = "03",
-                            label = "VOICE INTERCOM",
-                            value = "WEBRTC P2P AUDIO"
+                            label = "VOICE & LIVE CHAT",
+                            value = "CALLS + NOTES"
                         )
                     }
                 }
@@ -412,7 +407,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     }
 
                     Text(
-                        text = "Authenticated sessions isolate rooms, chat logs, and WebRTC signaling keys.",
+                        text = "Private watch rooms, shared library, and voice stay synced across phone and desktop.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

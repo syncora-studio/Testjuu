@@ -108,8 +108,10 @@ service cloud.firestore {
         data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
         data.senderPhotoUrl is string && data.senderPhotoUrl.size() <= 500 &&
         data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
-        data.kind in ['CHAT', 'SYSTEM', 'STICKER'] &&
+        data.kind in ['CHAT', 'SYSTEM', 'STICKER', 'VOICE'] &&
         (!('stickerId' in data) || (data.stickerId is string && data.stickerId.size() <= 48)) &&
+        (!('audioData' in data) || (data.audioData is string && data.audioData.size() <= 260000)) &&
+        (!('audioDurationMs' in data) || (data.audioDurationMs is int && data.audioDurationMs >= 0 && data.audioDurationMs <= 60000)) &&
         data.hasTimestamp is bool &&
         data.videoPositionMs is int && data.videoPositionMs >= 0 && data.videoPositionMs <= 86400000 &&
         isPastOrNow(data.createdAt);
@@ -277,7 +279,7 @@ service cloud.firestore {
           isRoomMember(roomCode) &&
           incoming().senderUid == request.auth.uid &&
           incoming().keys().hasAll(['senderUid', 'senderName', 'senderPhotoUrl', 'text', 'kind', 'hasTimestamp', 'videoPositionMs', 'createdAt']) &&
-          incoming().keys().hasOnly(['senderUid', 'senderName', 'senderPhotoUrl', 'text', 'kind', 'stickerId', 'hasTimestamp', 'videoPositionMs', 'createdAt']) &&
+          incoming().keys().hasOnly(['senderUid', 'senderName', 'senderPhotoUrl', 'text', 'kind', 'stickerId', 'audioData', 'audioDurationMs', 'hasTimestamp', 'videoPositionMs', 'createdAt']) &&
           isValidMessage(incoming());
         allow update: if false;
         allow delete: if isValidRoomCode(roomCode) && isValidId(messageId) && isRoomMember(roomCode) &&

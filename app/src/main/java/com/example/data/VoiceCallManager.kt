@@ -76,7 +76,10 @@ class VoiceCallManager(
 
     private val iceServers = listOf(
         PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
-        PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer()
+        PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer(),
+        PeerConnection.IceServer.builder("stun:stun2.l.google.com:19302").createIceServer(),
+        PeerConnection.IceServer.builder("stun:stun3.l.google.com:19302").createIceServer(),
+        PeerConnection.IceServer.builder("stun:stun4.l.google.com:19302").createIceServer()
     )
 
     fun joinVoice() {
@@ -357,14 +360,24 @@ class VoiceCallManager(
                 val updated = _state.value.connectedPeerUids.toMutableSet()
                 when (newState) {
                     PeerConnection.PeerConnectionState.CONNECTED -> updated.add(remoteUid)
-                    PeerConnection.PeerConnectionState.FAILED,
+                    PeerConnection.PeerConnectionState.FAILED -> {
+                        updated.remove(remoteUid)
+                        if (selfUid < remoteUid) {
+                            scope.launch {
+                                delay(1200L)
+                                if (peerConnections.containsKey(remoteUid) && _state.value.connected) {
+                                    createAndSendOffer(remoteUid, iceRestart = true)
+                                }
+                            }
+                        }
+                    }
                     PeerConnection.PeerConnectionState.DISCONNECTED,
                     PeerConnection.PeerConnectionState.CLOSED -> updated.remove(remoteUid)
                     else -> {}
                 }
                 val label = when {
                     updated.isNotEmpty() -> "LINKED · ${updated.size} PEER${if (updated.size == 1) "" else "S"}"
-                    newState == PeerConnection.PeerConnectionState.CONNECTING -> "NEGOTIATING ICE..."
+                    newState == PeerConnection.PeerConnectionState.CONNECTING -> "RECONNECTING..."
                     else -> "CHANNEL OPEN · AWAITING PEERS"
                 }
                 _state.value = _state.value.copy(
@@ -409,11 +422,14 @@ class VoiceCallManager(
         return pc
     }
 
-    private fun createAndSendOffer(remoteUid: String) {
+    private fun createAndSendOffer(remoteUid: String, iceRestart: Boolean = false) {
         val pc = getOrCreatePeerConnection(remoteUid) ?: return
         val constraints = MediaConstraints().apply {
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "false"))
+            if (iceRestart) {
+                mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
+            }
         }
         pc.createOffer(object : SimpleSdpObserver("createOffer") {
             override fun onCreateSuccess(sdp: SessionDescription?) {
