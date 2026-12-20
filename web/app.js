@@ -1420,6 +1420,8 @@ $("stage-pane").addEventListener("mousemove", bumpFsHudActivity);
 $("stage-pane").addEventListener("pointerdown", bumpFsHudActivity);
 $("fs-wake-zone").addEventListener("mousemove", bumpFsHudActivity);
 $("fs-wake-zone").addEventListener("pointerdown", bumpFsHudActivity);
+$("fs-wake-zone-bottom").addEventListener("mousemove", bumpFsHudActivity);
+$("fs-wake-zone-bottom").addEventListener("pointerdown", bumpFsHudActivity);
 
 ["fs-hud-top", "fs-wake-dock", "fs-quick-bar"].forEach((id) => {
   const node = $(id);
@@ -1582,7 +1584,7 @@ function ensureMediaLoaded(room) {
       suppressEventsUntilMs = Date.now() + 2000;
       ytPlayer = new window.YT.Player("yt-inner-frame", {
         videoId: room.youtubeId,
-        playerVars: { autoplay: 0, controls: 1, playsinline: 1, rel: 0, modestbranding: 1 },
+        playerVars: { autoplay: 0, controls: 1, playsinline: 1, rel: 0, modestbranding: 1, fs: 0 },
         events: {
           onReady: () => {
             if (activeRoom) applyTargetState(activeRoom);

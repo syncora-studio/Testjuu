@@ -264,7 +264,7 @@ private fun buildYouTubeHtml(initialVideoId: String): String = """
 <style>
   html, body {
     margin: 0; padding: 0; width: 100%; height: 100%;
-    background: #0A0D12; overflow: hidden;
+    background: #111113; overflow: hidden;
   }
   #player {
     width: 100%; height: 100%; border: 0;
@@ -291,6 +291,7 @@ private fun buildYouTubeHtml(initialVideoId: String): String = """
         playsinline: 1,
         rel: 0,
         modestbranding: 1,
+        fs: 0,
         enablejsapi: 1,
         origin: 'https://www.youtube-nocookie.com'
       },

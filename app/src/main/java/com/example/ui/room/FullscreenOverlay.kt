@@ -22,11 +22,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -44,12 +46,14 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.SentimentSatisfiedAlt
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,10 +71,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -100,7 +104,8 @@ import com.example.ui.components.VoiceRecordingBar
 import com.example.ui.theme.MonoMicroLabel
 import kotlinx.coroutines.delay
 
-private const val LIVE_MESSAGE_TTL_MS = 10_000L
+private const val LIVE_MESSAGE_TTL_MS = 8_000L
+private const val HUD_AUTO_HIDE_MS = 2_500L
 
 @Composable
 fun FullscreenStageWithLiveChat(
@@ -138,8 +143,13 @@ fun FullscreenStageWithLiveChat(
     var showQuickComposerDialog by remember { mutableStateOf(false) }
     var showStickerTray by remember { mutableStateOf(false) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    // Track local arrival time so every message fades smoothly ~10s after appearing
+    // Track local arrival time so every message fades smoothly ~8s after appearing
     val seenTimes = remember { mutableMapOf<String, Long>() }
+
+    val wakeHud = {
+        showHud = true
+        lastInteractMs = System.currentTimeMillis()
+    }
 
     val micPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -153,7 +163,7 @@ fun FullscreenStageWithLiveChat(
         if (ok) onStartRecordVoice() else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
-    // Track message arrivals & tick auto-fade clock every 1s
+    // Track message arrivals & tick auto-fade + true 2.5s HUD auto-hide clock
     LaunchedEffect(messages.size) {
         val t = System.currentTimeMillis()
         messages.forEach { msg ->
@@ -164,10 +174,11 @@ fun FullscreenStageWithLiveChat(
     }
     LaunchedEffect(Unit) {
         while (true) {
-            delay(1000L)
+            delay(400L)
             val t = System.currentTimeMillis()
             nowMs = t
-            if (showHud && !showQuickComposerDialog && !showStickerTray && !isRecordingVoice && t - lastInteractMs > 4500L) {
+            val pinned = showQuickComposerDialog || showStickerTray || showFullHistory || isRecordingVoice
+            if (showHud && !pinned && t - lastInteractMs >= HUD_AUTO_HIDE_MS) {
                 showHud = false
             }
         }
@@ -197,7 +208,7 @@ fun FullscreenStageWithLiveChat(
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        // FULL-BLEED VIDEO — ZERO imePadding() so typing NEVER shrinks or disturbs playback!
+        // FULL-BLEED VIDEO — zero imePadding() so typing never shrinks or disturbs playback
         VideoStage(
             room = room,
             command = command,
@@ -219,9 +230,35 @@ fun FullscreenStageWithLiveChat(
                 }
         )
 
-        // Subtle auto-hiding top cinematic HUD
+        // Transparent edge wake strips so tapping top/bottom wakes controls even over YouTube WebView
+        if (!showHud && !showFullHistory && !showQuickComposerDialog) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .align(Alignment.TopCenter)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = wakeHud
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .align(Alignment.BottomCenter)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = wakeHud
+                    )
+            )
+        }
+
+        // Auto-hiding top matte cinema HUD (vanishes completely after 2.5s idle)
         AnimatedVisibility(
-            visible = showHud || showFullHistory,
+            visible = showHud || showFullHistory || showQuickComposerDialog,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -233,13 +270,13 @@ fun FullscreenStageWithLiveChat(
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent)
+                            listOf(Color.Black.copy(alpha = 0.78f), Color.Transparent)
                         )
                     )
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = room?.mediaTitle?.ifBlank { room.title } ?: "PhaseSync",
@@ -255,31 +292,31 @@ fun FullscreenStageWithLiveChat(
                     color = when (syncStatus) {
                         SyncLockStatus.LOCKED -> MaterialTheme.colorScheme.secondary
                         SyncLockStatus.DRIFT -> MaterialTheme.colorScheme.tertiary
-                        else -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onBackground
                     },
-                    containerColor = Color.Black.copy(alpha = 0.65f),
+                    containerColor = Color(0xCC18181B),
                     dotActive = syncStatus != SyncLockStatus.STANDBY
                 )
 
-                IconButton(onClick = { lastInteractMs = System.currentTimeMillis(); onSeekRelative(-10_000L) }) {
+                IconButton(onClick = { wakeHud(); onSeekRelative(-10_000L) }) {
                     Icon(Icons.Outlined.Replay10, contentDescription = stringResource(R.string.cd_rewind_10), tint = Color.White)
                 }
-                IconButton(onClick = { lastInteractMs = System.currentTimeMillis(); onTogglePlayPause() }) {
+                IconButton(onClick = { wakeHud(); onTogglePlayPause() }) {
                     Icon(
                         imageVector = if (telemetry.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                         contentDescription = stringResource(R.string.cd_play_pause),
                         tint = Color.White
                     )
                 }
-                IconButton(onClick = { lastInteractMs = System.currentTimeMillis(); onSeekRelative(10_000L) }) {
+                IconButton(onClick = { wakeHud(); onSeekRelative(10_000L) }) {
                     Icon(Icons.Outlined.Forward10, contentDescription = stringResource(R.string.cd_forward_10), tint = Color.White)
                 }
-                IconButton(onClick = { lastInteractMs = System.currentTimeMillis(); onForceSync() }) {
+                IconButton(onClick = { wakeHud(); onForceSync() }) {
                     Icon(Icons.Outlined.Sync, contentDescription = stringResource(R.string.cd_sync_now), tint = MaterialTheme.colorScheme.secondary)
                 }
                 IconButton(
                     onClick = {
-                        lastInteractMs = System.currentTimeMillis()
+                        wakeHud()
                         showFullHistory = !showFullHistory
                     }
                 ) {
@@ -291,7 +328,7 @@ fun FullscreenStageWithLiveChat(
                 }
                 IconButton(
                     onClick = {
-                        lastInteractMs = System.currentTimeMillis()
+                        wakeHud()
                         onToggleOverlayChat()
                     },
                     modifier = Modifier.testTag("fullscreen_toggle_chat_button")
@@ -311,14 +348,14 @@ fun FullscreenStageWithLiveChat(
             }
         }
 
-        // AUTO-FADING LIVE STREAM MESSAGES (like a live broadcast — disappears cleanly after ~10s)
+        // Pure shadowed floating live chat messages (auto-fade softly after ~8s)
         AnimatedVisibility(
             visible = showOverlayChat && visibleMessages.isNotEmpty(),
             enter = fadeIn() + slideInVertically { it / 3 },
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 14.dp, bottom = 64.dp, end = 14.dp)
+                .padding(start = 16.dp, bottom = if (showHud || isRecordingVoice) 70.dp else 22.dp, end = 16.dp)
                 .width(if (showFullHistory) 330.dp else 300.dp)
                 .heightIn(max = if (showFullHistory) 280.dp else 210.dp)
         ) {
@@ -328,8 +365,8 @@ fun FullscreenStageWithLiveChat(
                 verticalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = if (showFullHistory) {
                     Modifier
-                        .background(Color(0xB80E1015), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .background(Color(0xD9111113), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
                 } else {
                     Modifier
                 }
@@ -352,119 +389,125 @@ fun FullscreenStageWithLiveChat(
             exit = fadeOut() + slideOutVertically { it / 2 },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 14.dp, bottom = 62.dp)
+                .padding(end = 14.dp, bottom = 70.dp)
                 .width(320.dp)
         ) {
             Surface(
-                color = Color(0xD9101219),
-                shape = RoundedCornerShape(14.dp),
+                color = Color(0xEB18181B),
+                shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
             ) {
                 StickerPickerStrip(
                     onSelect = {
                         onSendSticker(it)
                         showStickerTray = false
-                        lastInteractMs = System.currentTimeMillis()
+                        wakeHud()
                     }
                 )
             }
         }
 
-        // Compact floating bottom action pill — opens POPUP composer so video NEVER resizes!
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // Auto-hiding bottom reply dock — vanishes completely after 2.5s idle just like top HUD!
+        AnimatedVisibility(
+            visible = showHud || isRecordingVoice || showStickerTray,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
+            modifier = Modifier.align(Alignment.BottomStart)
         ) {
-            if (isRecordingVoice) {
-                VoiceRecordingBar(
-                    elapsedMs = recordElapsedMs,
-                    onCancel = onCancelRecordVoice,
-                    onSend = onStopSendVoice,
-                    compact = true,
-                    modifier = Modifier.width(280.dp)
-                )
-            } else {
-                Surface(
-                    color = Color(0x9912141C),
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-                    modifier = Modifier
-                        .clickable {
-                            showQuickComposerDialog = true
-                            lastInteractMs = System.currentTimeMillis()
+            Row(
+                modifier = Modifier
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (isRecordingVoice) {
+                    VoiceRecordingBar(
+                        elapsedMs = recordElapsedMs,
+                        onCancel = onCancelRecordVoice,
+                        onSend = onStopSendVoice,
+                        compact = true,
+                        modifier = Modifier.width(280.dp)
+                    )
+                } else {
+                    Surface(
+                        color = Color(0xCC18181B),
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                        modifier = Modifier
+                            .clickable {
+                                showQuickComposerDialog = true
+                                wakeHud()
+                            }
+                            .testTag("fullscreen_quick_reply_pill")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Keyboard,
+                                contentDescription = stringResource(R.string.cd_quick_reply),
+                                tint = Color.White.copy(alpha = 0.9f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Reply",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White.copy(alpha = 0.92f)
+                            )
                         }
-                        .testTag("fullscreen_quick_reply_pill")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ChatBubbleOutline,
-                            contentDescription = stringResource(R.string.cd_quick_reply),
-                            tint = Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Quick reply...",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.8f)
-                        )
                     }
-                }
 
-                Surface(
-                    color = Color(0x9912141C),
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            showStickerTray = !showStickerTray
-                            lastInteractMs = System.currentTimeMillis()
-                        },
-                        modifier = Modifier.testTag("fullscreen_sticker_button")
+                    Surface(
+                        color = Color(0xCC18181B),
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                        modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.SentimentSatisfiedAlt,
-                            contentDescription = stringResource(R.string.cd_stickers),
-                            tint = if (showStickerTray) MaterialTheme.colorScheme.primary else Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        IconButton(
+                            onClick = {
+                                showStickerTray = !showStickerTray
+                                wakeHud()
+                            },
+                            modifier = Modifier.testTag("fullscreen_sticker_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.SentimentSatisfiedAlt,
+                                contentDescription = stringResource(R.string.cd_stickers),
+                                tint = if (showStickerTray) MaterialTheme.colorScheme.primary else Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
-                }
 
-                Surface(
-                    color = Color(0x9912141C),
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            lastInteractMs = System.currentTimeMillis()
-                            startVoiceWithPerm()
-                        },
-                        modifier = Modifier.testTag("fullscreen_voice_note_button")
+                    Surface(
+                        color = Color(0xCC18181B),
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                        modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Mic,
-                            contentDescription = stringResource(R.string.cd_record_voice),
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        IconButton(
+                            onClick = {
+                                wakeHud()
+                                startVoiceWithPerm()
+                            },
+                            modifier = Modifier.testTag("fullscreen_voice_note_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Mic,
+                                contentDescription = stringResource(R.string.cd_record_voice),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Translucent Floating Popup Composer Dialog (keeps movie playing full-bleed behind it!)
+        // Translucent Floating Popup Composer with Built-In Custom EN / AR / 123 Keyboard
         if (showQuickComposerDialog) {
             PopupQuickComposerDialog(
                 onDismiss = {
@@ -493,65 +536,63 @@ private fun LiveBroadcastBubble(
     voicePlayback: VoiceNotePlaybackState,
     onTogglePlayVoice: () -> Unit
 ) {
+    val textShadow = remember {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.92f),
+            offset = Offset(0f, 1.5f),
+            blurRadius = 6f
+        )
+    }
+
     if (msg.kind == "SYSTEM") {
-        Surface(
-            color = Color(0x881E224A),
-            shape = RoundedCornerShape(8.dp)
-        ) {
-            Text(
-                text = msg.text,
-                style = MonoMicroLabel.copy(fontSize = 9.sp),
-                color = Color.White.copy(alpha = 0.9f),
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-            )
-        }
+        Text(
+            text = msg.text,
+            style = MaterialTheme.typography.labelSmall.copy(shadow = textShadow),
+            color = Color(0xFFD4D2CC),
+            modifier = Modifier
+                .background(Color.Black.copy(alpha = 0.36f), RoundedCornerShape(4.dp))
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+        )
         return
     }
 
-    val authorColor = if (isSelf) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
-    Surface(
-        color = Color(0x9E0D0F14),
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.14f))
+    val authorColor = if (isSelf) Color(0xFFF2F1ED) else MaterialTheme.colorScheme.secondary
+    Column(
+        modifier = Modifier
+            .background(Color.Black.copy(alpha = 0.38f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = if (isSelf) "You" else msg.senderName,
-                    style = MonoMicroLabel.copy(fontSize = 9.5.sp),
-                    color = authorColor,
-                    fontWeight = FontWeight.Bold
+        Text(
+            text = if (isSelf) "You" else msg.senderName,
+            style = MaterialTheme.typography.labelSmall.copy(shadow = textShadow),
+            color = authorColor,
+            fontWeight = FontWeight.Bold
+        )
+        val sticker = if (msg.kind == "STICKER") PhaseSyncStickers.find(msg.stickerId) else null
+        when {
+            sticker != null -> StickerBubble(sticker = sticker, compact = true)
+            msg.kind == "VOICE" && msg.audioData.isNotBlank() -> {
+                val isThisPlaying = voicePlayback.playingMessageId == msg.id && voicePlayback.isPlaying
+                VoiceNoteBubble(
+                    durationMs = msg.audioDurationMs,
+                    isPlaying = isThisPlaying,
+                    progress = if (isThisPlaying) voicePlayback.progress else 0f,
+                    compact = true,
+                    onTogglePlay = onTogglePlayVoice
                 )
             }
-            val sticker = if (msg.kind == "STICKER") PhaseSyncStickers.find(msg.stickerId) else null
-            when {
-                sticker != null -> StickerBubble(sticker = sticker, compact = true)
-                msg.kind == "VOICE" && msg.audioData.isNotBlank() -> {
-                    val isThisPlaying = voicePlayback.playingMessageId == msg.id && voicePlayback.isPlaying
-                    VoiceNoteBubble(
-                        durationMs = msg.audioDurationMs,
-                        isPlaying = isThisPlaying,
-                        progress = if (isThisPlaying) voicePlayback.progress else 0f,
-                        compact = true,
-                        onTogglePlay = onTogglePlayVoice
-                    )
-                }
-                else -> Text(
-                    text = msg.text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White,
-                    lineHeight = 16.sp
-                )
-            }
+            else -> Text(
+                text = msg.text,
+                style = MaterialTheme.typography.bodyMedium.copy(shadow = textShadow),
+                color = Color(0xFFF6F5F2),
+                lineHeight = 18.sp
+            )
         }
     }
 }
+
+private enum class CustomKbLang { EN, AR, NUM }
 
 @Composable
 private fun PopupQuickComposerDialog(
@@ -560,12 +601,10 @@ private fun PopupQuickComposerDialog(
     onSendSticker: (PhaseSyncSticker) -> Unit
 ) {
     var draft by remember { mutableStateOf("") }
-    val focusRequester = remember { FocusRequester() }
-    val quickPhrases = listOf("Whoa!", "Pause please", "Haha", "Wait up", "10/10 scene", "Let's go")
-
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-    }
+    var showCustomKb by remember { mutableStateOf(true) }
+    var kbLang by remember { mutableStateOf(CustomKbLang.EN) }
+    var kbShift by remember { mutableStateOf(false) }
+    val quickPhrases = listOf("Whoa", "Pause?", "Haha", "Wait up", "10/10")
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -577,7 +616,7 @@ private fun PopupQuickComposerDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.28f))
+                .background(Color.Black.copy(alpha = 0.25f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -587,64 +626,79 @@ private fun PopupQuickComposerDialog(
             contentAlignment = Alignment.BottomCenter
         ) {
             Surface(
-                color = Color(0xEC16181F),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                color = Color(0xF018181B),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .widthIn(max = 680.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
                     .clickable(enabled = false) {}
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // Header row: quick reactions + custom keyboard toggle + close
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "LIVE CHAT REPLY",
-                            style = MonoMicroLabel,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Close reply", tint = Color.White, modifier = Modifier.size(18.dp))
-                        }
-                    }
-
-                    // One-tap quick phrases & reactions so mobile users can reply without even typing!
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(PhaseSyncStickers.all.take(6)) { stk ->
-                            Surface(
-                                color = Color.White.copy(alpha = 0.08f),
-                                shape = CircleShape,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable { onSendSticker(stk) }
-                            ) {
-                                Text(
-                                    text = stk.glyph,
-                                    fontSize = 19.sp,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                                )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            items(PhaseSyncStickers.all.take(5)) { stk ->
+                                Surface(
+                                    color = Color.White.copy(alpha = 0.06f),
+                                    shape = CircleShape,
+                                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f)),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { onSendSticker(stk) }
+                                ) {
+                                    Text(
+                                        text = stk.glyph,
+                                        fontSize = 16.sp,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                            items(quickPhrases) { phrase ->
+                                Surface(
+                                    color = Color.White.copy(alpha = 0.06f),
+                                    shape = CircleShape,
+                                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f)),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { onSendText(phrase) }
+                                ) {
+                                    Text(
+                                        text = phrase,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFF2F1ED),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
                             }
                         }
-                        items(quickPhrases) { phrase ->
-                            Surface(
-                                color = Color.White.copy(alpha = 0.08f),
-                                shape = CircleShape,
-                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.14f)),
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable { onSendText(phrase) }
-                            ) {
-                                Text(
-                                    text = phrase,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { showCustomKb = !showCustomKb }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Keyboard,
+                                    contentDescription = "Toggle custom keyboard",
+                                    tint = if (showCustomKb) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            IconButton(onClick = onDismiss) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Close reply",
+                                    tint = Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -653,34 +707,32 @@ private fun PopupQuickComposerDialog(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedTextField(
                             value = draft,
                             onValueChange = { draft = it.take(500) },
-                            placeholder = { Text("Type a message...", color = Color.White.copy(alpha = 0.55f)) },
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
+                            placeholder = { Text("Write a message...", color = Color.White.copy(alpha = 0.45f)) },
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFFF2F1ED)),
                             singleLine = true,
+                            readOnly = showCustomKb,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(
-                                onSend = {
-                                    if (draft.isNotBlank()) onSendText(draft)
-                                }
+                                onSend = { if (draft.isNotBlank()) onSendText(draft) }
                             ),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
-                                focusedContainerColor = Color(0xAA0C0D12),
-                                unfocusedContainerColor = Color(0x880C0D12)
+                                focusedBorderColor = Color.White.copy(alpha = 0.35f),
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
+                                focusedContainerColor = Color(0xFF111113),
+                                unfocusedContainerColor = Color(0xFF111113)
                             ),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .focusRequester(focusRequester)
                                 .testTag("fullscreen_popup_chat_input")
                         )
                         Surface(
-                            color = if (draft.isNotBlank()) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.12f),
+                            color = if (draft.isNotBlank()) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.1f),
                             shape = CircleShape,
                             modifier = Modifier.size(48.dp)
                         ) {
@@ -697,8 +749,167 @@ private fun PopupQuickComposerDialog(
                             }
                         }
                     }
+
+                    // Built-in Custom EN / AR / 123 Virtual Keyboard (never triggers OS resize!)
+                    if (showCustomKb) {
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                        CustomVirtualKeyboard(
+                            lang = kbLang,
+                            shift = kbShift,
+                            onToggleShift = { kbShift = !kbShift },
+                            onChangeLang = { kbLang = it },
+                            onKey = { ch ->
+                                if (draft.length < 500) draft += ch
+                                if (kbLang == CustomKbLang.EN && kbShift) kbShift = false
+                            },
+                            onBackspace = {
+                                if (draft.isNotEmpty()) draft = draft.dropLast(1)
+                            },
+                            onClear = { draft = "" },
+                            onSend = { if (draft.isNotBlank()) onSendText(draft) }
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CustomVirtualKeyboard(
+    lang: CustomKbLang,
+    shift: Boolean,
+    onToggleShift: () -> Unit,
+    onChangeLang: (CustomKbLang) -> Unit,
+    onKey: (String) -> Unit,
+    onBackspace: () -> Unit,
+    onClear: () -> Unit,
+    onSend: () -> Unit
+) {
+    val rows = when (lang) {
+        CustomKbLang.EN -> listOf(
+            listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+            listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
+            listOf("z", "x", "c", "v", "b", "n", "m")
+        )
+        CustomKbLang.AR -> listOf(
+            listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "د"),
+            listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
+            listOf("ئ", "ء", "ؤ", "ر", "لا", "ى", "ة", "و", "ز", "ظ")
+        )
+        CustomKbLang.NUM -> listOf(
+            listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
+            listOf("-", "/", ":", ";", "(", ")", "$", "&", "@", "\""),
+            listOf(".", ",", "?", "!", "'", "[", "]", "{", "}")
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        rows.forEachIndexed { idx, chars ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (lang == CustomKbLang.EN && idx == 2) {
+                    KbKey(
+                        label = "⇧",
+                        modifier = Modifier.weight(1.4f),
+                        active = shift,
+                        isFunction = true,
+                        onClick = onToggleShift
+                    )
+                }
+                chars.forEach { ch ->
+                    val out = if (lang == CustomKbLang.EN && shift) ch.uppercase() else ch
+                    KbKey(
+                        label = out,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onKey(out) }
+                    )
+                }
+                if (idx == 2) {
+                    KbKey(
+                        label = "⌫",
+                        modifier = Modifier.weight(1.4f),
+                        isFunction = true,
+                        onClick = onBackspace
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            when (lang) {
+                CustomKbLang.EN -> {
+                    KbKey("AR", Modifier.weight(1.3f), isFunction = true) { onChangeLang(CustomKbLang.AR) }
+                    KbKey("123", Modifier.weight(1.3f), isFunction = true) { onChangeLang(CustomKbLang.NUM) }
+                }
+                CustomKbLang.AR -> {
+                    KbKey("EN", Modifier.weight(1.3f), isFunction = true) { onChangeLang(CustomKbLang.EN) }
+                    KbKey("123", Modifier.weight(1.3f), isFunction = true) { onChangeLang(CustomKbLang.NUM) }
+                }
+                CustomKbLang.NUM -> {
+                    KbKey("EN", Modifier.weight(1.3f), isFunction = true) { onChangeLang(CustomKbLang.EN) }
+                    KbKey("AR", Modifier.weight(1.3f), isFunction = true) { onChangeLang(CustomKbLang.AR) }
+                }
+            }
+            KbKey(
+                label = if (lang == CustomKbLang.AR) "مسافة" else "Space",
+                modifier = Modifier.weight(4f),
+                isFunction = true,
+                onClick = { onKey(" ") }
+            )
+            KbKey("Clear", Modifier.weight(1.4f), isFunction = true, onClick = onClear)
+            KbKey(
+                label = if (lang == CustomKbLang.AR) "إرسال" else "Send",
+                modifier = Modifier.weight(1.8f),
+                isPrimary = true,
+                onClick = onSend
+            )
+        }
+    }
+}
+
+@Composable
+private fun KbKey(
+    label: String,
+    modifier: Modifier = Modifier,
+    isFunction: Boolean = false,
+    active: Boolean = false,
+    isPrimary: Boolean = false,
+    onClick: () -> Unit
+) {
+    val bg = when {
+        isPrimary -> MaterialTheme.colorScheme.primary
+        active -> Color(0xFFF2F1ED)
+        isFunction -> Color(0xFF151518)
+        else -> Color(0xFF222226)
+    }
+    val fg = when {
+        active -> Color(0xFF111113)
+        isPrimary -> Color.White
+        isFunction -> Color(0xFFB5B2AC)
+        else -> Color(0xFFF2F1ED)
+    }
+    Surface(
+        color = bg,
+        shape = RoundedCornerShape(6.dp),
+        border = BorderStroke(0.5.dp, Color.White.copy(alpha = if (isPrimary) 0.0f else 0.1f)),
+        modifier = modifier
+            .height(36.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 2.dp)) {
+            Text(
+                text = label,
+                style = if (isFunction || isPrimary) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
+                fontWeight = if (isPrimary) FontWeight.SemiBold else FontWeight.Medium,
+                color = fg,
+                maxLines = 1
+            )
         }
     }
 }

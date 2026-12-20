@@ -56,7 +56,7 @@ fun VoiceNoteBubble(
     modifier: Modifier = Modifier
 ) {
     val accent = MaterialTheme.colorScheme.secondary
-    val bgColor = if (compact) Color(0x8814161F) else MaterialTheme.colorScheme.surfaceContainerHigh
+    val bgColor = if (compact) Color(0x9918181B) else MaterialTheme.colorScheme.surfaceContainerHigh
 
     Surface(
         color = bgColor,
