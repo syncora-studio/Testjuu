@@ -742,7 +742,7 @@ async function initBackend({ retry = false } = {}) {
       return true;
     } catch (err) {
       backendReady = false;
-      backendBootError = err?.message || "Unable to connect to PhaseSync services.";
+      backendBootError = err?.message || "Unable to connect to Syncora services.";
       updateNetworkBanner(true, navigator.onLine === false ? "Connection interrupted — offline mode" : backendBootError);
       return false;
     } finally {

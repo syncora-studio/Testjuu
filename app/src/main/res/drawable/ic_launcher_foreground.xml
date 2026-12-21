@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/ic_launcher_art"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.9" android:scaleY="0.9" android:translateX="25" android:translateY="21">
+        <path android:fillColor="#ACA5FF"
+            android:pathData="M56,9 H32 C19,9 10,17 10,28 C10,37 18,42 31,42 H36 C41,42 43,44 42,47 C41,50 37,52 31,52 H9 L16,59 H32 C46,59 55,52 55,41 C55,32 47,27 34,27 H29 C24,27 22,25 23,22 C24,18 28,16 34,16 H49 Z"/>
+        <path android:fillColor="#74F0E0" android:pathData="M15,9 H27 C20,11 15,15 12,21 H5 Z"/>
+    </group>
+</vector>

@@ -1,0 +1,38 @@
+name: Bug report
+description: Report a reproducible problem with Syncora.
+title: "[Bug] "
+labels: []
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the behavior you observed.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open...
+        2. Select...
+        3. Observe...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Device and version
+      placeholder: Android version or browser name and app build
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Add screenshots or relevant details with personal information removed.
