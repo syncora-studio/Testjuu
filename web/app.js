@@ -112,19 +112,19 @@ const BLOCKED_AD_HOSTS = [
 
 const SHOWCASE_CONTENT = {
   sync: {
-    eyebrow: "Clock Calibration",
-    heading: "Frame-accurate sync across every network.",
-    body: "Adaptive drift compensation keeps desktop browsers and Android phones locked together using lowest-RTT clock offset calibration and gentle playback-rate nudging — no jarring skips.",
+    eyebrow: "Shared playback",
+    heading: "One moment, on every screen.",
+    body: "Keep everyone on the same scene with automatic playback adjustments across web and Android.",
     stats: [
-      { val: "<350ms", lbl: "Lock window" },
-      { val: "±6%", lbl: "Smooth nudge" },
-      { val: "20", lbl: "Max viewers" },
+      { val: "Auto", lbl: "Sync" },
+      { val: "Web", lbl: "Browser" },
+      { val: "Android", lbl: "Mobile" },
     ],
   },
   voice: {
     eyebrow: "Live Voice & Chat",
-    heading: "Speak or react without breaking focus.",
-    body: "Auto-fading broadcast captions, crisp 25-second voice notes, sticker bursts, and full-duplex WebRTC voice rooms keep everyone close while the movie stays front and center.",
+    heading: "The conversation stays close.",
+    body: "Share a reaction, send a voice note, or join the room call while the film keeps playing.",
     stats: [
       { val: "25s", lbl: "Voice notes" },
       { val: "EN/AR", lbl: "Popup keyboard" },
@@ -134,7 +134,7 @@ const SHOWCASE_CONTENT = {
   mobile: {
     eyebrow: "Native Android",
     heading: "One screening room in your pocket.",
-    body: "Built with Jetpack Compose, Media3 ExoPlayer, HLS streaming, and an ad-filtered YouTube bridge. Your rooms and saved library sync automatically with the web app.",
+    body: "Join rooms on your Android phone and find your saved library alongside the web experience.",
     stats: [
       { val: "HLS", lbl: "Native playback" },
       { val: "100%", lbl: "Room parity" },
@@ -515,7 +515,6 @@ function showView(view) {
 // --- Apple-style Animated Showcase Stage, Scroll Reveals & Shield Toggle ---
 let showcaseDemoTimer = null;
 let showcaseDemoSec = 6138; // 01:42:18
-let heroReadoutTimer = null;
 let activeShowcaseKey = "sync";
 
 function formatDemoClock(totalSec) {
@@ -538,7 +537,7 @@ function renderShowcaseLiveDemo(key) {
   if (!stage) return;
   stage.dataset.mode = key;
   const label = $("showcase-live-layer");
-  if (label) label.textContent = `LIVE STUDY / ${({sync: "01", voice: "02", mobile: "03"})[key] || "01"}`;
+  if (label) label.textContent = ({sync: "SHARED PLAYBACK", voice: "CONVERSATION", mobile: "ANDROID"})[key] || "SHARED PLAYBACK";
 }
 
 function initShowcaseMotion() {
@@ -560,17 +559,7 @@ function initShowcaseMotion() {
     revealNodes.forEach((n) => n.classList.add("is-visible"));
   }
 
-  const readoutEl = $("hero-sync-readout");
-  const samples = ["Synced · +12ms", "Synced · +6ms", "Synced · +9ms", "Locked · +3ms", "Synced · +7ms"];
-  let idx = 0;
-  if (readoutEl) {
-    if (heroReadoutTimer) clearInterval(heroReadoutTimer);
-    heroReadoutTimer = setInterval(() => {
-      if ($("auth-view")?.classList.contains("hidden")) return;
-      idx = (idx + 1) % samples.length;
-      readoutEl.textContent = samples[idx];
-    }, 2600);
-  }
+
 }
 
 document.querySelectorAll(".showcase-tab").forEach((btn) => {
