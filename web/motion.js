@@ -37,8 +37,8 @@
     const yy = y * Math.cos(ax) - z * Math.sin(ax);
     z = y * Math.sin(ax) + z * Math.cos(ax);
     const perspective = 5.8 / (5.8 - z * .42);
-    const scale = Math.min(width / 7.35, height / 3.75);
-    return [width * .5 + xx * scale * perspective, height * (width < 700 ? .67 : .72) + yy * scale * perspective * (width < 700 ? 1.65 : 1)];
+    const scale = Math.min(width / (width < 700 ? 6.4 : 7.35), height / 3.75);
+    return [width * .5 + xx * scale * perspective, height * (width < 700 ? .70 : .72) + yy * scale * perspective * (width < 700 ? 2.15 : 1)];
   }
   function draw() {
     if (!width || !height) return;
