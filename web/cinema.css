@@ -220,3 +220,4 @@
   .cinema-poster-art, .poster-progress i { animation: none !important; }
   .cinema-poster { transform: none; transition: none; }
 }
+.cinema-poster { --tilt-x: 0deg; --tilt-y: 0deg; }
