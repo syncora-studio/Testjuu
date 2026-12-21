@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="./landing.css" />
   <link rel="stylesheet" href="./motion.css" />
   <link rel="stylesheet" href="./studio.css" />
+  <link rel="stylesheet" href="./mobile.css" />
   <link rel="icon" type="image/svg+xml" href="./assets/phase-mark.svg" />
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
   <script src="https://www.youtube.com/iframe_api" defer></script>
@@ -41,6 +42,14 @@
           </a>
           <button id="nav-signin-btn" class="nav-pill-solid" type="button">Sign in</button>
         </div>
+        <details class="mobile-nav">
+          <summary aria-label="Open navigation"><span></span><span></span></summary>
+          <div class="mobile-nav-panel">
+            <a href="#features">Features <span>↗</span></a>
+            <a href="#experience">Experience <span>↗</span></a>
+            <a href="#download">Download <span>↗</span></a>
+          </div>
+        </details>
       </div>
     </nav>
 
@@ -632,6 +641,7 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="./motion.js" defer></script>
+  <script src="./mobile.js" defer></script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>
