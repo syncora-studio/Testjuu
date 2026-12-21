@@ -2,7 +2,7 @@
   <img src="./assets/brand/syncora-banner.svg" alt="Syncora — Watch together, in sync." width="100%" />
 
   <p>
-    <a href="https://vedir12.github.io/Testjuu/"><strong>Launch web app ↗</strong></a>
+    <a href="https://syncora-studio.github.io/Testjuu/"><strong>Launch web app ↗</strong></a>
     &nbsp; · &nbsp;
     <a href="https://github.com/vedir12/Testjuu/releases/latest"><strong>Get Android</strong></a>
     &nbsp; · &nbsp;
