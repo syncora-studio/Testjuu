@@ -62,4 +62,16 @@ class AppUpdateCheckerTest {
         assertEquals(1, AppUpdateChecker.compareSemver("1.10.0", "1.2.9"))
         assertEquals(-1, AppUpdateChecker.compareSemver("1.2.0", "1.2.1"))
     }
+
+    @Test
+    fun `detects remote update on manual check or semver bump`() {
+        val json = """{"version":"1.3.0","buildNumber":5,"apkUrl":"https://github.com/vedir12/Testjuu/releases/latest/download/PhaseSync-release.apk"}"""
+        assertNull(AppUpdateChecker.parseIfNewer(json, localBuildNumber = 0, localVersionName = "1.3.0", forceManualCheck = false))
+        val manual = AppUpdateChecker.parseIfNewer(json, localBuildNumber = 0, localVersionName = "1.3.0", forceManualCheck = true)
+        assertNotNull(manual)
+        assertEquals(5, manual?.buildNumber)
+
+        val semverBump = AppUpdateChecker.parseIfNewer(json, localBuildNumber = 5, localVersionName = "1.2.0", forceManualCheck = false)
+        assertNotNull(semverBump)
+    }
 }

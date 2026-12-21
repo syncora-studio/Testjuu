@@ -16,8 +16,15 @@ android {
     applicationId = "com.aistudio.phasesync.qvntxk"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+
+    val ciBuildNumber = (System.getenv("APP_BUILD_NUMBER") ?: "0").trim().toIntOrNull()?.coerceAtLeast(0) ?: 0
+    val resolvedVersionCode = (System.getenv("APP_VERSION_CODE") ?: "").trim().toIntOrNull()?.takeIf { it > 0 }
+      ?: (if (ciBuildNumber > 0) 1 + ciBuildNumber else 1)
+    val resolvedVersionName = (System.getenv("APP_VERSION_NAME") ?: "").trim().ifEmpty {
+      if (ciBuildNumber > 0) "1.0.$ciBuildNumber" else "1.0"
+    }
+    versionCode = resolvedVersionCode
+    versionName = resolvedVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -30,8 +37,6 @@ android {
     buildConfigField("String", "TURN_URLS", envQuoted("TURN_URLS"))
     buildConfigField("String", "TURN_USERNAME", envQuoted("TURN_USERNAME"))
     buildConfigField("String", "TURN_CREDENTIAL", envQuoted("TURN_CREDENTIAL"))
-
-    val ciBuildNumber = (System.getenv("APP_BUILD_NUMBER") ?: "0").trim().toIntOrNull()?.coerceAtLeast(0) ?: 0
     buildConfigField("int", "APP_BUILD_NUMBER", ciBuildNumber.toString())
   }
 

@@ -71,9 +71,14 @@ fun YouTubeSyncPlayer(
     onTelemetry: (LocalPlayerTelemetry) -> Unit,
     onUserPlayStateChanged: (playing: Boolean, positionMs: Long, rate: Double) -> Unit,
     onUserSeeked: (positionMs: Long) -> Unit,
+    adShieldEnabled: Boolean = true,
+    preferredQuality: String = "default",
     modifier: Modifier = Modifier
 ) {
     val sanitizedId = youtubeId.takeIf { safeYoutubeIdRegex.matches(it) }.orEmpty()
+    val safeQuality = remember(preferredQuality) {
+        if (preferredQuality in setOf("default", "hd1080", "hd720", "large", "medium", "small")) preferredQuality else "default"
+    }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var playerReady by remember { mutableStateOf(false) }
@@ -87,6 +92,7 @@ fun YouTubeSyncPlayer(
     val currentOnTelemetry by rememberUpdatedState(onTelemetry)
     val currentOnUserPlay by rememberUpdatedState(onUserPlayStateChanged)
     val currentOnUserSeek by rememberUpdatedState(onUserSeeked)
+    val currentAdShield by rememberUpdatedState(adShieldEnabled)
 
     // Load new video ID if changed after player is ready
     LaunchedEffect(sanitizedId, playerReady) {
@@ -94,6 +100,12 @@ fun YouTubeSyncPlayer(
             lastLoadedId = sanitizedId
             suppressEventsUntilMs = System.currentTimeMillis() + 1800L
             webViewRef?.evaluateJavascript("window.psLoad && window.psLoad('$sanitizedId', 0);", null)
+        }
+    }
+
+    LaunchedEffect(safeQuality, playerReady) {
+        if (playerReady) {
+            webViewRef?.evaluateJavascript("window.psSetQuality && window.psSetQuality('$safeQuality');", null)
         }
     }
 
@@ -186,7 +198,7 @@ fun YouTubeSyncPlayer(
                         request: WebResourceRequest?
                     ): WebResourceResponse? {
                         val host = request?.url?.host.orEmpty()
-                        if (host.isNotEmpty() && MediaUrlParser.isBlockedAdHost(host)) {
+                        if (currentAdShield && host.isNotEmpty() && MediaUrlParser.isBlockedAdHost(host)) {
                             return WebResourceResponse(
                                 "text/plain",
                                 "utf-8",
@@ -287,7 +299,7 @@ fun YouTubeSyncPlayer(
                 lastLoadedId = sanitizedId
                 loadDataWithBaseURL(
                     "https://www.youtube-nocookie.com",
-                    buildYouTubeHtml(sanitizedId),
+                    buildYouTubeHtml(sanitizedId, safeQuality),
                     "text/html",
                     "UTF-8",
                     null
@@ -298,7 +310,7 @@ fun YouTubeSyncPlayer(
     )
 }
 
-private fun buildYouTubeHtml(initialVideoId: String): String = """
+private fun buildYouTubeHtml(initialVideoId: String, initialQuality: String): String = """
 <!DOCTYPE html>
 <html>
 <head>
@@ -316,8 +328,8 @@ private fun buildYouTubeHtml(initialVideoId: String): String = """
     transition: top 0.25s ease, height 0.25s ease;
   }
   body.yt-paused #player {
-    top: -64px;
-    height: calc(100% + 128px);
+    top: calc(-1 * clamp(58px, 18vh, 96px));
+    height: calc(100% + clamp(116px, 36vh, 192px));
   }
 </style>
 </head>
@@ -362,6 +374,11 @@ private fun buildYouTubeHtml(initialVideoId: String): String = """
       },
       events: {
         onReady: function() {
+          try {
+            if ('$initialQuality' && '$initialQuality' !== 'default' && player.setPlaybackQuality) {
+              player.setPlaybackQuality('$initialQuality');
+            }
+          } catch (e) {}
           var dur = player.getDuration() || 0;
           PhaseSyncBridge.onReady(dur);
           if (ticker) clearInterval(ticker);
@@ -424,6 +441,16 @@ private fun buildYouTubeHtml(initialVideoId: String): String = """
   };
   window.psSetRate = function(rate) {
     if (player && player.setPlaybackRate) player.setPlaybackRate(rate);
+  };
+  window.psSetQuality = function(q) {
+    if (!player) return;
+    try {
+      if (player.setPlaybackQualityRange) {
+        if (!q || q === 'default') player.setPlaybackQualityRange('small', 'highres');
+        else player.setPlaybackQualityRange(q, q);
+      }
+      if (q && q !== 'default' && player.setPlaybackQuality) player.setPlaybackQuality(q);
+    } catch (e) {}
   };
 </script>
 </body>

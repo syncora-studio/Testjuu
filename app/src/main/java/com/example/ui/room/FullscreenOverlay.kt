@@ -125,6 +125,8 @@ fun FullscreenStageWithLiveChat(
     recordElapsedMs: Long,
     voicePlayback: VoiceNotePlaybackState,
     showOverlayChat: Boolean,
+    hudAutoHideMs: Long = HUD_AUTO_HIDE_MS,
+    defaultKbLangCode: String = "en",
     onToggleOverlayChat: () -> Unit,
     onExitFullscreen: () -> Unit,
     onTelemetry: (LocalPlayerTelemetry) -> Unit,
@@ -188,13 +190,13 @@ fun FullscreenStageWithLiveChat(
         seenTimes.keys.retainAll(activeKeys)
         nowMs = t
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(hudAutoHideMs) {
         while (true) {
             delay(400L)
             val t = System.currentTimeMillis()
             nowMs = t
             val pinned = showQuickComposerDialog || showStickerTray || showFullHistory || isRecordingVoice || isScrubbing
-            if (showHud && !pinned && t - lastInteractMs >= HUD_AUTO_HIDE_MS) {
+            if (showHud && !pinned && t - lastInteractMs >= hudAutoHideMs) {
                 showHud = false
             }
         }
@@ -333,7 +335,7 @@ fun FullscreenStageWithLiveChat(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.History,
-                        contentDescription = "Toggle full chat history",
+                        contentDescription = stringResource(R.string.cd_history_toggle),
                         tint = if (showFullHistory) MaterialTheme.colorScheme.primary else Color.White
                     )
                 }
@@ -367,7 +369,7 @@ fun FullscreenStageWithLiveChat(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(start = 16.dp, bottom = if (showHud || isRecordingVoice) 108.dp else 22.dp, end = 16.dp)
-                .width(if (showFullHistory) 330.dp else 300.dp)
+                .widthIn(max = if (showFullHistory) 340.dp else 300.dp)
                 .heightIn(max = if (showFullHistory) 260.dp else 200.dp)
         ) {
             LazyColumn(
@@ -400,8 +402,9 @@ fun FullscreenStageWithLiveChat(
             exit = fadeOut() + slideOutVertically { it / 2 },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 14.dp, bottom = 70.dp)
-                .width(320.dp)
+                .padding(horizontal = 14.dp)
+                .padding(bottom = 70.dp)
+                .widthIn(max = 320.dp)
         ) {
             Surface(
                 color = Color(0xEB18181B),
@@ -494,7 +497,9 @@ fun FullscreenStageWithLiveChat(
                             onCancel = onCancelRecordVoice,
                             onSend = onStopSendVoice,
                             compact = true,
-                            modifier = Modifier.width(280.dp)
+                            modifier = Modifier
+                                .weight(1f)
+                                .widthIn(max = 340.dp)
                         )
                     } else {
                         IconButton(onClick = { wakeHud(); onSeekRelative(-10_000L) }) {
@@ -545,9 +550,10 @@ fun FullscreenStageWithLiveChat(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "Reply",
+                                    text = stringResource(R.string.fs_reply),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = Color.White.copy(alpha = 0.92f)
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -603,6 +609,7 @@ fun FullscreenStageWithLiveChat(
         // Translucent Floating Popup Composer with Built-In Custom EN / AR / 123 Keyboard
         if (showQuickComposerDialog) {
             PopupQuickComposerDialog(
+                defaultKbLangCode = defaultKbLangCode,
                 onDismiss = {
                     showQuickComposerDialog = false
                     lastInteractMs = System.currentTimeMillis()
@@ -657,7 +664,7 @@ private fun LiveBroadcastBubble(
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
-            text = if (isSelf) "You" else msg.senderName,
+            text = if (isSelf) stringResource(R.string.chat_you) else msg.senderName,
             style = MaterialTheme.typography.labelSmall.copy(shadow = textShadow),
             color = authorColor,
             fontWeight = FontWeight.Bold
@@ -689,13 +696,16 @@ private enum class CustomKbLang { EN, AR, NUM }
 
 @Composable
 private fun PopupQuickComposerDialog(
+    defaultKbLangCode: String = "en",
     onDismiss: () -> Unit,
     onSendText: (String) -> Unit,
     onSendSticker: (PhaseSyncSticker) -> Unit
 ) {
     var draft by remember { mutableStateOf("") }
     var showCustomKb by remember { mutableStateOf(true) }
-    var kbLang by remember { mutableStateOf(CustomKbLang.EN) }
+    var kbLang by remember(defaultKbLangCode) {
+        mutableStateOf(if (defaultKbLangCode == "ar") CustomKbLang.AR else CustomKbLang.EN)
+    }
     var kbShift by remember { mutableStateOf(false) }
     val quickPhrases = listOf("Whoa", "Pause?", "Haha", "Wait up", "10/10")
 
@@ -781,7 +791,7 @@ private fun PopupQuickComposerDialog(
                             IconButton(onClick = { showCustomKb = !showCustomKb }) {
                                 Icon(
                                     imageVector = Icons.Outlined.Keyboard,
-                                    contentDescription = "Toggle custom keyboard",
+                                    contentDescription = stringResource(R.string.cd_toggle_keyboard),
                                     tint = if (showCustomKb) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.7f),
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -789,7 +799,7 @@ private fun PopupQuickComposerDialog(
                             IconButton(onClick = onDismiss) {
                                 Icon(
                                     imageVector = Icons.Outlined.Close,
-                                    contentDescription = "Close reply",
+                                    contentDescription = stringResource(R.string.cd_close_reply),
                                     tint = Color.White.copy(alpha = 0.85f),
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -805,7 +815,12 @@ private fun PopupQuickComposerDialog(
                         OutlinedTextField(
                             value = draft,
                             onValueChange = { draft = it.take(500) },
-                            placeholder = { Text("Write a message...", color = Color.White.copy(alpha = 0.45f)) },
+                            placeholder = {
+                                Text(
+                                    text = stringResource(R.string.fs_write_placeholder),
+                                    color = Color.White.copy(alpha = 0.45f)
+                                )
+                            },
                             textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFFF2F1ED)),
                             singleLine = true,
                             readOnly = showCustomKb,
@@ -949,14 +964,19 @@ private fun CustomVirtualKeyboard(
                 }
             }
             KbKey(
-                label = if (lang == CustomKbLang.AR) "مسافة" else "Space",
+                label = stringResource(R.string.fs_space),
                 modifier = Modifier.weight(4f),
                 isFunction = true,
                 onClick = { onKey(" ") }
             )
-            KbKey("Clear", Modifier.weight(1.4f), isFunction = true, onClick = onClear)
             KbKey(
-                label = if (lang == CustomKbLang.AR) "إرسال" else "Send",
+                label = stringResource(R.string.fs_clear),
+                modifier = Modifier.weight(1.5f),
+                isFunction = true,
+                onClick = onClear
+            )
+            KbKey(
+                label = stringResource(R.string.fs_send),
                 modifier = Modifier.weight(1.8f),
                 isPrimary = true,
                 onClick = onSend
@@ -995,13 +1015,14 @@ private fun KbKey(
             .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 2.dp)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 1.dp)) {
             Text(
                 text = label,
                 style = if (isFunction || isPrimary) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
                 fontWeight = if (isPrimary) FontWeight.SemiBold else FontWeight.Medium,
                 color = fg,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Clip
             )
         }
     }

@@ -171,9 +171,10 @@ fun VoiceRecordingBar(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "REC ${formatTimecode(elapsedMs)} / 00:25",
+                text = stringResource(R.string.fs_rec_fmt, formatTimecode(elapsedMs)),
                 style = MonoMicroLabel,
                 color = Color.White,
+                maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
             IconButton(onClick = onSend) {

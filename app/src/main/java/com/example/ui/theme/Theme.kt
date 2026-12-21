@@ -43,15 +43,33 @@ private val CinemaDarkColorScheme = darkColorScheme(
 private val CinemaLightColorScheme = lightColorScheme(
     primary = LabCyan,
     onPrimary = LabSurface,
+    primaryContainer = LabSurfaceHigh,
+    onPrimaryContainer = LabInk,
+    secondary = LockEmerald,
+    onSecondary = LabSurface,
+    secondaryContainer = LabSurfaceHigh,
+    onSecondaryContainer = LabInk,
+    tertiary = DriftAmber,
+    onTertiary = LabInk,
+    tertiaryContainer = LabSurfaceHigh,
+    onTertiaryContainer = LabInk,
     background = LabPaper,
     onBackground = LabInk,
     surface = LabSurface,
     onSurface = LabInk,
     surfaceVariant = LabSurfaceHigh,
     onSurfaceVariant = LabInkSecondary,
+    surfaceContainerLowest = LabPaper,
+    surfaceContainerLow = LabSurface,
+    surfaceContainer = LabSurfaceHigh,
+    surfaceContainerHigh = LabSurfaceHigh,
+    surfaceContainerHighest = LabBorder,
     outline = LabBorder,
+    outlineVariant = LabBorder,
     error = SignalCrimson,
-    onError = LabSurface
+    onError = LabSurface,
+    errorContainer = LabSurfaceHigh,
+    onErrorContainer = SignalCrimson
 )
 
 // Clean matte cinema corners — restrained and tactile

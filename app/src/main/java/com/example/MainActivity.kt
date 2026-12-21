@@ -5,13 +5,19 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -23,9 +29,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.auth.AuthScreen
+import com.example.data.AppSettings
+import com.example.data.AppSettingsStore
 import com.example.data.IncomingMediaIntent
 import com.example.data.RoomRepository
 import com.example.data.SharedMediaIntentParser
+import com.example.data.buildLocalizedConfiguration
+import com.example.data.createLocalizedContext
+import com.example.data.isRtlLanguage
+import com.example.data.resolveEffectiveLanguage
 import com.example.ui.lobby.LobbyScreen
 import com.example.ui.lobby.LobbyViewModel
 import com.example.ui.room.RoomScreen
@@ -47,13 +59,47 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         captureIncomingIntent(intent)
+        val settingsStore = AppSettingsStore(applicationContext)
         setContent {
-            PhaseSyncTheme {
-                val incomingMedia by pendingIncomingMedia.collectAsStateWithLifecycle()
-                AppNavigation(
-                    incomingMedia = incomingMedia,
-                    onConsumeIncomingMedia = { _pendingIncomingMedia.value = null }
-                )
+            val settings by settingsStore.settings.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val darkTheme = when (settings.themeMode) {
+                AppSettings.THEME_LIGHT -> false
+                AppSettings.THEME_SYSTEM -> systemDark
+                else -> true
+            }
+            val baseContext = LocalContext.current
+            val baseConfig = LocalConfiguration.current
+            val effectiveLang = remember(settings.language, baseConfig) {
+                val sysLang = baseConfig.locales.get(0)?.language.orEmpty()
+                resolveEffectiveLanguage(settings.language, sysLang)
+            }
+            val localizedConfig = remember(baseConfig, effectiveLang) {
+                buildLocalizedConfiguration(baseConfig, effectiveLang)
+            }
+            val localizedContext = remember(baseContext, effectiveLang) {
+                createLocalizedContext(baseContext, effectiveLang)
+            }
+            val layoutDirection = if (isRtlLanguage(effectiveLang)) {
+                LayoutDirection.Rtl
+            } else {
+                LayoutDirection.Ltr
+            }
+
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedConfig,
+                LocalLayoutDirection provides layoutDirection
+            ) {
+                PhaseSyncTheme(darkTheme = darkTheme) {
+                    val incomingMedia by pendingIncomingMedia.collectAsStateWithLifecycle()
+                    AppNavigation(
+                        settings = settings,
+                        settingsStore = settingsStore,
+                        incomingMedia = incomingMedia,
+                        onConsumeIncomingMedia = { _pendingIncomingMedia.value = null }
+                    )
+                }
             }
         }
     }
@@ -79,6 +125,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AppNavigation(
+    settings: AppSettings,
+    settingsStore: AppSettingsStore,
     incomingMedia: IncomingMediaIntent? = null,
     onConsumeIncomingMedia: () -> Unit = {}
 ) {
@@ -94,11 +142,17 @@ fun AppNavigation(
 
     val user = currentUser
     if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+        AuthScreen(
+            settings = settings,
+            settingsStore = settingsStore,
+            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+        )
     } else {
         key(user.uid) {
             AuthenticatedNavGraph(
                 currentUserId = user.uid,
+                settings = settings,
+                settingsStore = settingsStore,
                 incomingMedia = incomingMedia,
                 onConsumeIncomingMedia = onConsumeIncomingMedia
             )
@@ -109,6 +163,8 @@ fun AppNavigation(
 @Composable
 private fun AuthenticatedNavGraph(
     currentUserId: String,
+    settings: AppSettings,
+    settingsStore: AppSettingsStore,
     incomingMedia: IncomingMediaIntent?,
     onConsumeIncomingMedia: () -> Unit
 ) {
@@ -131,6 +187,8 @@ private fun AuthenticatedNavGraph(
             )
             LobbyScreen(
                 viewModel = lobbyVm,
+                settings = settings,
+                settingsStore = settingsStore,
                 incomingMedia = incomingMedia,
                 onConsumeIncomingMedia = onConsumeIncomingMedia,
                 onOpenRoom = { roomCode ->
@@ -163,6 +221,8 @@ private fun AuthenticatedNavGraph(
             )
             RoomScreen(
                 viewModel = roomVm,
+                settings = settings,
+                settingsStore = settingsStore,
                 incomingMedia = incomingMedia,
                 onConsumeIncomingMedia = onConsumeIncomingMedia,
                 onBack = { navController.popBackStack() }

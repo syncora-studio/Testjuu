@@ -26,9 +26,10 @@ jobs:
 
       - name: Validate JavaScript module syntax
         run: |
-          node --input-type=module --check < web/config.js
-          node --input-type=module --check < web/app.js
-          echo "Web JS module syntax OK"
+          for f in web/*.js; do
+            node --input-type=module --check < "$f"
+          done
+          echo "All web JS module syntax OK"
 
       - name: Verify Android & Web share identical Firebase project and named DB
         env:
@@ -93,14 +94,16 @@ jobs:
           from pathlib import Path
 
           html = Path("web/index.html").read_text(encoding="utf-8")
-          js = Path("web/app.js").read_text(encoding="utf-8")
-          css = Path("web/styles.css").read_text(encoding="utf-8")
+          js_files = sorted(Path("web").glob("*.js"))
+          js = "\n".join(p.read_text(encoding="utf-8") for p in js_files)
+          css_files = sorted(Path("web").glob("*.css"))
+          css = "\n".join(p.read_text(encoding="utf-8") for p in css_files)
 
           html_ids = set(re.findall(r'\bid="([^"]+)"', html))
           js_refs = set(re.findall(r'\$\("([^"]+)"\)', js))
           missing_ids = sorted(js_refs - html_ids)
           if missing_ids:
-              sys.exit(f"ERROR: DOM IDs referenced in web/app.js missing from web/index.html: {missing_ids}")
+              sys.exit(f"ERROR: DOM IDs referenced in web JS missing from web/index.html: {missing_ids}")
 
           defined_vars = set(re.findall(r'(--[a-zA-Z0-9_-]+)\s*:', css)) | set(re.findall(r'setProperty\(\s*"(--[a-zA-Z0-9_-]+)"', js))
           used_vars = set(re.findall(r'var\((--[a-zA-Z0-9_-]+)', css))
@@ -108,7 +111,7 @@ jobs:
           if missing_vars:
               sys.exit(f"ERROR: CSS vars used but undefined: {missing_vars}")
 
-          print(f"Verified {len(js_refs)} DOM ID references and {len(used_vars)} CSS variables.")
+          print(f"Verified {len(js_refs)} DOM ID references across {len(js_files)} JS files and {len(used_vars)} CSS variables across {len(css_files)} CSS files.")
           PY
 
       - name: Write validation summary
@@ -133,11 +136,11 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Set up JDK 21 (for Firestore Emulator)
+      - name: Set up JDK 25 (for Firestore Emulator)
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
 
       - name: Install emulator & rules test runner (isolated temp dir)
         run: |
@@ -156,6 +159,13 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      version: ${{ steps.publish_release.outputs.version }}
+      build_number: ${{ steps.publish_release.outputs.build_number }}
+      preferred_apk: ${{ steps.publish_release.outputs.preferred_apk }}
+      apk_url: ${{ steps.publish_release.outputs.apk_url }}
+      release_url: ${{ steps.publish_release.outputs.release_url }}
+      updated_at: ${{ steps.publish_release.outputs.updated_at }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -268,9 +278,23 @@ jobs:
       - name: Run Android unit & Robolectric tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon --no-configuration-cache --stacktrace
 
+      - name: Resolve Android release version metadata
+        id: version_meta
+        run: |
+          REF_NAME="${{ github.ref_name }}"
+          RUN_NUMBER="${{ github.run_number }}"
+          if [[ "$REF_NAME" == v* ]]; then
+            VER="${REF_NAME#v}"
+          else
+            VER="1.0.${RUN_NUMBER}"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
       - name: Build Debug APK
         env:
-          APP_BUILD_NUMBER: ${{ github.run_number }}
+          APP_BUILD_NUMBER: ${{ steps.version_meta.outputs.build_number }}
+          APP_VERSION_NAME: ${{ steps.version_meta.outputs.version }}
           TURN_URLS: ${{ secrets.TURN_URLS }}
           TURN_USERNAME: ${{ secrets.TURN_USERNAME }}
           TURN_CREDENTIAL: ${{ secrets.TURN_CREDENTIAL }}
@@ -287,7 +311,8 @@ jobs:
       - name: Build Signed Release APK (when release keystore secrets are configured)
         id: build_release
         env:
-          APP_BUILD_NUMBER: ${{ github.run_number }}
+          APP_BUILD_NUMBER: ${{ steps.version_meta.outputs.build_number }}
+          APP_VERSION_NAME: ${{ steps.version_meta.outputs.version }}
           RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
@@ -300,6 +325,7 @@ jobs:
             echo "built=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          trap 'rm -f my-upload-key.jks' EXIT
           python3 - <<'PY'
           import base64, os
           from pathlib import Path
@@ -317,12 +343,13 @@ jobs:
           if-no-files-found: error
 
       - name: Publish latest APK & version.json to GitHub Releases
+        id: publish_release
         if: success() && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
         env:
           GH_TOKEN: ${{ github.token }}
           REL_BUILT: ${{ steps.build_release.outputs.built }}
-          RUN_NUMBER: ${{ github.run_number }}
-          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ steps.version_meta.outputs.build_number }}
+          VER_NAME: ${{ steps.version_meta.outputs.version }}
           COMMIT_SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
         run: |
@@ -340,28 +367,40 @@ jobs:
           python3 - <<'PY'
           import datetime, json, os
           from pathlib import Path
-          ref = os.environ["REF_NAME"]
-          version = ref.lstrip("v") if ref.startswith("v") else "1.0"
+          version = os.environ["VER_NAME"]
+          build_num = int(os.environ["RUN_NUMBER"])
           repo = os.environ["REPO"]
+          apk_url = f"https://github.com/{repo}/releases/latest/download/{os.environ['PREFERRED_APK']}"
+          release_url = f"https://github.com/{repo}/releases/latest"
+          updated_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
           payload = {
               "version": version,
-              "buildNumber": int(os.environ["RUN_NUMBER"]),
+              "buildNumber": build_num,
               "tag": "latest",
-              "apkUrl": f"https://github.com/{repo}/releases/latest/download/{os.environ['PREFERRED_APK']}",
-              "releaseUrl": f"https://github.com/{repo}/releases/latest",
-              "notes": f"Automated build #{os.environ['RUN_NUMBER']} ({os.environ['COMMIT_SHA'][:7]})",
+              "apkUrl": apk_url,
+              "releaseUrl": release_url,
+              "notes": f"Automated build #{build_num} ({os.environ['COMMIT_SHA'][:7]})",
               "commit": os.environ["COMMIT_SHA"],
-              "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "updatedAt": updated_at,
           }
           Path("version.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+          gh_out = os.environ.get("GITHUB_OUTPUT")
+          if gh_out:
+              with open(gh_out, "a", encoding="utf-8") as f:
+                  f.write(f"version={version}\n")
+                  f.write(f"build_number={build_num}\n")
+                  f.write(f"preferred_apk={os.environ['PREFERRED_APK']}\n")
+                  f.write(f"apk_url={apk_url}\n")
+                  f.write(f"release_url={release_url}\n")
+                  f.write(f"updated_at={updated_at}\n")
           PY
           ASSETS="$ASSETS version.json"
           TAG="latest"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" $ASSETS --clobber
-            gh release edit "$TAG" --title "PhaseSync Latest (Build #${RUN_NUMBER})" --notes "Latest automated Android APK build from commit ${COMMIT_SHA}."
+            gh release edit "$TAG" --title "PhaseSync v${VER_NAME} (Build #${RUN_NUMBER})" --notes "Automated Android APK build from commit ${COMMIT_SHA}."
           else
-            gh release create "$TAG" $ASSETS --title "PhaseSync Latest (Build #${RUN_NUMBER})" --notes "Latest automated Android APK build from commit ${COMMIT_SHA}." --latest
+            gh release create "$TAG" $ASSETS --title "PhaseSync v${VER_NAME} (Build #${RUN_NUMBER})" --notes "Automated Android APK build from commit ${COMMIT_SHA}." --latest
           fi
 
       - name: Write Android build summary
@@ -389,8 +428,8 @@ jobs:
 
   deploy-web:
     name: Deploy Desktop Web to GitHub Pages
-    needs: [validate-web]
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    needs: [validate-web, build-android]
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -474,28 +513,34 @@ jobs:
 
       - name: Stamp live web/version.json metadata
         env:
-          RUN_NUMBER: ${{ github.run_number }}
+          RUN_NUMBER: ${{ needs.build-android.outputs.build_number || github.run_number }}
+          VER_NAME: ${{ needs.build-android.outputs.version }}
+          APK_URL: ${{ needs.build-android.outputs.apk_url }}
+          RELEASE_URL: ${{ needs.build-android.outputs.release_url }}
+          UPDATED_AT: ${{ needs.build-android.outputs.updated_at }}
           REF_NAME: ${{ github.ref_name }}
           COMMIT_SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
-          HAS_RELEASE_KS: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
         run: |
           python3 - <<'PY'
           import datetime, json, os
           from pathlib import Path
           ref = os.environ["REF_NAME"]
-          version = ref.lstrip("v") if ref.startswith("v") else "1.0"
+          build_num = int(os.environ["RUN_NUMBER"])
+          version = os.environ.get("VER_NAME") or (ref.lstrip("v") if ref.startswith("v") else f"1.0.{build_num}")
           repo = os.environ["REPO"]
-          apk_file = "PhaseSync-release.apk" if os.environ["HAS_RELEASE_KS"] == "true" else "PhaseSync-debug.apk"
+          apk_url = os.environ.get("APK_URL") or f"https://github.com/{repo}/releases/latest/download/PhaseSync-debug.apk"
+          release_url = os.environ.get("RELEASE_URL") or f"https://github.com/{repo}/releases/latest"
+          updated_at = os.environ.get("UPDATED_AT") or datetime.datetime.now(datetime.timezone.utc).isoformat()
           payload = {
               "version": version,
-              "buildNumber": int(os.environ["RUN_NUMBER"]),
+              "buildNumber": build_num,
               "tag": "latest",
-              "apkUrl": f"https://github.com/{repo}/releases/latest/download/{apk_file}",
-              "releaseUrl": f"https://github.com/{repo}/releases/latest",
-              "notes": f"Automated build #{os.environ['RUN_NUMBER']} ({os.environ['COMMIT_SHA'][:7]})",
+              "apkUrl": apk_url,
+              "releaseUrl": release_url,
+              "notes": f"Automated build #{build_num} ({os.environ['COMMIT_SHA'][:7]})",
               "commit": os.environ["COMMIT_SHA"],
-              "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "updatedAt": updated_at,
           }
           Path("web/version.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
           PY

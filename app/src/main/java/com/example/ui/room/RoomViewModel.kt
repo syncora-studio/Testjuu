@@ -559,6 +559,7 @@ class RoomViewModel(
     fun toggleMute() = voiceManager.toggleMute()
     fun toggleDeafen() = voiceManager.toggleDeafen()
     fun toggleSpeakerphone() = voiceManager.toggleSpeakerphone()
+    fun reconnectVoice() = voiceManager.reconnectVoice()
 
     fun clearToast() {
         _toastMessage.value = null

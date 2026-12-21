@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.net.Uri
+import androidx.core.net.toUri
 import java.util.Locale
 
 enum class MediaSourceType(val wire: String) {
@@ -99,7 +100,7 @@ object MediaUrlParser {
         }
 
         val uri = try {
-            Uri.parse(trimmed)
+            trimmed.toUri()
         } catch (_: Exception) {
             return Result.failure(IllegalArgumentException("Invalid URL syntax."))
         }

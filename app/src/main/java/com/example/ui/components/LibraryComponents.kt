@@ -188,13 +188,24 @@ fun LibraryGridPanel(
             ) {
                 Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("ADD", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    text = stringResource(R.string.library_add),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
             }
 
             FilterChip(
                 selected = selectedCategory == null,
                 onClick = { selectedCategory = null },
-                label = { Text("ALL (${items.size})", style = MonoMicroLabel) },
+                label = {
+                    Text(
+                        text = stringResource(R.string.library_all_count, items.size),
+                        style = MonoMicroLabel,
+                        maxLines = 1
+                    )
+                },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                     selectedLabelColor = MaterialTheme.colorScheme.primary
@@ -240,12 +251,16 @@ fun LibraryGridPanel(
                             modifier = Modifier.size(36.dp)
                         )
                         Text(
-                            text = if (items.isEmpty()) "Your Library is empty" else "No items in ${selectedCategory?.label}",
+                            text = if (items.isEmpty()) {
+                                stringResource(R.string.library_empty_title)
+                            } else {
+                                stringResource(R.string.library_empty_cat, selectedCategory?.label.orEmpty())
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Save movies, series, or video links with custom posters for instant co-watching.",
+                            text = stringResource(R.string.library_empty_body),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -257,7 +272,11 @@ fun LibraryGridPanel(
                         ) {
                             Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("ADD MOVIE / VIDEO", style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                text = stringResource(R.string.library_add_cta),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
@@ -388,7 +407,7 @@ private fun LibraryPosterCard(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = "Delete from library",
+                            contentDescription = stringResource(R.string.library_delete_cd),
                             tint = Color.White,
                             modifier = Modifier.size(16.dp)
                         )
@@ -430,7 +449,8 @@ private fun LibraryPosterCard(
                     Text(
                         text = primaryActionLabel,
                         style = MonoMicroLabel,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -441,7 +461,7 @@ private fun LibraryPosterCard(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.PlaylistAdd,
-                            contentDescription = "Add to room queue",
+                            contentDescription = stringResource(R.string.library_queue_cd),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
@@ -493,12 +513,12 @@ fun AddLibraryItemSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Add to Library",
+                text = stringResource(R.string.library_sheet_title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "SAVE MOVIE OR VIDEO WITH COVER POSTER",
+                text = stringResource(R.string.library_sheet_sub),
                 style = MonoMicroLabel,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -520,7 +540,7 @@ fun AddLibraryItemSheet(
                     if (autoPosterPreview.isNotBlank()) {
                         AsyncImage(
                             model = autoPosterPreview,
-                            contentDescription = "Poster preview",
+                            contentDescription = title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -539,18 +559,17 @@ fun AddLibraryItemSheet(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = title.ifBlank { "Untitled Entry" },
+                        text = title.ifBlank { stringResource(R.string.library_untitled) },
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (autoPosterPreview.isNotBlank()) {
-                            "Poster linked · synced across Android & Web"
-                        } else {
-                            "Paste a poster image URL below (or YouTube links auto-fill their cover)."
-                        },
+                        text = stringResource(
+                            if (autoPosterPreview.isNotBlank()) R.string.library_poster_linked
+                            else R.string.library_poster_hint
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -563,8 +582,8 @@ fun AddLibraryItemSheet(
                     title = it.take(120)
                     localError = null
                 },
-                label = { Text("Movie / Video Title") },
-                placeholder = { Text("e.g. Interstellar (2014)") },
+                label = { Text(stringResource(R.string.library_title_label)) },
+                placeholder = { Text(stringResource(R.string.library_title_hint)) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier
@@ -578,7 +597,7 @@ fun AddLibraryItemSheet(
                     mediaUrl = it.take(1000)
                     localError = null
                 },
-                label = { Text("Video URL (YouTube / HLS / MP4)") },
+                label = { Text(stringResource(R.string.library_url_label)) },
                 placeholder = { Text(stringResource(R.string.paste_link_hint), style = MonoReadoutSmall) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.small,
@@ -590,7 +609,7 @@ fun AddLibraryItemSheet(
             OutlinedTextField(
                 value = posterUrl,
                 onValueChange = { posterUrl = it.take(1000) },
-                label = { Text("Poster Image URL (Optional)") },
+                label = { Text(stringResource(R.string.library_poster_label)) },
                 placeholder = { Text("https://.../poster.jpg", style = MonoReadoutSmall) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.small,
@@ -609,7 +628,7 @@ fun AddLibraryItemSheet(
                     FilterChip(
                         selected = category == cat,
                         onClick = { category = cat },
-                        label = { Text(cat.label, style = MonoMicroLabel) },
+                        label = { Text(cat.label, style = MonoMicroLabel, maxLines = 1) },
                         modifier = Modifier.height(48.dp)
                     )
                 }
@@ -618,7 +637,7 @@ fun AddLibraryItemSheet(
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it.take(300) },
-                label = { Text("Note / Year / Episode (Optional)") },
+                label = { Text(stringResource(R.string.library_note_label)) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier
@@ -650,7 +669,11 @@ fun AddLibraryItemSheet(
                     .height(50.dp)
                     .testTag("library_save_button")
             ) {
-                Text("SAVE TO LIBRARY", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    text = stringResource(R.string.library_save),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

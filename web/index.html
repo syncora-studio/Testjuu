@@ -533,6 +533,7 @@
                 <button id="mute-btn" class="btn-outline" type="button">Mute</button>
                 <button id="deafen-btn" class="btn-outline" type="button">Deafen</button>
                 <button id="leave-voice-btn" class="btn-danger" type="button">Leave</button>
+                <button id="reconnect-voice-btn" class="btn-outline voice-reconnect-btn" type="button">Reconnect audio</button>
               </div>
             </div>
 
@@ -632,12 +633,19 @@
     </div>
   </div>
 
+  <div id="network-banner" class="network-banner hidden" role="status" aria-live="polite">
+    <span class="network-dot" aria-hidden="true"></span>
+    <span id="network-banner-text">Connection interrupted — offline mode</span>
+    <button id="network-retry-btn" class="btn-outline btn-compact" type="button">Retry</button>
+  </div>
+
   <div id="update-banner" class="update-banner hidden" role="status" aria-live="polite">
     <span id="update-banner-text">New version available</span>
     <button id="update-reload-btn" class="btn-solid btn-compact" type="button">Reload</button>
     <button id="update-dismiss-btn" class="btn-ghost" type="button" aria-label="Dismiss update notice">Later</button>
   </div>
 
+  <div id="voice-audio-sink" class="hidden" aria-hidden="true"></div>
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="./motion.js" defer></script>

@@ -68,9 +68,9 @@ fun AppUpdateBanner(
                     )
                     Text(
                         text = if (update.buildNumber > 0) {
-                            "UPDATE AVAILABLE · V${update.version} (#${update.buildNumber})"
+                            stringResource(R.string.update_available_title_build, update.version, update.buildNumber)
                         } else {
-                            "UPDATE AVAILABLE · V${update.version}"
+                            stringResource(R.string.update_available_title, update.version)
                         },
                         style = MonoMicroLabel,
                         color = MaterialTheme.colorScheme.secondary,

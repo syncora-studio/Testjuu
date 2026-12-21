@@ -1,0 +1,612 @@
+// Modular WebRTC voice intercom manager for PhaseSync Web
+// Features multi-STUN + TURN config, DOM-attached playsInline audio for mobile browsers,
+// bidirectional ICE restart recovery, and visibility-aware meter throttling.
+import { ICE_CONFIG } from "./config.js";
+
+const MAX_PROCESSED_SIGNALS = 500;
+
+function buildIceServers() {
+  const servers = [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+    { urls: "stun:stun2.l.google.com:19302" },
+    { urls: "stun:stun3.l.google.com:19302" },
+    { urls: "stun:stun4.l.google.com:19302" },
+    { urls: "stun:stun.cloudflare.com:3478" },
+  ];
+  let hasTurn = false;
+  if (ICE_CONFIG && Array.isArray(ICE_CONFIG.turnUrls)) {
+    const validTurnUrls = ICE_CONFIG.turnUrls
+      .map((u) => String(u || "").trim())
+      .filter((u) => /^turns?:/i.test(u));
+    if (validTurnUrls.length > 0) {
+      hasTurn = true;
+      const entry = { urls: validTurnUrls };
+      if (ICE_CONFIG.turnUsername) entry.username = String(ICE_CONFIG.turnUsername);
+      if (ICE_CONFIG.turnCredential) entry.credential = String(ICE_CONFIG.turnCredential);
+      servers.push(entry);
+    }
+  }
+  return { servers, hasTurn };
+}
+
+export function createVoiceIntercom(ctx) {
+  const { $, el, showToast, showErrorBox, safeHttpUrl, getServices, getSession } = ctx;
+  const { servers: iceServers, hasTurn } = buildIceServers();
+
+  let voiceConnected = false;
+  let isJoiningVoice = false;
+  let micMuted = false;
+  let deafened = false;
+  let localStream = null;
+  let localLevel = 0;
+  let audioCtx = null;
+  let analyser = null;
+  let voiceMeterRaf = null;
+  let lastMeterDrawMs = 0;
+  let lastSyncedSpeaking = false;
+  let unsubSignals = null;
+
+  const peerConnections = new Map();
+  const remoteAudios = new Map();
+  const pendingIce = new Map();
+  const iceRestartTimers = new Map();
+  const iceRestartInFlight = new Set();
+  const processedSignals = new Set();
+
+  function getAudioSink() {
+    let sink = $("voice-audio-sink");
+    if (!sink) {
+      sink = document.createElement("div");
+      sink.id = "voice-audio-sink";
+      sink.className = "hidden";
+      document.body.appendChild(sink);
+    }
+    return sink;
+  }
+
+  function connectedPeersLabel() {
+    if (!voiceConnected) return "Off";
+    const count = Array.from(peerConnections.values()).filter(
+      (pc) => pc.connectionState === "connected" || pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed"
+    ).length;
+    return count > 0 ? `Connected · ${count}` : "Waiting for peers";
+  }
+
+  function updateVoiceUi(statusText) {
+    $("voice-card")?.classList.toggle("live", voiceConnected);
+    $("join-voice-btn")?.classList.toggle("hidden", voiceConnected);
+    $("voice-active-controls")?.classList.toggle("hidden", !voiceConnected);
+    const pill = $("voice-status-pill");
+    if (pill) {
+      pill.className = `sync-badge ${voiceConnected ? "emerald" : ""}`;
+      pill.replaceChildren(el("span", "dot"), document.createTextNode(statusText));
+    }
+    const muteBtn = $("mute-btn");
+    if (muteBtn) {
+      muteBtn.textContent = micMuted ? "Unmute" : "Mute";
+      muteBtn.classList.toggle("active-danger", micMuted);
+    }
+    const deafBtn = $("deafen-btn");
+    if (deafBtn) {
+      deafBtn.textContent = deafened ? "Undeafen" : "Deafen";
+      deafBtn.classList.toggle("active-amber", deafened);
+    }
+  }
+
+  async function upsertParticipant(inVoice, muted, deaf, speaking) {
+    const { activeRoomCode, currentUser, displayName, photoUrl } = getSession();
+    const svc = getServices();
+    if (!activeRoomCode || !currentUser || !svc) return;
+    const { db, fsApi } = svc;
+    try {
+      await fsApi.setDoc(fsApi.doc(db, "rooms", activeRoomCode, "participants", currentUser.uid), {
+        userId: currentUser.uid,
+        displayName: displayName(),
+        photoUrl: photoUrl(),
+        inVoice: Boolean(inVoice),
+        micMuted: Boolean(muted),
+        deafened: Boolean(deaf),
+        speaking: Boolean(speaking),
+        lastSeenAt: fsApi.serverTimestamp(),
+      });
+    } catch (err) {
+      console.warn("Participant update error:", err);
+    }
+  }
+
+  function renderParticipants(list) {
+    const { currentUser } = getSession();
+    const label = $("observers-label");
+    if (label) label.textContent = `People (${list.length})`;
+    const host = $("participants-list");
+    if (!host) return;
+    host.replaceChildren();
+    for (const peer of list) {
+      const isSelf = peer.userId === currentUser?.uid;
+      const inVoice = isSelf ? voiceConnected : peer.inVoice;
+      const muted = isSelf ? micMuted : peer.micMuted;
+      const speaking = isSelf ? localLevel > 0.05 && !micMuted : peer.speaking;
+
+      const row = el("div", `peer-row ${inVoice && speaking ? "speaking" : ""}`);
+      const safePhoto = safeHttpUrl(peer.photoUrl || "");
+      if (safePhoto) {
+        const img = el("img", "avatar");
+        img.src = safePhoto;
+        img.alt = peer.displayName;
+        row.appendChild(img);
+      } else {
+        row.appendChild(el("div", "avatar", (peer.displayName || "O").charAt(0).toUpperCase()));
+      }
+
+      const meta = el("div");
+      meta.style.flex = "1";
+      meta.style.minWidth = "0";
+      meta.appendChild(el("div", "", isSelf ? `${peer.displayName} (You)` : peer.displayName)).style.fontSize = "13px";
+      const statusText = !inVoice ? "Text only" : muted ? "Muted" : speaking ? "Speaking" : "In voice";
+      const statusEl = el("div", "meta-label", statusText);
+      statusEl.style.color = !inVoice
+        ? "var(--ink-muted)"
+        : muted
+          ? "var(--accent)"
+          : speaking
+            ? "var(--green)"
+            : "var(--ink-secondary)";
+      meta.appendChild(statusEl);
+      row.appendChild(meta);
+      host.appendChild(row);
+    }
+  }
+
+  async function sendSignal(toUid, signalType, sdp = "", candidate = "", candidateMid = "", candidateIndex = -1) {
+    const { activeRoomCode, currentUser } = getSession();
+    const svc = getServices();
+    if (!activeRoomCode || !currentUser || !svc || toUid === currentUser.uid) return;
+    const { db, fsApi } = svc;
+    await fsApi.addDoc(fsApi.collection(db, "rooms", activeRoomCode, "signals"), {
+      fromUid: currentUser.uid,
+      toUid,
+      signalType,
+      sdp: String(sdp).slice(0, 20000),
+      candidate: String(candidate).slice(0, 4000),
+      candidateMid: String(candidateMid).slice(0, 64),
+      candidateIndex: Number.isInteger(candidateIndex) ? Math.max(-1, Math.min(100, candidateIndex)) : -1,
+      createdAt: fsApi.serverTimestamp(),
+    });
+  }
+
+  function scheduleIceRecovery(remoteUid, delayMs = 1500) {
+    if (!voiceConnected || iceRestartInFlight.has(remoteUid)) return;
+    if (iceRestartTimers.has(remoteUid)) return;
+    const timer = setTimeout(() => {
+      iceRestartTimers.delete(remoteUid);
+      const pc = peerConnections.get(remoteUid);
+      if (!pc || !voiceConnected) return;
+      if (pc.connectionState === "connected" || pc.iceConnectionState === "connected") return;
+      triggerIceRecovery(remoteUid);
+    }, delayMs);
+    iceRestartTimers.set(remoteUid, timer);
+  }
+
+  function clearIceRecoveryTimer(remoteUid) {
+    const t = iceRestartTimers.get(remoteUid);
+    if (t) {
+      clearTimeout(t);
+      iceRestartTimers.delete(remoteUid);
+    }
+  }
+
+  function triggerIceRecovery(remoteUid) {
+    const { currentUser } = getSession();
+    if (!voiceConnected || !currentUser || iceRestartInFlight.has(remoteUid)) return;
+    iceRestartInFlight.add(remoteUid);
+    if (currentUser.uid < remoteUid) {
+      createOffer(remoteUid, true).finally(() => {
+        setTimeout(() => iceRestartInFlight.delete(remoteUid), 2500);
+      });
+    } else {
+      sendSignal(remoteUid, "renegotiate").catch(() => {}).finally(() => {
+        setTimeout(() => iceRestartInFlight.delete(remoteUid), 2500);
+      });
+    }
+  }
+
+  function unlockBlockedAudios() {
+    remoteAudios.forEach((audio) => {
+      if (audio.paused && audio.srcObject) {
+        audio.play().catch(() => {});
+      }
+    });
+  }
+
+  function getOrCreatePeer(remoteUid) {
+    if (peerConnections.has(remoteUid)) return peerConnections.get(remoteUid);
+    const pc = new RTCPeerConnection({
+      iceServers,
+      iceCandidatePoolSize: 4,
+      bundlePolicy: "max-bundle",
+      rtcpMuxPolicy: "require",
+    });
+
+    if (localStream) {
+      localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+    }
+
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate) {
+        sendSignal(
+          remoteUid,
+          "ice",
+          "",
+          ev.candidate.candidate,
+          ev.candidate.sdpMid || "",
+          ev.candidate.sdpMLineIndex ?? -1
+        ).catch(() => {});
+      }
+    };
+
+    pc.ontrack = (ev) => {
+      let audio = remoteAudios.get(remoteUid);
+      if (!audio) {
+        audio = document.createElement("audio");
+        audio.autoplay = true;
+        audio.playsInline = true;
+        audio.muted = deafened;
+        getAudioSink().appendChild(audio);
+        remoteAudios.set(remoteUid, audio);
+      }
+      audio.srcObject = ev.streams?.[0] || new MediaStream([ev.track]);
+      audio.play().catch(() => {
+        showToast("Tap anywhere to unlock incoming voice audio.");
+        document.addEventListener("pointerdown", unlockBlockedAudios, { once: true });
+      });
+    };
+
+    const handleStateTransition = () => {
+      updateVoiceUi(connectedPeersLabel());
+      if (pc.connectionState === "connected" || pc.iceConnectionState === "connected") {
+        clearIceRecoveryTimer(remoteUid);
+        iceRestartInFlight.delete(remoteUid);
+        showErrorBox("voice-error", "");
+      } else if (pc.connectionState === "failed" || pc.iceConnectionState === "failed") {
+        if (!hasTurn) {
+          showErrorBox("voice-error", "Strict NAT/firewall blocked direct audio. Retrying ICE — tap Reconnect if needed.");
+        }
+        scheduleIceRecovery(remoteUid, 1000);
+      } else if (pc.connectionState === "disconnected" || pc.iceConnectionState === "disconnected") {
+        scheduleIceRecovery(remoteUid, 3500);
+      }
+    };
+
+    pc.onconnectionstatechange = handleStateTransition;
+    pc.oniceconnectionstatechange = handleStateTransition;
+
+    peerConnections.set(remoteUid, pc);
+    return pc;
+  }
+
+  async function createOffer(remoteUid, iceRestart = false) {
+    try {
+      const pc = getOrCreatePeer(remoteUid);
+      if (!iceRestart && pc.signalingState !== "stable") return;
+      if (iceRestart && pc.restartIce) {
+        try {
+          pc.restartIce();
+        } catch {}
+      }
+      const offer = await pc.createOffer({
+        offerToReceiveAudio: true,
+        offerToReceiveVideo: false,
+        iceRestart: Boolean(iceRestart),
+      });
+      await pc.setLocalDescription(offer);
+      await sendSignal(remoteUid, "offer", pc.localDescription?.sdp || offer.sdp || "");
+    } catch (err) {
+      console.warn("WebRTC createOffer failed:", err);
+    }
+  }
+
+  function flushIce(remoteUid, pc) {
+    const q = pendingIce.get(remoteUid) || [];
+    pendingIce.delete(remoteUid);
+    for (const c of q) pc.addIceCandidate(c).catch(() => {});
+  }
+
+  function closePeer(uid) {
+    clearIceRecoveryTimer(uid);
+    iceRestartInFlight.delete(uid);
+    const pc = peerConnections.get(uid);
+    if (pc) {
+      pc.close();
+      peerConnections.delete(uid);
+    }
+    const audio = remoteAudios.get(uid);
+    if (audio) {
+      try {
+        audio.pause();
+      } catch {}
+      audio.srcObject = null;
+      audio.remove();
+      remoteAudios.delete(uid);
+    }
+    pendingIce.delete(uid);
+    updateVoiceUi(connectedPeersLabel());
+  }
+
+  async function handleSignal(sig) {
+    const { currentUser } = getSession();
+    const remoteUid = sig.fromUid;
+    if (!remoteUid || remoteUid === currentUser?.uid) return;
+    try {
+      if (sig.signalType === "offer") {
+        const pc = getOrCreatePeer(remoteUid);
+        const offerCollision = pc.signalingState !== "stable";
+        const polite = String(currentUser.uid) > String(remoteUid);
+        if (offerCollision && !polite) return;
+        if (offerCollision) {
+          await pc.setLocalDescription({ type: "rollback" }).catch(() => {});
+        }
+        if (peerConnections.get(remoteUid) !== pc || !voiceConnected) return;
+        await pc.setRemoteDescription({ type: "offer", sdp: sig.sdp });
+        if (peerConnections.get(remoteUid) !== pc || !voiceConnected) return;
+        const ans = await pc.createAnswer();
+        if (peerConnections.get(remoteUid) !== pc || !voiceConnected) return;
+        await pc.setLocalDescription(ans);
+        if (peerConnections.get(remoteUid) !== pc || !voiceConnected) return;
+        await sendSignal(remoteUid, "answer", pc.localDescription?.sdp || ans.sdp || "");
+        flushIce(remoteUid, pc);
+      } else if (sig.signalType === "answer") {
+        const pc = peerConnections.get(remoteUid);
+        if (pc && pc.signalingState === "have-local-offer") {
+          await pc.setRemoteDescription({ type: "answer", sdp: sig.sdp });
+          if (peerConnections.get(remoteUid) !== pc || !voiceConnected) return;
+          flushIce(remoteUid, pc);
+        }
+      } else if (sig.signalType === "ice" && sig.candidate) {
+        const candidateObj = {
+          candidate: sig.candidate,
+          sdpMid: sig.candidateMid || null,
+          sdpMLineIndex: sig.candidateIndex >= 0 ? sig.candidateIndex : 0,
+        };
+        const pc = peerConnections.get(remoteUid);
+        if (pc && pc.remoteDescription) {
+          await pc.addIceCandidate(candidateObj).catch(() => {});
+        } else {
+          const q = pendingIce.get(remoteUid) || [];
+          if (q.length < 64) {
+            q.push(candidateObj);
+            pendingIce.set(remoteUid, q);
+          }
+        }
+      } else if (sig.signalType === "renegotiate") {
+        if (voiceConnected && String(currentUser.uid) < String(remoteUid)) {
+          await createOffer(remoteUid, true);
+        }
+      } else if (sig.signalType === "bye") {
+        closePeer(remoteUid);
+      }
+    } catch (err) {
+      console.warn("WebRTC signal handling error:", err);
+    }
+  }
+
+  function startSignalListener() {
+    if (unsubSignals) unsubSignals();
+    const { activeRoomCode, currentUser } = getSession();
+    const svc = getServices();
+    if (!activeRoomCode || !currentUser || !svc) return;
+    const { db, fsApi } = svc;
+    const sigQ = fsApi.query(
+      fsApi.collection(db, "rooms", activeRoomCode, "signals"),
+      fsApi.where("toUid", "==", currentUser.uid)
+    );
+    unsubSignals = fsApi.onSnapshot(
+      sigQ,
+      (snap) => {
+        snap.docs.forEach((d) => {
+          if (processedSignals.has(d.id)) return;
+          processedSignals.add(d.id);
+          if (processedSignals.size > MAX_PROCESSED_SIGNALS) {
+            const oldest = processedSignals.values().next().value;
+            if (oldest) processedSignals.delete(oldest);
+          }
+          const sig = d.data();
+          handleSignal(sig);
+          fsApi.deleteDoc(fsApi.doc(db, "rooms", activeRoomCode, "signals", d.id)).catch(() => {});
+        });
+      },
+      (err) => {
+        showErrorBox("voice-error", err?.message || "Voice signaling error.");
+      }
+    );
+  }
+
+  function startVoiceMeter() {
+    if (!localStream) return;
+    const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextCtor) return;
+    audioCtx = new AudioContextCtor();
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    const source = audioCtx.createMediaStreamSource(localStream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    source.connect(analyser);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+
+    const tick = (now) => {
+      if (!voiceConnected) {
+        voiceMeterRaf = null;
+        return;
+      }
+      if (document.hidden) {
+        voiceMeterRaf = requestAnimationFrame(tick);
+        return;
+      }
+      // Cap meter updates to ~20fps to preserve mobile battery.
+      if (now - lastMeterDrawMs >= 50) {
+        lastMeterDrawMs = now;
+        const canvas = $("voice-meter-canvas");
+        if (analyser && canvas) {
+          analyser.getByteFrequencyData(data);
+          const avg = data.reduce((s, v) => s + v, 0) / data.length / 255;
+          localLevel = micMuted ? 0 : Math.min(1, avg * 2.4);
+          const speaking = localLevel > 0.05 && !micMuted;
+          if (speaking !== lastSyncedSpeaking && voiceConnected) {
+            lastSyncedSpeaking = speaking;
+            upsertParticipant(true, micMuted, deafened, speaking);
+          }
+
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const w = canvas.clientWidth || 78;
+          const h = canvas.clientHeight || 24;
+          if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+            canvas.width = Math.round(w * dpr);
+            canvas.height = Math.round(h * dpr);
+          }
+          const c2d = canvas.getContext("2d");
+          c2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+          c2d.clearRect(0, 0, w, h);
+          const bars = 12;
+          const gap = 3;
+          const bw = (w - gap * (bars - 1)) / bars;
+          for (let i = 0; i < bars; i++) {
+            const thresh = (i + 1) / bars;
+            const lit = voiceConnected && !micMuted && localLevel >= thresh * 0.65;
+            const bh = h * (0.28 + 0.72 * thresh);
+            c2d.fillStyle =
+              micMuted && i < 3
+                ? "#e54836"
+                : lit && i >= 9
+                  ? "#dca53c"
+                  : lit
+                    ? "#34b26c"
+                    : "#2a2a30";
+            c2d.fillRect(i * (bw + gap), h - bh, bw, bh);
+          }
+        }
+      }
+      voiceMeterRaf = requestAnimationFrame(tick);
+    };
+    voiceMeterRaf = requestAnimationFrame(tick);
+  }
+
+  function syncVoicePeers(participants) {
+    const { currentUser } = getSession();
+    if (!voiceConnected || !currentUser) return;
+    const voiceRemote = new Set(
+      participants.filter((p) => p.inVoice && p.userId && p.userId !== currentUser.uid).map((p) => p.userId)
+    );
+    for (const uid of Array.from(peerConnections.keys())) {
+      if (!voiceRemote.has(uid)) closePeer(uid);
+    }
+    for (const uid of voiceRemote) {
+      if (!peerConnections.has(uid) && currentUser.uid < uid) {
+        createOffer(uid, false);
+      }
+    }
+  }
+
+  function reconnectVoice() {
+    if (!voiceConnected) return;
+    showErrorBox("voice-error", "");
+    updateVoiceUi("Reconnecting...");
+    unlockBlockedAudios();
+    for (const uid of Array.from(peerConnections.keys())) {
+      iceRestartInFlight.delete(uid);
+      triggerIceRecovery(uid);
+    }
+  }
+
+  async function leaveVoice() {
+    const peers = Array.from(peerConnections.keys());
+    if (localStream) {
+      localStream.getTracks().forEach((t) => {
+        t.enabled = false;
+        t.stop();
+      });
+      localStream = null;
+    }
+    for (const uid of peers) {
+      sendSignal(uid, "bye").catch(() => {});
+      closePeer(uid);
+    }
+    if (unsubSignals) {
+      unsubSignals();
+      unsubSignals = null;
+    }
+    processedSignals.clear();
+    if (voiceMeterRaf) {
+      cancelAnimationFrame(voiceMeterRaf);
+      voiceMeterRaf = null;
+    }
+    if (audioCtx) {
+      audioCtx.close().catch(() => {});
+      audioCtx = null;
+      analyser = null;
+    }
+    voiceConnected = false;
+    micMuted = false;
+    deafened = false;
+    localLevel = 0;
+    lastSyncedSpeaking = false;
+    await upsertParticipant(false, false, false, false);
+    updateVoiceUi("Off");
+  }
+
+  function bindUiEvents() {
+    $("join-voice-btn")?.addEventListener("click", async () => {
+      if (voiceConnected || isJoiningVoice) return;
+      if (!navigator.mediaDevices?.getUserMedia) {
+        showErrorBox("voice-error", "Microphone API requires HTTPS or a modern browser.");
+        return;
+      }
+      isJoiningVoice = true;
+      showErrorBox("voice-error", "");
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false,
+        });
+        voiceConnected = true;
+        micMuted = false;
+        deafened = false;
+        updateVoiceUi("Waiting for peers");
+        await upsertParticipant(true, false, false, false);
+        startSignalListener();
+        startVoiceMeter();
+        syncVoicePeers(getSession().getParticipants());
+      } catch (err) {
+        showErrorBox("voice-error", err?.message || "Microphone access denied.");
+      } finally {
+        isJoiningVoice = false;
+      }
+    });
+
+    $("leave-voice-btn")?.addEventListener("click", leaveVoice);
+    $("reconnect-voice-btn")?.addEventListener("click", reconnectVoice);
+    $("mute-btn")?.addEventListener("click", () => {
+      micMuted = !micMuted;
+      localStream?.getAudioTracks().forEach((t) => (t.enabled = !micMuted));
+      upsertParticipant(voiceConnected, micMuted, deafened, false);
+      updateVoiceUi(connectedPeersLabel());
+    });
+    $("deafen-btn")?.addEventListener("click", () => {
+      deafened = !deafened;
+      remoteAudios.forEach((a) => (a.muted = deafened));
+      upsertParticipant(voiceConnected, micMuted, deafened, lastSyncedSpeaking);
+      updateVoiceUi(connectedPeersLabel());
+    });
+  }
+
+  return {
+    bindUiEvents,
+    upsertParticipant,
+    renderParticipants,
+    syncVoicePeers,
+    reconnectVoice,
+    leaveVoice,
+    isConnected: () => voiceConnected,
+  };
+}

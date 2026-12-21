@@ -1,7 +1,7 @@
 package com.example.ui.lobby
 
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -82,13 +84,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.auth.signOut
+import com.example.data.AppSettings
+import com.example.data.AppSettingsStore
 import com.example.data.AppUpdateChecker
 import com.example.data.AppUpdateInfo
 import com.example.data.IncomingMediaIntent
 import com.example.data.MediaSourceType
 import com.example.data.MediaUrlParser
+import com.example.data.NetworkMonitor
 import com.example.data.UiState
 import com.example.data.WatchRoom
+import com.example.data.rememberIsOnline
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
@@ -97,6 +103,8 @@ import com.example.ui.components.AppUpdateBanner
 import com.example.ui.components.CoordinateGridOverlay
 import com.example.ui.components.IncomingMediaBanner
 import com.example.ui.components.LibraryGridPanel
+import com.example.ui.components.OfflineStatusBanner
+import com.example.ui.components.SettingsSheet
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.MonoMicroLabel
 import com.example.ui.theme.MonoReadoutLarge
@@ -108,6 +116,8 @@ import com.google.firebase.auth.auth
 @Composable
 fun LobbyScreen(
     viewModel: LobbyViewModel,
+    settings: AppSettings = AppSettings(),
+    settingsStore: AppSettingsStore? = null,
     incomingMedia: IncomingMediaIntent? = null,
     onConsumeIncomingMedia: () -> Unit = {},
     onOpenRoom: (String) -> Unit
@@ -125,10 +135,15 @@ fun LobbyScreen(
     var activeTab by remember { mutableStateOf(0) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showAddLibrarySheet by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    val isOnline by rememberIsOnline()
+    var retryTick by remember { mutableStateOf(0) }
 
-    LaunchedEffect(Unit) {
-        availableUpdate = AppUpdateChecker.checkForUpdate()
+    LaunchedEffect(isOnline, retryTick) {
+        if (isOnline) {
+            availableUpdate = AppUpdateChecker.checkForUpdate()
+        }
     }
 
     val currentUser = Firebase.auth.currentUser
@@ -136,6 +151,7 @@ fun LobbyScreen(
         ?: currentUser?.email?.substringBefore('@')
         ?: "Observer"
     val photoUrl = currentUser?.photoUrl?.toString()
+    val defaultRoomTitle = stringResource(R.string.room_default_title)
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -163,419 +179,502 @@ fun LobbyScreen(
             }
         }
     ) { innerPadding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .padding(innerPadding)
         ) {
+            val isWide = maxWidth >= 640.dp
+            val isNarrow = maxWidth < 360.dp
 
-            LazyColumn(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 720.dp)
-                    .align(Alignment.TopCenter),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .widthIn(max = 1040.dp)
+                    .align(Alignment.TopCenter)
             ) {
-                // Header bar with profile + sign out
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.headlineLarge,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                            Text(
-                                text = "Screening rooms",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                // Header bar with profile + settings + sign out
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(R.string.lobby_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            if (!photoUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = photoUrl,
-                                    contentDescription = userName,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (!photoUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = photoUrl,
+                                contentDescription = userName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = userName.take(1).uppercase(),
+                                    style = MonoReadoutSmall,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
-                                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = userName.take(1).uppercase(),
-                                        style = MonoReadoutSmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
                             }
+                        }
+                        if (settingsStore != null) {
                             IconButton(
-                                onClick = { signOut(credentialManager, scope) },
-                                modifier = Modifier.testTag("sign_out_button")
+                                onClick = { showSettings = true },
+                                modifier = Modifier.testTag("lobby_settings_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.ExitToApp,
-                                    contentDescription = stringResource(R.string.sign_out),
+                                    imageVector = Icons.Outlined.Settings,
+                                    contentDescription = stringResource(R.string.cd_settings),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
+                        IconButton(
+                            onClick = { signOut(credentialManager, scope) },
+                            modifier = Modifier.testTag("sign_out_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.ExitToApp,
+                                contentDescription = stringResource(R.string.sign_out),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 
-                if (availableUpdate != null) {
-                    val updateInfo = availableUpdate!!
-                    item {
-                        AppUpdateBanner(
-                            update = updateInfo,
-                            onOpenDownload = { info ->
-                                runCatching {
-                                    val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl))
-                                    context.startActivity(viewIntent)
-                                }
-                            },
-                            onDismiss = { availableUpdate = null }
-                        )
-                    }
+                if (!isOnline) {
+                    OfflineStatusBanner(
+                        onRetry = {
+                            if (NetworkMonitor.isCurrentlyOnline(context)) {
+                                retryTick += 1
+                            }
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                }
+
+                availableUpdate?.let { updateInfo ->
+                    AppUpdateBanner(
+                        update = updateInfo,
+                        onOpenDownload = { info ->
+                            runCatching {
+                                val viewIntent = Intent(Intent.ACTION_VIEW, info.downloadUrl.toUri())
+                                context.startActivity(viewIntent)
+                            }
+                        },
+                        onDismiss = { availableUpdate = null },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
                 }
 
                 if (incomingMedia != null) {
-                    item {
-                        IncomingMediaBanner(
-                            incoming = incomingMedia,
-                            primaryLabel = stringResource(R.string.incoming_create_room),
-                            onPrimaryAction = { media ->
-                                viewModel.createRoom(
-                                    title = media.title.take(80).ifBlank { "Shared Watch Party" },
-                                    initialMediaUrl = media.url,
-                                    onCreated = { code ->
-                                        onConsumeIncomingMedia()
-                                        onOpenRoom(code)
-                                    }
-                                )
-                            },
-                            onDismiss = onConsumeIncomingMedia
-                        )
-                    }
+                    IncomingMediaBanner(
+                        incoming = incomingMedia,
+                        primaryLabel = stringResource(R.string.incoming_create_room),
+                        onPrimaryAction = { media ->
+                            viewModel.createRoom(
+                                title = media.title.take(80).ifBlank { defaultRoomTitle },
+                                initialMediaUrl = media.url,
+                                onCreated = { code ->
+                                    onConsumeIncomingMedia()
+                                    onOpenRoom(code)
+                                }
+                            )
+                        },
+                        onDismiss = onConsumeIncomingMedia,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
                 }
 
-                // Segmented Labs | Library Tab Bar
-                item {
-                    SecondaryTabRow(
-                        selectedTabIndex = activeTab,
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.small)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small)
-                    ) {
-                        Tab(
-                            selected = activeTab == 0,
-                            onClick = { activeTab = 0 },
-                            text = { Text("Rooms", style = MaterialTheme.typography.labelLarge) },
-                            modifier = Modifier.testTag("lobby_tab_rooms")
-                        )
-                        Tab(
-                            selected = activeTab == 1,
-                            onClick = { activeTab = 1 },
-                            text = {
-                                Text(
-                                    text = if (libraryItems.isEmpty()) "Library" else "Library (${libraryItems.size})",
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            },
-                            modifier = Modifier.testTag("lobby_tab_library")
-                        )
-                    }
+                // Segmented Rooms | Library Tab Bar
+                SecondaryTabRow(
+                    selectedTabIndex = activeTab,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small)
+                ) {
+                    Tab(
+                        selected = activeTab == 0,
+                        onClick = { activeTab = 0 },
+                        text = {
+                            Text(
+                                text = stringResource(R.string.lobby_tab_rooms),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        modifier = Modifier.testTag("lobby_tab_rooms")
+                    )
+                    Tab(
+                        selected = activeTab == 1,
+                        onClick = { activeTab = 1 },
+                        text = {
+                            Text(
+                                text = if (libraryItems.isEmpty()) {
+                                    stringResource(R.string.lobby_tab_library)
+                                } else {
+                                    stringResource(R.string.lobby_tab_library_count, libraryItems.size)
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        modifier = Modifier.testTag("lobby_tab_library")
+                    )
                 }
 
                 if (activeTab == 1) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(600.dp)
-                        ) {
-                            LibraryGridPanel(
-                                items = libraryItems,
-                                primaryActionLabel = "WATCH",
-                                onAddClick = { showAddLibrarySheet = true },
-                                onPrimaryAction = { item ->
-                                    viewModel.launchRoomFromLibrary(item, onOpenRoom)
-                                },
-                                onDelete = viewModel::deleteLibraryItem
-                            )
-                        }
-                    }
-                }
-
-                // Clean Join By Code Card
-                if (activeTab == 0) item {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = MaterialTheme.shapes.medium,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text(
-                                text = "Join a room",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Enter a 6-character invite code",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    OutlinedTextField(
-                                        value = joinCode,
-                                        onValueChange = { input ->
-                                            joinCode = input.uppercase().filter { it.isLetterOrDigit() }.take(6)
-                                        },
-                                        placeholder = {
-                                            Text(
-                                                text = stringResource(R.string.room_code_hint),
-                                                style = MonoReadoutSmall
-                                            )
-                                        },
-                                        textStyle = MonoReadoutLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(
-                                            capitalization = KeyboardCapitalization.Characters,
-                                            imeAction = ImeAction.Go
-                                        ),
-                                        keyboardActions = KeyboardActions(
-                                            onGo = {
-                                                if (joinCode.length == 6 && !busy) {
-                                                    viewModel.joinRoom(joinCode, onOpenRoom)
-                                                }
-                                            }
-                                        ),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                                        ),
-                                        shape = MaterialTheme.shapes.small,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("join_room_code_input")
-                                    )
-
-                                    Button(
-                                        onClick = { viewModel.joinRoom(joinCode, onOpenRoom) },
-                                        enabled = joinCode.length == 6 && !busy,
-                                        shape = MaterialTheme.shapes.small,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = MaterialTheme.colorScheme.primary,
-                                            contentColor = MaterialTheme.colorScheme.onPrimary
-                                        ),
-                                        modifier = Modifier
-                                            .height(54.dp)
-                                            .testTag("join_room_button")
-                                    ) {
-                                        if (busy) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(18.dp),
-                                                color = MaterialTheme.colorScheme.onPrimary,
-                                                strokeWidth = 2.dp
-                                            )
-                                        } else {
-                                            Text(
-                                                text = stringResource(R.string.join_room),
-                                                style = MaterialTheme.typography.labelLarge
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                        }
-                    }
-                }
-
-                // Error banner
-                if (errorBanner != null) {
-                    item {
-                        Surface(
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            shape = MaterialTheme.shapes.small,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = errorBanner ?: "",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(onClick = { viewModel.clearError() }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Close,
-                                        contentDescription = "Dismiss error",
-                                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Section label
-                if (activeTab == 0) item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Your rooms",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        val count = (roomsState as? UiState.Success)?.data?.size ?: 0
-                        Text(
-                            text = "$count active",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        LibraryGridPanel(
+                            items = libraryItems,
+                            primaryActionLabel = stringResource(R.string.lobby_watch_action),
+                            onAddClick = { showAddLibrarySheet = true },
+                            onPrimaryAction = { item ->
+                                viewModel.launchRoomFromLibrary(item, onOpenRoom)
+                            },
+                            onDelete = viewModel::deleteLibraryItem
                         )
                     }
-                }
-
-                if (activeTab == 0) when (val state = roomsState) {
-                    is UiState.Loading -> {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 48.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(
-                                    color = MaterialTheme.colorScheme.primary,
-                                    strokeWidth = 2.dp
-                                )
-                            }
-                        }
-                    }
-
-                    is UiState.Error -> {
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        // Clean Join By Code Card
                         item {
                             Surface(
-                                color = MaterialTheme.colorScheme.errorContainer,
+                                color = MaterialTheme.colorScheme.surface,
                                 shape = MaterialTheme.shapes.medium,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                             ) {
-                                Text(
-                                    text = state.message,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.padding(16.dp)
-                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.lobby_join_title),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.lobby_join_subtitle),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    val joinInput: @Composable (Modifier) -> Unit = { mod ->
+                                        OutlinedTextField(
+                                            value = joinCode,
+                                            onValueChange = { input ->
+                                                joinCode = input.uppercase().filter { it.isLetterOrDigit() }.take(6)
+                                            },
+                                            placeholder = {
+                                                Text(
+                                                    text = stringResource(R.string.room_code_hint),
+                                                    style = MonoReadoutSmall,
+                                                    maxLines = 1
+                                                )
+                                            },
+                                            textStyle = MonoReadoutLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(
+                                                capitalization = KeyboardCapitalization.Characters,
+                                                imeAction = ImeAction.Go
+                                            ),
+                                            keyboardActions = KeyboardActions(
+                                                onGo = {
+                                                    if (joinCode.length == 6 && !busy) {
+                                                        viewModel.joinRoom(joinCode, onOpenRoom)
+                                                    }
+                                                }
+                                            ),
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                                            ),
+                                            shape = MaterialTheme.shapes.small,
+                                            modifier = mod.testTag("join_room_code_input")
+                                        )
+                                    }
+                                    val joinBtn: @Composable (Modifier) -> Unit = { mod ->
+                                        Button(
+                                            onClick = { viewModel.joinRoom(joinCode, onOpenRoom) },
+                                            enabled = joinCode.length == 6 && !busy,
+                                            shape = MaterialTheme.shapes.small,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                            ),
+                                            modifier = mod
+                                                .height(54.dp)
+                                                .testTag("join_room_button")
+                                        ) {
+                                            if (busy) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(18.dp),
+                                                    color = MaterialTheme.colorScheme.onPrimary,
+                                                    strokeWidth = 2.dp
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = stringResource(R.string.join_room),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    maxLines = 1
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (isNarrow) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            joinInput(Modifier.fillMaxWidth())
+                                            joinBtn(Modifier.fillMaxWidth())
+                                        }
+                                    } else {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            joinInput(Modifier.weight(1f))
+                                            joinBtn(Modifier)
+                                        }
+                                    }
+                                }
                             }
                         }
-                    }
 
-                    is UiState.Success -> {
-                        if (state.data.isEmpty()) {
+                        // Error banner
+                        if (errorBanner != null) {
                             item {
                                 Surface(
-                                    color = MaterialTheme.colorScheme.surface,
-                                    shape = MaterialTheme.shapes.medium,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    shape = MaterialTheme.shapes.small,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
                                 ) {
-                                    Column(
+                                    Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 24.dp, vertical = 36.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                            .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Science,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(36.dp)
-                                        )
                                         Text(
-                                            text = "No rooms yet",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "Start a watch party to stream YouTube or video links in sync with live chat, voice messages, and calls.",
+                                            text = errorBanner ?: "",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.weight(1f)
                                         )
-                                        OutlinedButton(
-                                            onClick = { showCreateDialog = true },
-                                            shape = MaterialTheme.shapes.small,
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                                            modifier = Modifier.testTag("empty_create_room_button")
-                                        ) {
+                                        IconButton(onClick = { viewModel.clearError() }) {
                                             Icon(
-                                                imageVector = Icons.Outlined.Add,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = stringResource(R.string.create_room).uppercase(),
-                                                style = MaterialTheme.typography.labelLarge
+                                                imageVector = Icons.Outlined.Close,
+                                                contentDescription = stringResource(R.string.cd_dismiss_error),
+                                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
                                     }
                                 }
                             }
-                        } else {
-                            items(state.data, key = { it.roomCode }) { room ->
-                                RoomCard(
-                                    room = room,
-                                    isHost = room.hostUid == viewModel.currentUserId,
-                                    onOpen = { onOpenRoom(room.roomCode) },
-                                    onRemove = { viewModel.leaveOrDeleteRoom(room) }
+                        }
+
+                        // Section label
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.lobby_your_rooms),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                val count = (roomsState as? UiState.Success)?.data?.size ?: 0
+                                Text(
+                                    text = stringResource(R.string.lobby_active_count, count),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        when (val state = roomsState) {
+                            is UiState.Loading -> {
+                                item {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 48.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(
+                                            color = MaterialTheme.colorScheme.primary,
+                                            strokeWidth = 2.dp
+                                        )
+                                    }
+                                }
+                            }
+
+                            is UiState.Error -> {
+                                item {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.errorContainer,
+                                        shape = MaterialTheme.shapes.medium,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                                    ) {
+                                        Text(
+                                            text = state.message,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.padding(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            is UiState.Success -> {
+                                if (state.data.isEmpty()) {
+                                    item {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surface,
+                                            shape = MaterialTheme.shapes.medium,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 24.dp, vertical = 36.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Science,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(36.dp)
+                                                )
+                                                Text(
+                                                    text = stringResource(R.string.lobby_no_rooms_title),
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = stringResource(R.string.lobby_no_rooms_body),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                OutlinedButton(
+                                                    onClick = { showCreateDialog = true },
+                                                    shape = MaterialTheme.shapes.small,
+                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                                                    modifier = Modifier
+                                                        .height(48.dp)
+                                                        .testTag("empty_create_room_button")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Add,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = stringResource(R.string.create_room),
+                                                        style = MaterialTheme.typography.labelLarge
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else if (isWide) {
+                                    val rows = state.data.chunked(2)
+                                    items(rows, key = { row -> row.joinToString("_") { it.roomCode } }) { pair ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                        ) {
+                                            pair.forEach { room ->
+                                                Box(modifier = Modifier.weight(1f)) {
+                                                    RoomCard(
+                                                        room = room,
+                                                        isHost = room.hostUid == viewModel.currentUserId,
+                                                        onOpen = { onOpenRoom(room.roomCode) },
+                                                        onRemove = { viewModel.leaveOrDeleteRoom(room) }
+                                                    )
+                                                }
+                                            }
+                                            if (pair.size == 1) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    items(state.data, key = { it.roomCode }) { room ->
+                                        RoomCard(
+                                            room = room,
+                                            isHost = room.hostUid == viewModel.currentUserId,
+                                            onOpen = { onOpenRoom(room.roomCode) },
+                                            onRemove = { viewModel.leaveOrDeleteRoom(room) }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -601,6 +700,15 @@ fun LobbyScreen(
         AddLibraryItemSheet(
             onDismiss = { showAddLibrarySheet = false },
             onSave = viewModel::addLibraryItem
+        )
+    }
+
+    if (showSettings && settingsStore != null) {
+        SettingsSheet(
+            settings = settings,
+            settingsStore = settingsStore,
+            onDismiss = { showSettings = false },
+            onSignOut = { signOut(credentialManager, scope) }
         )
     }
 }
@@ -693,7 +801,7 @@ private fun RoomCard(
                         )
                     }
                     Text(
-                        text = room.mediaTitle.ifBlank { "No stream loaded yet" },
+                        text = room.mediaTitle.ifBlank { stringResource(R.string.lobby_no_stream) },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -704,7 +812,7 @@ private fun RoomCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         StatusPill(
-                            label = if (room.playing) "Playing" else "Paused",
+                            label = stringResource(if (room.playing) R.string.lobby_playing else R.string.lobby_paused),
                             color = if (room.playing) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                             containerColor = if (room.playing) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                             dotActive = room.playing
@@ -724,7 +832,7 @@ private fun RoomCard(
                     ) {
                         Icon(
                             imageVector = if (isHost) Icons.Outlined.DeleteOutline else Icons.AutoMirrored.Outlined.ExitToApp,
-                            contentDescription = if (isHost) "Delete room" else "Leave room",
+                            contentDescription = stringResource(if (isHost) R.string.cd_delete_room else R.string.cd_leave_room),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
@@ -751,13 +859,17 @@ private fun RoomCard(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "${room.memberUids.size} viewer${if (room.memberUids.size == 1) "" else "s"}",
+                        text = if (room.memberUids.size == 1) {
+                            stringResource(R.string.lobby_viewers_one)
+                        } else {
+                            stringResource(R.string.lobby_viewers_many, room.memberUids.size)
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Text(
-                    text = if (isHost) "Host" else "Guest",
+                    text = stringResource(if (isHost) R.string.lobby_host else R.string.lobby_guest),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isHost) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -781,7 +893,7 @@ private fun CreateRoomDialog(
         shape = MaterialTheme.shapes.medium,
         title = {
             Text(
-                text = "Start a Watch Party",
+                text = stringResource(R.string.create_room_title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -791,8 +903,8 @@ private fun CreateRoomDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it.take(80) },
-                    label = { Text("Room Name") },
-                    placeholder = { Text("e.g. Movie Night") },
+                    label = { Text(stringResource(R.string.create_room_name_label)) },
+                    placeholder = { Text(stringResource(R.string.create_room_name_hint)) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier
@@ -802,7 +914,7 @@ private fun CreateRoomDialog(
                 OutlinedTextField(
                     value = mediaUrl,
                     onValueChange = { mediaUrl = it.take(1000) },
-                    label = { Text("Initial Video Link (Optional)") },
+                    label = { Text(stringResource(R.string.create_room_url_label)) },
                     placeholder = {
                         Text(
                             stringResource(R.string.paste_link_hint),
@@ -816,7 +928,7 @@ private fun CreateRoomDialog(
                         .testTag("create_room_url_input")
                 )
                 Text(
-                    text = "Supports YouTube links, HLS (.m3u8), MP4, WebM, and direct HTTP/HTTPS streams.",
+                    text = stringResource(R.string.create_room_helper),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -830,7 +942,7 @@ private fun CreateRoomDialog(
                 modifier = Modifier.testTag("confirm_create_room_button")
             ) {
                 Text(
-                    text = if (busy) "Creating..." else "Create room",
+                    text = stringResource(if (busy) R.string.create_room_busy else R.string.create_room_submit),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -838,7 +950,7 @@ private fun CreateRoomDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.action_cancel), style = MaterialTheme.typography.labelLarge)
             }
         }
     )

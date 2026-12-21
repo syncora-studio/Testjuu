@@ -84,7 +84,8 @@ class VoiceCallManager(
         PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer(),
         PeerConnection.IceServer.builder("stun:stun2.l.google.com:19302").createIceServer(),
         PeerConnection.IceServer.builder("stun:stun3.l.google.com:19302").createIceServer(),
-        PeerConnection.IceServer.builder("stun:stun4.l.google.com:19302").createIceServer()
+        PeerConnection.IceServer.builder("stun:stun4.l.google.com:19302").createIceServer(),
+        PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer()
     ) + configuredTurnIceServers() + extraIceServers
 
     fun joinVoice() {
@@ -210,6 +211,17 @@ class VoiceCallManager(
         val nextSpeaker = !_state.value.speakerOn
         applySpeakerphone(nextSpeaker)
         _state.value = _state.value.copy(speakerOn = nextSpeaker)
+    }
+
+    fun reconnectVoice() {
+        if (!_state.value.connected) return
+        _state.value = _state.value.copy(
+            statusText = "RECONNECTING...",
+            errorMessage = null
+        )
+        peerConnections.keys.toList().forEach { remoteUid ->
+            requestIceRecovery(remoteUid, immediate = true)
+        }
     }
 
     /**
@@ -361,6 +373,10 @@ class VoiceCallManager(
         val rtcConfig = PeerConnection.RTCConfiguration(iceServers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
+            tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.ENABLED
+            bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+            rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
+            iceCandidatePoolSize = 4
         }
 
         var factoryPcRef: PeerConnection? = null
@@ -384,24 +400,24 @@ class VoiceCallManager(
                 val activePc = peerConnections[remoteUid]
                 if (selfPc != null && activePc !== selfPc) return
                 val updated = _state.value.connectedPeerUids.toMutableSet()
+                var nextError = _state.value.errorMessage
                 when (newState) {
                     PeerConnection.PeerConnectionState.CONNECTED -> {
                         updated.add(remoteUid)
                         iceRestartInFlight.remove(remoteUid)
+                        nextError = null
                     }
                     PeerConnection.PeerConnectionState.FAILED -> {
                         updated.remove(remoteUid)
-                        if (selfUid < remoteUid && iceRestartInFlight.putIfAbsent(remoteUid, true) == null) {
-                            scope.launch {
-                                delay(1200L)
-                                if (selfPc != null && peerConnections[remoteUid] === selfPc && _state.value.connected) {
-                                    createAndSendOffer(remoteUid, iceRestart = true)
-                                }
-                                iceRestartInFlight.remove(remoteUid)
-                            }
+                        requestIceRecovery(remoteUid, immediate = false)
+                        if (configuredTurnIceServers().isEmpty()) {
+                            nextError = "Network firewall may block direct P2P voice; retrying ICE..."
                         }
                     }
-                    PeerConnection.PeerConnectionState.DISCONNECTED,
+                    PeerConnection.PeerConnectionState.DISCONNECTED -> {
+                        updated.remove(remoteUid)
+                        requestIceRecovery(remoteUid, immediate = false, delayMs = 3500L)
+                    }
                     PeerConnection.PeerConnectionState.CLOSED -> updated.remove(remoteUid)
                     else -> {}
                 }
@@ -412,7 +428,8 @@ class VoiceCallManager(
                 }
                 _state.value = _state.value.copy(
                     connectedPeerUids = updated,
-                    statusText = label
+                    statusText = label,
+                    errorMessage = nextError
                 )
             }
 
@@ -433,7 +450,19 @@ class VoiceCallManager(
             }
 
             override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
-            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {}
+            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
+                val selfPc = factoryPcRef
+                if (selfPc != null && peerConnections[remoteUid] !== selfPc) return
+                when (state) {
+                    PeerConnection.IceConnectionState.DISCONNECTED -> {
+                        requestIceRecovery(remoteUid, immediate = false, delayMs = 3500L)
+                    }
+                    PeerConnection.IceConnectionState.FAILED -> {
+                        requestIceRecovery(remoteUid, immediate = false, delayMs = 1200L)
+                    }
+                    else -> {}
+                }
+            }
             override fun onIceConnectionReceivingChange(receiving: Boolean) {}
             override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
             override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {}
@@ -451,6 +480,25 @@ class VoiceCallManager(
         peerConnections[remoteUid] = pc
         remoteDescSet[remoteUid] = false
         return pc
+    }
+
+    private fun requestIceRecovery(remoteUid: String, immediate: Boolean, delayMs: Long = 1200L) {
+        if (!_state.value.connected) return
+        val activePc = peerConnections[remoteUid] ?: return
+        if (iceRestartInFlight.putIfAbsent(remoteUid, true) != null) return
+        scope.launch {
+            if (!immediate && delayMs > 0L) delay(delayMs)
+            val stillSame = peerConnections[remoteUid] === activePc && _state.value.connected
+            val state = activePc.connectionState()
+            if (stillSame && (immediate || state != PeerConnection.PeerConnectionState.CONNECTED)) {
+                if (selfUid < remoteUid) {
+                    createAndSendOffer(remoteUid, iceRestart = true)
+                } else {
+                    repository.sendSignal(roomCode, remoteUid, signalType = "renegotiate")
+                }
+            }
+            iceRestartInFlight.remove(remoteUid)
+        }
     }
 
     private fun createAndSendOffer(remoteUid: String, iceRestart: Boolean = false) {
@@ -569,6 +617,12 @@ class VoiceCallManager(
                     if (queue.size < MAX_PENDING_ICE) {
                         queue.add(ice)
                     }
+                }
+            }
+
+            "renegotiate" -> {
+                if (_state.value.connected && selfUid < remoteUid) {
+                    createAndSendOffer(remoteUid, iceRestart = true)
                 }
             }
 

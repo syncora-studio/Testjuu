@@ -31,12 +31,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -66,6 +68,9 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
+import com.example.data.AppSettings
+import com.example.data.AppSettingsStore
+import com.example.ui.components.SettingsSheet
 import com.example.ui.theme.MonoMicroLabel
 import com.example.ui.theme.MonoReadoutSmall
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -204,13 +209,18 @@ fun signOut(
 }
 
 @Composable
-fun AuthScreen(onAuthSuccess: () -> Unit) {
+fun AuthScreen(
+    settings: AppSettings = AppSettings(),
+    settingsStore: AppSettingsStore? = null,
+    onAuthSuccess: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showSettings by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
@@ -261,11 +271,28 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 }
-                Text(
-                    text = "Watch together",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.auth_watch_together),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (settingsStore != null) {
+                        IconButton(
+                            onClick = { showSettings = true },
+                            modifier = Modifier.testTag("auth_settings_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = stringResource(R.string.cd_settings),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
 
             Column(
@@ -274,12 +301,12 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "Press play together, miles apart.",
+                        text = stringResource(R.string.auth_hero_title),
                         style = MaterialTheme.typography.displayMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Shared rooms for YouTube, movies, and streams with synced playback, live auto-fading chat, voice notes, and calls.",
+                        text = stringResource(R.string.auth_hero_body),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -290,20 +317,20 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     EditorialFeatureRow(
                         icon = Icons.Outlined.Sync,
-                        title = "Frame-synced playback",
-                        subtitle = "Stays in step automatically"
+                        title = stringResource(R.string.auth_feat_sync_title),
+                        subtitle = stringResource(R.string.auth_feat_sync_sub)
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     EditorialFeatureRow(
                         icon = Icons.Outlined.Link,
-                        title = "Any video link",
-                        subtitle = "YouTube, HLS, MP4, WebM"
+                        title = stringResource(R.string.auth_feat_link_title),
+                        subtitle = stringResource(R.string.auth_feat_link_sub)
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     EditorialFeatureRow(
                         icon = Icons.Outlined.GraphicEq,
-                        title = "Voice & live overlay",
-                        subtitle = "Calls, voice notes, auto-fading chat"
+                        title = stringResource(R.string.auth_feat_voice_title),
+                        subtitle = stringResource(R.string.auth_feat_voice_sub)
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
@@ -384,13 +411,21 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     }
 
                     Text(
-                        text = "Your rooms, library, and voice stay synced between phone and desktop.",
+                        text = stringResource(R.string.auth_footer_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
+    }
+
+    if (showSettings && settingsStore != null) {
+        SettingsSheet(
+            settings = settings,
+            settingsStore = settingsStore,
+            onDismiss = { showSettings = false }
+        )
     }
 }
 
@@ -405,29 +440,29 @@ private fun EditorialFeatureRow(
             .fillMaxWidth()
             .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface
             )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }

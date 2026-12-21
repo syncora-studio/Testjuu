@@ -19,6 +19,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.data.LocalPlayerTelemetry
 import kotlinx.coroutines.delay
@@ -36,6 +37,7 @@ fun ExoSyncPlayer(
     onUserPlayStateChanged: (playing: Boolean, positionMs: Long, rate: Double) -> Unit,
     onUserSeeked: (positionMs: Long) -> Unit,
     isFullscreen: Boolean = false,
+    fitModeCover: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -206,6 +208,11 @@ fun ExoSyncPlayer(
             PlayerView(ctx).apply {
                 player = exoPlayer
                 useController = !isFullscreen
+                resizeMode = if (fitModeCover) {
+                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                } else {
+                    AspectRatioFrameLayout.RESIZE_MODE_FIT
+                }
                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -220,6 +227,14 @@ fun ExoSyncPlayer(
             }
             if (view.useController == isFullscreen) {
                 view.useController = !isFullscreen
+            }
+            val targetResize = if (fitModeCover) {
+                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            } else {
+                AspectRatioFrameLayout.RESIZE_MODE_FIT
+            }
+            if (view.resizeMode != targetResize) {
+                view.resizeMode = targetResize
             }
         }
     )

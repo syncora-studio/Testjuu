@@ -51,3 +51,16 @@
 @media (prefers-reduced-motion: reduce) {
   .studio-visual, .art-orbit, .art-pulse, .art-wave, .art-device, .art-screen { animation: none !important; transition: none !important; }
 }
+body.in-room-view .studio-visual,
+body.in-room-view .art-orbit,
+body.in-room-view .art-pulse,
+body.in-room-view .art-wave,
+body.in-room-view .art-device,
+body.in-room-view .art-screen,
+body.low-power-mode .art-orbit,
+body.low-power-mode .art-pulse,
+body.low-power-mode .art-wave,
+body.low-power-mode .art-device,
+body.low-power-mode .art-screen {
+  animation-play-state: paused !important;
+}

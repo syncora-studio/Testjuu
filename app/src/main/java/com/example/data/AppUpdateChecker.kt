@@ -1,6 +1,6 @@
 package com.example.data
 
-import android.net.Uri
+import androidx.core.net.toUri
 import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,6 +24,7 @@ data class AppUpdateInfo(
 object AppUpdateChecker {
 
     const val VERSION_FEED_URL = "https://vedir12.github.io/Testjuu/version.json"
+    const val RELEASE_VERSION_FEED_URL = "https://github.com/vedir12/Testjuu/releases/latest/download/version.json"
     const val RELEASES_PAGE_URL = "https://github.com/vedir12/Testjuu/releases/latest"
     private const val ALLOWED_HOST_GITHUB = "github.com"
     private const val ALLOWED_HOST_PAGES = "vedir12.github.io"
@@ -36,31 +37,52 @@ object AppUpdateChecker {
 
     suspend fun checkForUpdate(
         localBuildNumber: Int = BuildConfig.APP_BUILD_NUMBER,
-        localVersionName: String = BuildConfig.VERSION_NAME
+        localVersionName: String = BuildConfig.VERSION_NAME,
+        forceManualCheck: Boolean = false
     ): AppUpdateInfo? = withContext(Dispatchers.IO) {
-        if (localBuildNumber <= 0) {
-            // Skip nagging on unversioned local/dev builds unless a future tagged feed is checked manually.
+        if (!forceManualCheck && localBuildNumber <= 0 && BuildConfig.VERSION_CODE <= 1) {
             return@withContext null
         }
-        try {
-            val req = Request.Builder()
-                .url("$VERSION_FEED_URL?t=${System.currentTimeMillis()}")
-                .header("Cache-Control", "no-cache")
-                .build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext null
-                val body = resp.body?.string()?.takeIf { it.isNotBlank() } ?: return@withContext null
-                parseIfNewer(body, localBuildNumber, localVersionName)
-            }
-        } catch (_: Exception) {
-            null
+        val effectiveLocalBuild = if (localBuildNumber > 0) {
+            localBuildNumber
+        } else if (BuildConfig.VERSION_CODE > 1) {
+            BuildConfig.VERSION_CODE - 1
+        } else {
+            0
         }
+        val ts = System.currentTimeMillis()
+        for (feedUrl in listOf(VERSION_FEED_URL, RELEASE_VERSION_FEED_URL)) {
+            val found = fetchFeed(feedUrl, ts, effectiveLocalBuild, localVersionName, forceManualCheck)
+            if (found != null) return@withContext found
+        }
+        null
+    }
+
+    private fun fetchFeed(
+        feedUrl: String,
+        timestampMs: Long,
+        localBuildNumber: Int,
+        localVersionName: String,
+        forceManualCheck: Boolean
+    ): AppUpdateInfo? = try {
+        val req = Request.Builder()
+            .url("$feedUrl?t=$timestampMs")
+            .header("Cache-Control", "no-cache")
+            .build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            val body = resp.body?.string()?.takeIf { it.isNotBlank() } ?: return null
+            parseIfNewer(body, localBuildNumber, localVersionName, forceManualCheck)
+        }
+    } catch (_: Exception) {
+        null
     }
 
     internal fun parseIfNewer(
         jsonText: String,
         localBuildNumber: Int,
-        localVersionName: String
+        localVersionName: String,
+        forceManualCheck: Boolean = false
     ): AppUpdateInfo? {
         val obj = try {
             JSONObject(jsonText)
@@ -70,7 +92,9 @@ object AppUpdateChecker {
         val remoteBuild = obj.optInt("buildNumber", 0)
         val remoteVersion = obj.optString("version", "").trim().ifBlank { localVersionName }
         val isNewer = when {
-            remoteBuild > 0 && localBuildNumber > 0 -> remoteBuild > localBuildNumber
+            remoteBuild > 0 && localBuildNumber > 0 ->
+                remoteBuild > localBuildNumber || compareSemver(remoteVersion, localVersionName) > 0
+            forceManualCheck && remoteBuild > 0 && localBuildNumber <= 0 -> true
             remoteVersion.isNotBlank() && localVersionName.isNotBlank() ->
                 compareSemver(remoteVersion, localVersionName) > 0
             else -> false
@@ -94,7 +118,7 @@ object AppUpdateChecker {
     internal fun sanitizeAllowedUrl(raw: String): String? {
         if (raw.isBlank()) return null
         val uri = try {
-            Uri.parse(raw)
+            raw.toUri()
         } catch (_: Exception) {
             return null
         }

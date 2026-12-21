@@ -60,3 +60,7 @@
     to { opacity: 1; transform: translateY(0); }
   }
 }
+body.in-room-view .motion-copy,
+body.low-power-mode .motion-copy {
+  animation: none !important;
+}

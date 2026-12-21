@@ -163,7 +163,7 @@ fun ChatPanel(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "TELEMETRY LOG EMPTY · SEND FIRST MESSAGE",
+                            text = stringResource(R.string.chat_empty),
                             style = MonoMicroLabel,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -228,9 +228,16 @@ fun ChatPanel(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (isSelf) "YOU · ${msg.senderName}" else msg.senderName,
+                                text = if (isSelf) {
+                                    "${stringResource(R.string.chat_you)} · ${msg.senderName}"
+                                } else {
+                                    msg.senderName
+                                },
                                 style = MonoMicroLabel,
-                                color = if (isSelf) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                                color = if (isSelf) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
                             msg.createdAt?.toDate()?.let { date ->
                                 Text(
@@ -286,7 +293,7 @@ fun ChatPanel(
                                         modifier = Modifier.size(12.dp)
                                     )
                                     Text(
-                                        text = "JUMP ${formatTimecode(msg.videoPositionMs)}",
+                                        text = stringResource(R.string.chat_jump, formatTimecode(msg.videoPositionMs)),
                                         style = MonoMicroLabel,
                                         color = MaterialTheme.colorScheme.secondary
                                     )
@@ -361,8 +368,14 @@ fun ChatPanel(
                     onValueChange = { draft = it.take(500) },
                     placeholder = {
                         Text(
-                            text = if (attachTs) "Note at ${formatTimecode(currentVideoPositionMs)}..." else "Message room...",
-                            style = MaterialTheme.typography.bodySmall
+                            text = if (attachTs) {
+                                stringResource(R.string.chat_placeholder_ts, formatTimecode(currentVideoPositionMs))
+                            } else {
+                                stringResource(R.string.chat_placeholder)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     textStyle = MaterialTheme.typography.bodyMedium,
@@ -433,6 +446,7 @@ fun VoiceIntercomPanel(
     onToggleMute: () -> Unit,
     onToggleDeafen: () -> Unit,
     onToggleSpeaker: () -> Unit,
+    onReconnectVoice: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -487,7 +501,7 @@ fun VoiceIntercomPanel(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "VOICE INTERCOM // WEBRTC",
+                                text = stringResource(R.string.voice_header),
                                 style = MonoMicroLabel,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -544,20 +558,22 @@ fun VoiceIntercomPanel(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "OPEN VOICE CHANNEL",
+                                text = stringResource(R.string.voice_open_channel),
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
                             )
                         }
                     } else {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             OutlinedButton(
                                 onClick = onToggleMute,
                                 shape = MaterialTheme.shapes.small,
+                                contentPadding = PaddingValues(0.dp),
                                 border = BorderStroke(
                                     1.dp,
                                     if (voiceState.micMuted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
@@ -578,6 +594,7 @@ fun VoiceIntercomPanel(
                             OutlinedButton(
                                 onClick = onToggleDeafen,
                                 shape = MaterialTheme.shapes.small,
+                                contentPadding = PaddingValues(0.dp),
                                 border = BorderStroke(
                                     1.dp,
                                     if (voiceState.deafened) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline
@@ -598,6 +615,7 @@ fun VoiceIntercomPanel(
                             OutlinedButton(
                                 onClick = onToggleSpeaker,
                                 shape = MaterialTheme.shapes.small,
+                                contentPadding = PaddingValues(0.dp),
                                 border = BorderStroke(
                                     1.dp,
                                     if (voiceState.speakerOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
@@ -618,11 +636,13 @@ fun VoiceIntercomPanel(
                             Button(
                                 onClick = onLeaveVoice,
                                 shape = MaterialTheme.shapes.small,
+                                contentPadding = PaddingValues(0.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.error,
                                     contentColor = MaterialTheme.colorScheme.onError
                                 ),
                                 modifier = Modifier
+                                    .weight(1f)
                                     .height(48.dp)
                                     .testTag("leave_voice_button")
                             ) {
@@ -633,6 +653,22 @@ fun VoiceIntercomPanel(
                                 )
                             }
                         }
+                        if (onReconnectVoice != null && (voiceState.errorMessage != null || voiceState.connectedPeerUids.isEmpty())) {
+                            OutlinedButton(
+                                onClick = onReconnectVoice,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("reconnect_voice_button")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.voice_reconnect),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -640,7 +676,7 @@ fun VoiceIntercomPanel(
 
         item {
             Text(
-                text = "OBSERVERS IN LAB (${participants.size})",
+                text = stringResource(R.string.voice_participants, participants.size),
                 style = MonoMicroLabel,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -706,19 +742,21 @@ fun VoiceIntercomPanel(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isSelf) "${peer.displayName} (You)" else peer.displayName,
+                            text = if (isSelf) "${peer.displayName} (${stringResource(R.string.chat_you)})" else peer.displayName,
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = when {
-                                !inVoice -> "TEXT ONLY"
-                                muted -> "VOICE · MIC MUTED"
-                                isSpeaking -> "TRANSMITTING"
-                                else -> "VOICE · OPEN"
-                            },
+                            text = stringResource(
+                                when {
+                                    !inVoice -> R.string.voice_text_only
+                                    muted -> R.string.voice_muted
+                                    isSpeaking -> R.string.voice_speaking
+                                    else -> R.string.voice_open
+                                }
+                            ),
                             style = MonoMicroLabel,
                             color = when {
                                 !inVoice -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -782,8 +820,10 @@ fun QueuePanel(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "LOAD OR QUEUE VIDEO LINK",
-                    style = MaterialTheme.typography.labelLarge
+                    text = stringResource(R.string.queue_add_link),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -797,7 +837,7 @@ fun QueuePanel(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "QUEUE EMPTY · ADD YOUTUBE, HLS, OR MP4 LINKS",
+                        text = stringResource(R.string.queue_empty),
                         style = MonoMicroLabel,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -867,7 +907,7 @@ fun QueuePanel(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.PlayArrow,
-                            contentDescription = "Play queued video",
+                            contentDescription = stringResource(R.string.queue_play_cd),
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -878,7 +918,7 @@ fun QueuePanel(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = "Remove from queue",
+                                contentDescription = stringResource(R.string.queue_remove_cd),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -916,12 +956,12 @@ fun LoadMediaBottomSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Load Video Source",
+                text = stringResource(R.string.load_sheet_title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "PASTE YOUTUBE, HLS (.M3U8), MP4, OR WEBM LINK",
+                text = stringResource(R.string.load_sheet_sub),
                 style = MonoMicroLabel,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -932,7 +972,7 @@ fun LoadMediaBottomSheet(
                     urlInput = it.take(1000)
                     localError = null
                 },
-                label = { Text("Video URL") },
+                label = { Text(stringResource(R.string.load_sheet_url_label)) },
                 placeholder = { Text(stringResource(R.string.paste_link_hint), style = MonoReadoutSmall) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.small,
@@ -944,7 +984,7 @@ fun LoadMediaBottomSheet(
             OutlinedTextField(
                 value = titleInput,
                 onValueChange = { titleInput = it.take(120) },
-                label = { Text("Display Label (Optional)") },
+                label = { Text(stringResource(R.string.load_sheet_title_label)) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier
@@ -981,7 +1021,7 @@ fun LoadMediaBottomSheet(
                 ) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("QUEUE", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.load_sheet_queue), style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
 
                 Button(
@@ -1001,13 +1041,18 @@ fun LoadMediaBottomSheet(
                 ) {
                     Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("LOAD NOW", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = stringResource(R.string.load_sheet_load_now),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
                 }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Text(
-                text = "QUICK OPEN-ACCESS PRESETS",
+                text = stringResource(R.string.load_sheet_presets),
                 style = MonoMicroLabel,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

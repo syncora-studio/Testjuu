@@ -40,11 +40,13 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.Replay10
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Button
@@ -91,20 +93,25 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.AppSettings
+import com.example.data.AppSettingsStore
 import com.example.data.LocalPlayerTelemetry
 import com.example.data.MediaSourceType
 import com.example.data.SyncLockStatus
 import com.example.data.WatchRoom
 import com.example.data.formatDriftMs
 import com.example.data.formatTimecode
+import com.example.data.rememberIsOnline
 import com.example.ui.components.AddLibraryItemSheet
 import com.example.ui.components.CoordinateGridOverlay
 import com.example.ui.components.ExoSyncPlayer
 import com.example.ui.components.LibraryGridPanel
+import com.example.ui.components.OfflineStatusBanner
 import com.example.ui.components.PhaseLockWaveCanvas
 import com.example.data.IncomingMediaIntent
 import com.example.ui.components.IncomingMediaBanner
 import com.example.ui.components.PlayerCommand
+import com.example.ui.components.SettingsSheet
 import com.example.ui.components.StatusPill
 import com.example.ui.components.YouTubeSyncPlayer
 import com.example.ui.theme.MonoMicroLabel
@@ -123,6 +130,8 @@ private fun Context.findActivity(): Activity? {
 @Composable
 fun RoomScreen(
     viewModel: RoomViewModel,
+    settings: AppSettings = AppSettings(),
+    settingsStore: AppSettingsStore? = null,
     incomingMedia: IncomingMediaIntent? = null,
     onConsumeIncomingMedia: () -> Unit = {},
     onBack: () -> Unit
@@ -152,8 +161,30 @@ fun RoomScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     var showLoadSheet by remember { mutableStateOf(false) }
     var showAddLibrarySheet by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var overflowExpanded by remember { mutableStateOf(false) }
     var isFullscreen by remember { mutableStateOf(false) }
-    var showOverlayChat by remember { mutableStateOf(true) }
+    var showOverlayChat by remember(settings.fullscreenLiveChatDefault) {
+        mutableStateOf(settings.fullscreenLiveChatDefault)
+    }
+    val isOnline by rememberIsOnline()
+    var wasOffline by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (!settings.autoSyncDefault && syncLockEnabled) {
+            viewModel.toggleSyncLock()
+        }
+    }
+
+    LaunchedEffect(isOnline) {
+        if (!isOnline) {
+            wasOffline = true
+        } else if (wasOffline) {
+            wasOffline = false
+            viewModel.forceReSync()
+            viewModel.reconnectVoice()
+        }
+    }
 
     // Manage immersive system bars & landscape orientation during fullscreen
     DisposableEffect(isFullscreen, activity) {
@@ -186,6 +217,7 @@ fun RoomScreen(
     }
 
     val shareSubject = stringResource(R.string.share_invite_subject)
+    val shareBody = stringResource(R.string.share_invite_body, viewModel.roomCode)
     val voiceCount = participants.count { it.inVoice }
 
     val sharedVideoStage = remember(viewModel.roomCode) {
@@ -200,6 +232,9 @@ fun RoomScreen(
                 onOpenLoadSheet = { showLoadSheet = true },
                 onEnterFullscreen = { isFullscreen = !slot.isFullscreen },
                 isFullscreen = slot.isFullscreen,
+                adShieldEnabled = slot.adShieldEnabled,
+                preferredQuality = slot.preferredQuality,
+                fitModeCover = slot.fitModeCover,
                 modifier = slot.modifier
             )
         }
@@ -219,6 +254,8 @@ fun RoomScreen(
             recordElapsedMs = voiceRecordElapsedMs,
             voicePlayback = voiceNotePlayback,
             showOverlayChat = showOverlayChat,
+            hudAutoHideMs = settings.hudAutoHideMs,
+            defaultKbLangCode = settings.defaultKbLang,
             onToggleOverlayChat = { showOverlayChat = !showOverlayChat },
             onExitFullscreen = { isFullscreen = false },
             onTelemetry = viewModel::onLocalTelemetry,
@@ -235,7 +272,18 @@ fun RoomScreen(
             onTogglePlayVoice = viewModel::toggleVoiceNotePlayback,
             onOpenLoadSheet = { showLoadSheet = true },
             videoContent = { stageMod ->
-                sharedVideoStage(VideoStageSlotState(true, room, playerCommand, telemetry, stageMod))
+                sharedVideoStage(
+                    VideoStageSlotState(
+                        isFullscreen = true,
+                        room = room,
+                        command = playerCommand,
+                        telemetry = telemetry,
+                        adShieldEnabled = settings.adShieldEnabled,
+                        preferredQuality = settings.preferredQuality,
+                        fitModeCover = settings.fitModeCover,
+                        modifier = stageMod
+                    )
+                )
             }
         )
         if (showLoadSheet) {
@@ -246,11 +294,15 @@ fun RoomScreen(
             )
         }
     } else {
-        Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isCompactTopBar = maxWidth < 540.dp
+            val isSideBySide = maxWidth >= 840.dp || (maxWidth >= 600.dp && maxHeight < 520.dp)
+
+            Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -271,15 +323,17 @@ fun RoomScreen(
                 title = {
                     Column {
                         Text(
-                            text = room?.title ?: "Watch Party",
+                            text = room?.title ?: stringResource(R.string.room_default_title),
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "CODE ${viewModel.roomCode} · ${participants.size} WATCHING",
+                            text = stringResource(R.string.room_subtitle_fmt, viewModel.roomCode, participants.size),
                             style = MonoMicroLabel,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 },
@@ -296,38 +350,6 @@ fun RoomScreen(
                         )
                     }
                     IconButton(
-                        onClick = {
-                            clipboard.setText(AnnotatedString(viewModel.roomCode))
-                        },
-                        modifier = Modifier.testTag("copy_room_code_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = stringResource(R.string.cd_copy_code),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, shareSubject)
-                                putExtra(
-                                    Intent.EXTRA_TEXT,
-                                    "Join my PhaseSync Watch Lab using code: ${viewModel.roomCode}"
-                                )
-                            }
-                            context.startActivity(Intent.createChooser(sendIntent, shareSubject))
-                        },
-                        modifier = Modifier.testTag("share_room_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Share,
-                            contentDescription = stringResource(R.string.cd_share_room),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
                         onClick = { showLoadSheet = true },
                         modifier = Modifier.testTag("load_media_button")
                     ) {
@@ -337,6 +359,95 @@ fun RoomScreen(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
+                    }
+                    if (!isCompactTopBar) {
+                        IconButton(
+                            onClick = { clipboard.setText(AnnotatedString(viewModel.roomCode)) },
+                            modifier = Modifier.testTag("copy_room_code_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = stringResource(R.string.cd_copy_code),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, shareSubject)
+                                    putExtra(Intent.EXTRA_TEXT, shareBody)
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, shareSubject))
+                            },
+                            modifier = Modifier.testTag("share_room_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Share,
+                                contentDescription = stringResource(R.string.cd_share_room),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        if (settingsStore != null) {
+                            IconButton(
+                                onClick = { showSettings = true },
+                                modifier = Modifier.testTag("room_settings_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Settings,
+                                    contentDescription = stringResource(R.string.cd_settings),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        Box {
+                            IconButton(
+                                onClick = { overflowExpanded = true },
+                                modifier = Modifier.testTag("room_more_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.MoreVert,
+                                    contentDescription = stringResource(R.string.cd_more_options)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = overflowExpanded,
+                                onDismissRequest = { overflowExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_copy_code)) },
+                                    leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        clipboard.setText(AnnotatedString(viewModel.roomCode))
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_share_invite)) },
+                                    leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, shareSubject)
+                                            putExtra(Intent.EXTRA_TEXT, shareBody)
+                                        }
+                                        context.startActivity(Intent.createChooser(sendIntent, shareSubject))
+                                    }
+                                )
+                                if (settingsStore != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.settings_title)) },
+                                        leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            showSettings = true
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             )
@@ -355,65 +466,79 @@ fun RoomScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = roomError ?: "Error loading room",
+                        text = roomError ?: "",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error
                     )
                     Button(onClick = onBack, shape = MaterialTheme.shapes.small) {
-                        Text("BACK TO LOBBY", style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.room_back_to_lobby), style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
             return@Scaffold
         }
 
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            val isExpanded = maxWidth >= 840.dp
-
-            val playerSection: @Composable (Modifier) -> Unit = { mod ->
-                Column(modifier = mod) {
-                    sharedVideoStage(VideoStageSlotState(false, room, playerCommand, telemetry, Modifier))
-
-                    TelemetryStrip(
+        val playerSection: @Composable (Modifier) -> Unit = { mod ->
+            Column(modifier = mod) {
+                sharedVideoStage(
+                    VideoStageSlotState(
+                        isFullscreen = false,
                         room = room,
+                        command = playerCommand,
                         telemetry = telemetry,
-                        driftMs = driftMs,
-                        syncStatus = syncStatus,
-                        syncLockEnabled = syncLockEnabled,
-                        onForceSync = viewModel::forceReSync,
-                        onToggleSyncLock = viewModel::toggleSyncLock,
-                        onSelectRate = viewModel::setPlaybackRate,
-                        onTogglePlayPause = viewModel::togglePlayPause,
-                        onSeekRelative = viewModel::seekRelative,
-                        onEnterFullscreen = { isFullscreen = true }
+                        adShieldEnabled = settings.adShieldEnabled,
+                        preferredQuality = settings.preferredQuality,
+                        fitModeCover = settings.fitModeCover,
+                        modifier = Modifier
                     )
+                )
 
-                    if (incomingMedia != null) {
-                        IncomingMediaBanner(
-                            incoming = incomingMedia,
-                            primaryLabel = stringResource(R.string.incoming_load_now),
-                            secondaryLabel = stringResource(R.string.incoming_queue),
-                            onPrimaryAction = { media ->
-                                viewModel.loadMediaLink(media.url, media.title)
-                                onConsumeIncomingMedia()
-                            },
-                            onSecondaryAction = { media ->
-                                viewModel.enqueueMediaLink(media.url, media.title)
-                                onConsumeIncomingMedia()
-                            },
-                            onDismiss = onConsumeIncomingMedia,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
+                TelemetryStrip(
+                    room = room,
+                    telemetry = telemetry,
+                    driftMs = driftMs,
+                    syncStatus = syncStatus,
+                    syncLockEnabled = syncLockEnabled,
+                    onForceSync = viewModel::forceReSync,
+                    onToggleSyncLock = viewModel::toggleSyncLock,
+                    onSelectRate = viewModel::setPlaybackRate,
+                    onTogglePlayPause = viewModel::togglePlayPause,
+                    onSeekRelative = viewModel::seekRelative,
+                    onEnterFullscreen = { isFullscreen = true }
+                )
+
+                if (!isOnline) {
+                    OfflineStatusBanner(
+                        onRetry = {
+                            viewModel.forceReSync()
+                            viewModel.reconnectVoice()
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+
+                if (incomingMedia != null) {
+                    IncomingMediaBanner(
+                        incoming = incomingMedia,
+                        primaryLabel = stringResource(R.string.incoming_load_now),
+                        secondaryLabel = stringResource(R.string.incoming_queue),
+                        onPrimaryAction = { media ->
+                            viewModel.loadMediaLink(media.url, media.title)
+                            onConsumeIncomingMedia()
+                        },
+                        onSecondaryAction = { media ->
+                            viewModel.enqueueMediaLink(media.url, media.title)
+                            onConsumeIncomingMedia()
+                        },
+                        onDismiss = onConsumeIncomingMedia,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
                 }
             }
+        }
 
-            val commsSection: @Composable (Modifier) -> Unit = { mod ->
-                Column(modifier = mod) {
+        val commsSection: @Composable (Modifier) -> Unit = { mod ->
+            Column(modifier = mod) {
                     SecondaryTabRow(
                         selectedTabIndex = selectedTab,
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -426,12 +551,17 @@ fun RoomScreen(
                             modifier = Modifier.testTag("tab_chat")
                         ) {
                             Row(
-                                modifier = Modifier.padding(vertical = 12.dp),
+                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Text("CHAT", style = MonoMicroLabel, maxLines = 1)
+                                Text(
+                                    text = stringResource(R.string.room_tab_chat),
+                                    style = MonoMicroLabel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                         Tab(
@@ -440,9 +570,9 @@ fun RoomScreen(
                             modifier = Modifier.testTag("tab_voice")
                         ) {
                             Row(
-                                modifier = Modifier.padding(vertical = 12.dp),
+                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Icon(
                                     Icons.Outlined.GraphicEq,
@@ -451,10 +581,15 @@ fun RoomScreen(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = if (voiceCount > 0) "VC ($voiceCount)" else "VOICE",
+                                    text = if (voiceCount > 0) {
+                                        stringResource(R.string.room_tab_voice_count, voiceCount)
+                                    } else {
+                                        stringResource(R.string.room_tab_voice)
+                                    },
                                     style = MonoMicroLabel,
                                     color = if (voiceState.connected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -464,15 +599,20 @@ fun RoomScreen(
                             modifier = Modifier.testTag("tab_queue")
                         ) {
                             Row(
-                                modifier = Modifier.padding(vertical = 12.dp),
+                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Icon(Icons.Outlined.PlaylistPlay, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Text(
-                                    text = if (queue.isNotEmpty()) "Q (${queue.size})" else "QUEUE",
+                                    text = if (queue.isNotEmpty()) {
+                                        stringResource(R.string.room_tab_queue_count, queue.size)
+                                    } else {
+                                        stringResource(R.string.room_tab_queue)
+                                    },
                                     style = MonoMicroLabel,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -482,12 +622,17 @@ fun RoomScreen(
                             modifier = Modifier.testTag("tab_library")
                         ) {
                             Row(
-                                modifier = Modifier.padding(vertical = 12.dp),
+                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Icon(Icons.Outlined.Movie, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Text("LIB", style = MonoMicroLabel, maxLines = 1)
+                                Text(
+                                    text = stringResource(R.string.room_tab_library),
+                                    style = MonoMicroLabel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -517,7 +662,8 @@ fun RoomScreen(
                                 onLeaveVoice = viewModel::leaveVoice,
                                 onToggleMute = viewModel::toggleMute,
                                 onToggleDeafen = viewModel::toggleDeafen,
-                                onToggleSpeaker = viewModel::toggleSpeakerphone
+                                onToggleSpeaker = viewModel::toggleSpeakerphone,
+                                onReconnectVoice = viewModel::reconnectVoice
                             )
                             2 -> QueuePanel(
                                 queue = queue,
@@ -531,7 +677,7 @@ fun RoomScreen(
                             )
                             3 -> LibraryGridPanel(
                                 items = libraryItems,
-                                primaryActionLabel = "PLAY",
+                                primaryActionLabel = stringResource(R.string.room_play_action),
                                 onAddClick = { showAddLibrarySheet = true },
                                 onPrimaryAction = viewModel::loadFromLibrary,
                                 onSecondaryQueue = viewModel::enqueueFromLibrary,
@@ -542,8 +688,12 @@ fun RoomScreen(
                 }
             }
 
-            if (isExpanded) {
-                Row(modifier = Modifier.fillMaxSize()) {
+            if (isSideBySide) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
                     playerSection(
                         Modifier
                             .weight(1.45f)
@@ -562,7 +712,11 @@ fun RoomScreen(
                     )
                 }
             } else {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
                     playerSection(Modifier.fillMaxWidth())
                     commsSection(
                         Modifier
@@ -572,22 +726,30 @@ fun RoomScreen(
                 }
             }
         }
-    }
+        }
 
-    if (showLoadSheet) {
-        LoadMediaBottomSheet(
-            onDismiss = { showLoadSheet = false },
-            onLoadNow = { url, title -> viewModel.loadMediaLink(url, title) },
-            onAddToQueue = { url, title -> viewModel.enqueueMediaLink(url, title) }
-        )
-    }
+        if (showLoadSheet) {
+            LoadMediaBottomSheet(
+                onDismiss = { showLoadSheet = false },
+                onLoadNow = { url, title -> viewModel.loadMediaLink(url, title) },
+                onAddToQueue = { url, title -> viewModel.enqueueMediaLink(url, title) }
+            )
+        }
 
-    if (showAddLibrarySheet) {
-        AddLibraryItemSheet(
-            onDismiss = { showAddLibrarySheet = false },
-            onSave = viewModel::addLibraryItem
-        )
-    }
+        if (showAddLibrarySheet) {
+            AddLibraryItemSheet(
+                onDismiss = { showAddLibrarySheet = false },
+                onSave = viewModel::addLibraryItem
+            )
+        }
+
+        if (showSettings && settingsStore != null) {
+            SettingsSheet(
+                settings = settings,
+                settingsStore = settingsStore,
+                onDismiss = { showSettings = false }
+            )
+        }
     }
 }
 
@@ -596,6 +758,9 @@ private data class VideoStageSlotState(
     val room: WatchRoom?,
     val command: PlayerCommand?,
     val telemetry: LocalPlayerTelemetry,
+    val adShieldEnabled: Boolean,
+    val preferredQuality: String,
+    val fitModeCover: Boolean,
     val modifier: Modifier
 )
 
@@ -610,6 +775,9 @@ internal fun VideoStage(
     onOpenLoadSheet: () -> Unit,
     onEnterFullscreen: () -> Unit,
     isFullscreen: Boolean = false,
+    adShieldEnabled: Boolean = true,
+    preferredQuality: String = "default",
+    fitModeCover: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val stageMod = if (isFullscreen) {
@@ -634,6 +802,8 @@ internal fun VideoStage(
                     onTelemetry = onTelemetry,
                     onUserPlayStateChanged = onUserPlayStateChanged,
                     onUserSeeked = onUserSeeked,
+                    adShieldEnabled = adShieldEnabled,
+                    preferredQuality = preferredQuality,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -646,6 +816,7 @@ internal fun VideoStage(
                     onUserPlayStateChanged = onUserPlayStateChanged,
                     onUserSeeked = onUserSeeked,
                     isFullscreen = isFullscreen,
+                    fitModeCover = fitModeCover,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -673,7 +844,7 @@ internal fun VideoStage(
                     modifier = Modifier.padding(20.dp)
                 ) {
                     Text(
-                        text = "NO SIGNAL LOADED",
+                        text = stringResource(R.string.room_no_signal),
                         style = MonoReadoutSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -684,7 +855,7 @@ internal fun VideoStage(
                     ) {
                         Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("LOAD VIDEO LINK", style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.room_load_link), style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -764,159 +935,176 @@ private fun TelemetryStrip(
         color = MaterialTheme.colorScheme.surface,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                StatusPill(
-                    label = syncStatus.label,
-                    color = statusColor,
-                    containerColor = statusBg,
-                    dotActive = syncStatus != SyncLockStatus.STANDBY
-                )
-
-                Text(
-                    text = formatDriftMs(driftMs),
-                    style = MonoMicroLabel,
-                    color = statusColor
-                )
-
-                PhaseLockWaveCanvas(
-                    driftMs = driftMs,
-                    isPlaying = telemetry.playing,
-                    status = syncStatus,
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isTight = maxWidth < 380.dp
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(22.dp)
-                )
+                        .fillMaxWidth()
+                        .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    StatusPill(
+                        label = syncStatus.label,
+                        color = statusColor,
+                        containerColor = statusBg,
+                        dotActive = syncStatus != SyncLockStatus.STANDBY
+                    )
 
-                Box {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        shape = MaterialTheme.shapes.extraSmall,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clickable { rateMenuExpanded = true }
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                            .testTag("playback_rate_button")
+                    Text(
+                        text = formatDriftMs(driftMs),
+                        style = MonoMicroLabel,
+                        color = statusColor,
+                        maxLines = 1
+                    )
+
+                    if (!isTight) {
+                        PhaseLockWaveCanvas(
+                            driftMs = driftMs,
+                            isPlaying = telemetry.playing,
+                            status = syncStatus,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(22.dp)
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+
+                    Box {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            shape = MaterialTheme.shapes.extraSmall,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable { rateMenuExpanded = true }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .testTag("playback_rate_button")
+                        ) {
+                            Text(
+                                text = "${room?.playbackRate ?: 1.0}x",
+                                style = MonoMicroLabel,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = rateMenuExpanded,
+                            onDismissRequest = { rateMenuExpanded = false }
+                        ) {
+                            rateOptions.forEach { rate ->
+                                DropdownMenuItem(
+                                    text = { Text("${rate}x", style = MonoReadoutSmall) },
+                                    onClick = {
+                                        rateMenuExpanded = false
+                                        onSelectRate(rate)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onForceSync,
+                        modifier = Modifier.testTag("force_resync_button")
                     ) {
-                        Text(
-                            text = "${room?.playbackRate ?: 1.0}x",
-                            style = MonoMicroLabel,
-                            color = MaterialTheme.colorScheme.onSurface
+                        Icon(
+                            imageVector = Icons.Outlined.Sync,
+                            contentDescription = stringResource(R.string.cd_sync_now),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
-                    DropdownMenu(
-                        expanded = rateMenuExpanded,
-                        onDismissRequest = { rateMenuExpanded = false }
+
+                    IconButton(
+                        onClick = onToggleSyncLock,
+                        modifier = Modifier.testTag("toggle_sync_lock_button")
                     ) {
-                        rateOptions.forEach { rate ->
-                            DropdownMenuItem(
-                                text = { Text("${rate}x", style = MonoReadoutSmall) },
-                                onClick = {
-                                    rateMenuExpanded = false
-                                    onSelectRate(rate)
-                                }
+                        Icon(
+                            imageVector = if (syncLockEnabled) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                            contentDescription = stringResource(
+                                if (syncLockEnabled) R.string.cd_unlock_sync else R.string.cd_lock_sync
+                            ),
+                            tint = if (syncLockEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                // Transport & Timecode Strip
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { onSeekRelative(-10_000L) }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Replay10,
+                                contentDescription = stringResource(R.string.cd_rewind_10),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(onClick = onTogglePlayPause) {
+                            Icon(
+                                imageVector = if (telemetry.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                                contentDescription = stringResource(R.string.cd_play_pause),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        IconButton(onClick = { onSeekRelative(10_000L) }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Forward10,
+                                contentDescription = stringResource(R.string.cd_forward_10),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
-                }
 
-                IconButton(
-                    onClick = onForceSync,
-                    modifier = Modifier.testTag("force_resync_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Sync,
-                        contentDescription = stringResource(R.string.cd_sync_now),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
+                    if (!isTight) {
+                        Text(
+                            text = room?.mediaTitle?.ifBlank { stringResource(R.string.room_awaiting_source) }
+                                ?: stringResource(R.string.room_connecting),
+                            style = MonoMicroLabel,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 6.dp)
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+
+                    Text(
+                        text = "${formatTimecode(telemetry.positionMs, includeTenths = !isTight)} / ${formatTimecode(telemetry.durationMs)}",
+                        style = MonoMicroLabel,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
                     )
-                }
 
-                IconButton(
-                    onClick = onToggleSyncLock,
-                    modifier = Modifier.testTag("toggle_sync_lock_button")
-                ) {
-                    Icon(
-                        imageVector = if (syncLockEnabled) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
-                        contentDescription = if (syncLockEnabled) "Unlock independent playback" else "Lock to room sync",
-                        tint = if (syncLockEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            // Transport & Timecode Strip
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { onSeekRelative(-10_000L) }) {
+                    IconButton(
+                        onClick = onEnterFullscreen,
+                        modifier = Modifier.testTag("telemetry_fullscreen_button")
+                    ) {
                         Icon(
-                            imageVector = Icons.Outlined.Replay10,
-                            contentDescription = stringResource(R.string.cd_rewind_10),
+                            imageVector = Icons.Outlined.Fullscreen,
+                            contentDescription = stringResource(R.string.cd_fullscreen),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    IconButton(onClick = onTogglePlayPause) {
-                        Icon(
-                            imageVector = if (telemetry.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                            contentDescription = stringResource(R.string.cd_play_pause),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    IconButton(onClick = { onSeekRelative(10_000L) }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Forward10,
-                            contentDescription = stringResource(R.string.cd_forward_10),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-
-                Text(
-                    text = room?.mediaTitle?.ifBlank { "Awaiting source..." } ?: "Connecting...",
-                    style = MonoMicroLabel,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 6.dp)
-                )
-
-                Text(
-                    text = "${formatTimecode(telemetry.positionMs, includeTenths = true)} / ${formatTimecode(telemetry.durationMs)}",
-                    style = MonoMicroLabel,
-                    color = MaterialTheme.colorScheme.primary
-                )
-
-                IconButton(
-                    onClick = onEnterFullscreen,
-                    modifier = Modifier.testTag("telemetry_fullscreen_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Fullscreen,
-                        contentDescription = stringResource(R.string.cd_fullscreen),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
                 }
             }
         }

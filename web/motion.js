@@ -5,24 +5,46 @@
   const ctx = canvas.getContext('2d', { alpha: true });
   if (!ctx) return;
   const hero = canvas.parentElement;
+  const authView = document.getElementById('auth-view');
   const preference = matchMedia('(prefers-reduced-motion: reduce)');
-  let paused = preference.matches, width = 0, height = 0, dpr = 1;
+  const saveData = Boolean(navigator.connection?.saveData);
+  const lowCores = (navigator.hardwareConcurrency || 8) <= 4;
+  const lowMem = (navigator.deviceMemory || 8) <= 4;
+  const isLowPower = preference.matches || saveData || lowCores || lowMem;
+  if (isLowPower) document.body.classList.add('low-power-mode');
+
+  let savedPause = null;
+  try {
+    const raw = localStorage.getItem('ps_motion_paused');
+    if (raw === 'true' || raw === 'false') savedPause = raw === 'true';
+  } catch {}
+
+  let paused = savedPause !== null ? savedPause : (preference.matches || saveData);
+  let width = 0, height = 0, dpr = 1;
   let visible = true;
   let time = 0, last = 0, frame = 0, targetX = 0, targetY = 0, tiltX = 0, tiltY = 0;
   const tau = Math.PI * 2;
-  const particles = Array.from({length: 105}, (_, i) => ({
+  const allParticles = Array.from({length: 64}, (_, i) => ({
     angle: i * 2.399963, radius: 1.12 + ((i * 37) % 100) / 110,
     lift: Math.sin(i * 71.3), size: .5 + (i % 4) * .27
   }));
+
+  function isAuthActive() {
+    return !authView || !authView.classList.contains('hidden');
+  }
+
   function resize() {
+    if (!isAuthActive()) return;
     const rect = hero.getBoundingClientRect();
     width = rect.width; height = rect.height;
-    dpr = Math.min(devicePixelRatio || 1, 2);
+    const maxDpr = (isLowPower || width < 700) ? 1.25 : 1.75;
+    dpr = Math.min(devicePixelRatio || 1, maxDpr);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (paused) draw();
   }
+
   function point(t, q) {
     const twist = 2 * t + time * .38;
     const radius = 2.82 + q * .39 * Math.cos(twist);
@@ -40,8 +62,9 @@
     const scale = Math.min(width / (width < 700 ? 6.4 : 7.35), height / 3.75);
     return [width * .5 + xx * scale * perspective, height * (width < 700 ? .70 : .72) + yy * scale * perspective * (width < 700 ? 2.15 : 1)];
   }
+
   function draw() {
-    if (!width || !height) return;
+    if (!width || !height || !isAuthActive()) return;
     ctx.clearRect(0, 0, width, height);
     tiltX += (targetX - tiltX) * .055;
     tiltY += (targetY - tiltY) * .055;
@@ -58,9 +81,10 @@
     gradient.addColorStop(1,'#ffb7cb');
     ctx.globalCompositeOperation = 'lighter';
     ctx.strokeStyle = gradient;
-    // A continuous surface woven from fine, independently projected strands.
-    const strands = width < 700 ? 38 : 76;
-    const segments = 190;
+
+    const compact = isLowPower || width < 700;
+    const strands = compact ? 18 : 42;
+    const segments = compact ? 88 : 132;
     for (let j = 0; j < strands; j++) {
       const q = -1 + 2*j/(strands-1);
       ctx.beginPath();
@@ -69,23 +93,28 @@
         const [x,y] = point(t,q);
         if (k === 0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
       }
-      ctx.globalAlpha = .32 + .27 * Math.pow(Math.abs(q), 5);
-      ctx.lineWidth = .7;
+      ctx.globalAlpha = .34 + .28 * Math.pow(Math.abs(q), 4);
+      ctx.lineWidth = compact ? .85 : .75;
       ctx.stroke();
     }
-    // Bright edges give the ribbon a soft, luminous outline.
     for (const q of [-1,1]) {
       ctx.beginPath();
       for (let k=0;k<=segments;k++) {
         const [x,y] = point(tau*k/segments,q);
         if (!k) ctx.moveTo(x,y); else ctx.lineTo(x,y);
       }
-      ctx.globalAlpha = .45; ctx.lineWidth = 1.1;
-      ctx.shadowColor = '#aa8dff'; ctx.shadowBlur = 12; ctx.stroke();
-      ctx.shadowBlur = 0;
+      ctx.globalAlpha = .45; ctx.lineWidth = 1.15;
+      if (!compact) {
+        ctx.shadowColor = '#aa8dff';
+        ctx.shadowBlur = 10;
+      }
+      ctx.stroke();
+      if (!compact) ctx.shadowBlur = 0;
     }
     ctx.fillStyle = '#b9c4ff';
-    for (const p of particles) {
+    const particleLimit = compact ? 28 : allParticles.length;
+    for (let i = 0; i < particleLimit; i++) {
+      const p = allParticles[i];
       const t = p.angle + time * .035;
       const [x,y] = point(t, p.lift * p.radius * 2.1);
       const a = .12 + .36 * ( .5 + .5 * Math.sin(p.angle + time * .7));
@@ -94,23 +123,44 @@
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
+
   function tick(stamp) {
-    if (paused || document.hidden || !visible) { frame = 0; last = 0; return; }
-    if (last && stamp-last < 25) { frame = requestAnimationFrame(tick); return; }
-    if (last) time += Math.min((stamp-last)/1000, .06);
-    last = stamp; draw(); frame = requestAnimationFrame(tick);
+    if (paused || document.hidden || !visible || !isAuthActive()) {
+      frame = 0; last = 0; return;
+    }
+    const minIntervalMs = (isLowPower || width < 700) ? 40 : 32;
+    if (last && stamp - last < minIntervalMs) {
+      frame = requestAnimationFrame(tick);
+      return;
+    }
+    if (last) time += Math.min((stamp - last) / 1000, .06);
+    last = stamp;
+    draw();
+    frame = requestAnimationFrame(tick);
   }
+
   function update() {
     toggle.setAttribute('aria-pressed', String(paused));
     toggle.setAttribute('aria-label', paused ? 'Play animation' : 'Pause animation');
-    toggle.querySelector('span').textContent = paused ? '▶' : 'Ⅱ';
+    const span = toggle.querySelector('span');
+    if (span) span.textContent = paused ? '▶' : 'Ⅱ';
     if (frame) cancelAnimationFrame(frame);
     frame = 0; last = 0;
-    if (!paused && !document.hidden && visible) frame = requestAnimationFrame(tick); else draw();
+    if (!paused && !document.hidden && visible && isAuthActive()) {
+      if (!width || !height) resize();
+      frame = requestAnimationFrame(tick);
+    } else if (isAuthActive()) {
+      draw();
+    }
   }
-  toggle.addEventListener('click', () => { paused = !paused; update(); });
+
+  toggle.addEventListener('click', () => {
+    paused = !paused;
+    try { localStorage.setItem('ps_motion_paused', String(paused)); } catch {}
+    update();
+  });
   hero.addEventListener('pointermove', event => {
-    if (event.pointerType === 'touch' || paused) return;
+    if (event.pointerType === 'touch' || paused || !isAuthActive()) return;
     const r = hero.getBoundingClientRect();
     targetX = (event.clientX-r.left)/r.width*2-1;
     targetY = (event.clientY-r.top)/r.height*2-1;
@@ -118,6 +168,13 @@
   hero.addEventListener('pointerleave', () => { targetX = targetY = 0; });
   preference.addEventListener('change', event => { paused = event.matches; update(); });
   document.addEventListener('visibilitychange', update);
+  window.addEventListener('phasesync:viewchange', () => { resize(); update(); });
+  if (authView) {
+    new MutationObserver(() => {
+      if (isAuthActive()) resize();
+      update();
+    }).observe(authView, { attributes: true, attributeFilter: ['class'] });
+  }
   new IntersectionObserver(entries => { visible = entries[0].isIntersecting; update(); }).observe(hero);
   new ResizeObserver(resize).observe(hero);
   resize(); update();
