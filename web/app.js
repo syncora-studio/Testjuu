@@ -101,6 +101,66 @@ const LIVE_MSG_TTL_MS = 8000;
 const MAX_VOICE_NOTE_MS = 25000;
 const MAX_VOICE_DATA_CHARS = 255000;
 
+const BLOCKED_AD_HOSTS = [
+  "doubleclick.net",
+  "googlesyndication.com",
+  "googleadservices.com",
+  "adservice.google.com",
+  "google-analytics.com",
+  "googletagmanager.com",
+  "imasdk.googleapis.com",
+  "ads.youtube.com",
+  "popads.net",
+  "popcash.net",
+  "propellerads.com",
+  "exoclick.com",
+  "adsterra.com",
+  "outbrain.com",
+  "taboola.com",
+  "clickadu.com",
+  "trafficjunky.com",
+  "juicyads.com",
+];
+
+const SHOWCASE_CONTENT = {
+  sync: {
+    img: "./assets/preview-sync.jpg",
+    alt: "Synchronized optical lenses",
+    eyebrow: "Clock Calibration",
+    heading: "Frame-accurate sync across every network.",
+    body: "Adaptive drift compensation keeps desktop browsers and Android phones locked together using lowest-RTT clock offset calibration and gentle playback-rate nudging — no jarring skips.",
+    stats: [
+      { val: "<350ms", lbl: "Lock window" },
+      { val: "±6%", lbl: "Smooth nudge" },
+      { val: "20", lbl: "Max viewers" },
+    ],
+  },
+  voice: {
+    img: "./assets/preview-voice.jpg",
+    alt: "Acoustic waveform sculpture",
+    eyebrow: "Live Voice & Chat",
+    heading: "Speak or react without breaking focus.",
+    body: "Auto-fading broadcast captions, crisp 25-second voice notes, sticker bursts, and full-duplex WebRTC voice rooms keep everyone close while the movie stays front and center.",
+    stats: [
+      { val: "25s", lbl: "Voice notes" },
+      { val: "EN/AR", lbl: "Popup keyboard" },
+      { val: "8s", lbl: "Auto-fade chat" },
+    ],
+  },
+  mobile: {
+    img: "./assets/preview-mobile.jpg",
+    alt: "PhaseSync Android smartphone render",
+    eyebrow: "Native Android",
+    heading: "One screening room in your pocket.",
+    body: "Built with Jetpack Compose, Media3 ExoPlayer, HLS streaming, and an ad-filtered YouTube bridge. Your rooms and saved library sync automatically with the web app.",
+    stats: [
+      { val: "HLS", lbl: "Native playback" },
+      { val: "100%", lbl: "Room parity" },
+      { val: "APK", lbl: "Direct download" },
+    ],
+  },
+};
+
 // --- App State ---
 let currentUser = null;
 let unsubRooms = null;
@@ -134,6 +194,23 @@ let syncStatus = "STANDBY";
 let suppressEventsUntilMs = 0;
 let currentParticipants = [];
 
+// Clean Shield (Ad & Tracker Blocker) state
+let shieldEnabled = (() => {
+  try {
+    return localStorage.getItem("ps_shield_enabled") !== "false";
+  } catch {
+    return true;
+  }
+})();
+let shieldBlockedCount = 0;
+
+// Unified media audio & seek drag state
+let mediaMuted = false;
+let mediaVolume = 100;
+let isSeekingInline = false;
+let isSeekingFs = false;
+let stageClickTimer = null;
+
 // RTT-aware lowest-latency clock-offset calibration
 let serverClockOffsetMs = 0;
 let bestRttMs = Number.POSITIVE_INFINITY;
@@ -163,6 +240,7 @@ let isRecordingVoiceNote = false;
 let activeVoiceAudio = null;
 let playingVoiceMsgId = null;
 let playingVoiceProgress = 0;
+const voiceBlobUrlCache = new Map();
 
 // Video player handles
 let ytApiReady = false;
@@ -291,6 +369,74 @@ function extractYoutubeId(input) {
   return match ? match[1] : null;
 }
 
+function isBlockedAdHost(rawUrl) {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return BLOCKED_AD_HOSTS.some((d) => host === d || host.endsWith(`.${d}`));
+  } catch {
+    return false;
+  }
+}
+
+function stripTrackingParams(urlObj) {
+  const toDelete = [];
+  for (const key of urlObj.searchParams.keys()) {
+    const k = key.toLowerCase();
+    if (
+      k.startsWith("utm_") ||
+      k.startsWith("mc_") ||
+      k === "fbclid" ||
+      k === "gclid" ||
+      k === "si" ||
+      k === "feature" ||
+      k === "ref" ||
+      k === "igshid" ||
+      k === "spm" ||
+      k === "pp" ||
+      k === "ab_channel"
+    ) {
+      toDelete.push(key);
+    }
+  }
+  toDelete.forEach((k) => urlObj.searchParams.delete(k));
+  return toDelete.length;
+}
+
+function updateShieldUi() {
+  const btn = $("shield-toggle-btn");
+  const lbl = $("shield-label");
+  const fsTag = $("fs-shield-pill");
+  if (btn) btn.classList.toggle("active", shieldEnabled);
+  if (lbl) {
+    lbl.textContent = shieldEnabled
+      ? shieldBlockedCount > 0
+        ? `Shield · ${shieldBlockedCount}`
+        : "Shield"
+      : "Shield Off";
+  }
+  if (fsTag) {
+    fsTag.textContent = shieldEnabled
+      ? shieldBlockedCount > 0
+        ? `Shield On (${shieldBlockedCount})`
+        : "Shield On"
+      : "Shield Off";
+    fsTag.classList.toggle("off", !shieldEnabled);
+  }
+}
+
+// Intercept unexpected ad/redirect popups while inside a screening room
+const nativeWindowOpen = window.open.bind(window);
+window.open = function (...args) {
+  const inRoom = !$("room-view")?.classList.contains("hidden");
+  if (inRoom && shieldEnabled) {
+    shieldBlockedCount += 1;
+    updateShieldUi();
+    showToast("Blocked popup window");
+    return null;
+  }
+  return nativeWindowOpen(...args);
+};
+
 function parseMediaUrl(raw, customTitle = "") {
   const trimmed = String(raw || "").trim();
   if (!trimmed) throw new Error("Enter a YouTube or video URL.");
@@ -306,14 +452,27 @@ function parseMediaUrl(raw, customTitle = "") {
   }
   const safe = safeHttpUrl(trimmed);
   if (!safe) throw new Error("Only http:// or https:// video links are supported.");
+  if (shieldEnabled && isBlockedAdHost(safe)) {
+    shieldBlockedCount += 1;
+    updateShieldUi();
+    throw new Error("Blocked known ad or redirect link by Clean Shield.");
+  }
   const urlObj = new URL(safe);
-  const type = urlObj.pathname.toLowerCase().endsWith(".m3u8") || safe.toLowerCase().includes(".m3u8?")
+  if (shieldEnabled) {
+    const stripped = stripTrackingParams(urlObj);
+    if (stripped > 0) {
+      shieldBlockedCount += stripped;
+      updateShieldUi();
+    }
+  }
+  const cleanHref = urlObj.href;
+  const type = urlObj.pathname.toLowerCase().endsWith(".m3u8") || cleanHref.toLowerCase().includes(".m3u8?")
     ? "HLS"
     : "DIRECT";
   const lastSeg = urlObj.pathname.split("/").pop() || urlObj.host;
   const fallback = lastSeg.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim() || urlObj.host;
   return {
-    normalizedUrl: safe,
+    normalizedUrl: cleanHref,
     type,
     youtubeId: "",
     suggestedTitle: (customTitle.trim() || fallback).slice(0, 120),
@@ -356,15 +515,65 @@ function showView(view) {
   $("room-view").classList.toggle("hidden", view !== "room");
 }
 
+// --- Apple-style Showcase Tabs & Shield Toggle ---
+document.querySelectorAll(".showcase-tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const key = btn.dataset.showcase;
+    const data = SHOWCASE_CONTENT[key];
+    if (!data) return;
+    document.querySelectorAll(".showcase-tab").forEach((b) => b.classList.toggle("active", b === btn));
+    const img = $("showcase-img");
+    if (img) {
+      img.src = data.img;
+      img.alt = data.alt;
+    }
+    if ($("showcase-eyebrow")) $("showcase-eyebrow").textContent = data.eyebrow;
+    if ($("showcase-heading")) $("showcase-heading").textContent = data.heading;
+    if ($("showcase-body")) $("showcase-body").textContent = data.body;
+    const stats = $("showcase-stats");
+    if (stats) {
+      stats.replaceChildren();
+      for (const s of data.stats) {
+        const box = el("div");
+        box.appendChild(el("span", "stat-val", s.val));
+        box.appendChild(el("span", "stat-lbl", s.lbl));
+        stats.appendChild(box);
+      }
+    }
+  });
+});
+
+$("shield-toggle-btn")?.addEventListener("click", () => {
+  shieldEnabled = !shieldEnabled;
+  try {
+    localStorage.setItem("ps_shield_enabled", String(shieldEnabled));
+  } catch {}
+  updateShieldUi();
+  showToast(shieldEnabled ? "Clean Shield enabled" : "Clean Shield paused");
+});
+updateShieldUi();
+
 // --- Auth ---
-$("google-signin-btn").addEventListener("click", async () => {
+async function handleStartAuthOrLobby() {
   showErrorBox("auth-error", "");
+  if (currentUser) {
+    openLobby();
+    return;
+  }
   try {
     const provider = new GoogleAuthProvider();
     await signInWithPopup(auth, provider);
   } catch (err) {
     showErrorBox("auth-error", err.message || "Google Sign-In failed.");
   }
+}
+
+$("google-signin-btn").addEventListener("click", handleStartAuthOrLobby);
+$("nav-signin-btn")?.addEventListener("click", handleStartAuthOrLobby);
+$("download-signin-btn")?.addEventListener("click", handleStartAuthOrLobby);
+$("brand-overview-btn")?.addEventListener("click", () => {
+  showView("auth");
+  window.scrollTo({ top: 0, behavior: "smooth" });
 });
 
 $("signout-btn").addEventListener("click", async () => {
@@ -376,6 +585,10 @@ $("signout-btn").addEventListener("click", async () => {
 
 onAuthStateChanged(auth, async (user) => {
   currentUser = user;
+  const navBtn = $("nav-signin-btn");
+  if (navBtn) navBtn.textContent = user ? "Open app" : "Sign in";
+  const heroBtn = $("google-signin-btn");
+  if (heroBtn) heroBtn.textContent = user ? "Open rooms" : "Continue with Google";
   if (!user) {
     cleanupLobby();
     cleanupLibrary();
@@ -971,6 +1184,8 @@ function enterRoom(roomCode) {
   fsComposerOpen = false;
   fsHoveringChrome = false;
   fsSeenTimes.clear();
+  $("messages-list")?.replaceChildren();
+  $("fs-messages-list")?.replaceChildren();
   $("stage-pane").classList.remove("fs-chat-hidden", "fs-history-mode", "fs-hud-idle", "fs-composer-open");
   $("fs-quick-bar").classList.add("hidden");
   $("fs-chat-head").classList.add("hidden");
@@ -1089,6 +1304,7 @@ async function exitRoom() {
     await leaveVoice();
   }
   teardownRoomListeners();
+  clearVoiceBlobCache();
   destroyPlayers();
   activeRoomCode = null;
   activeRoom = null;
@@ -1432,20 +1648,33 @@ async function exitFullscreenMode() {
 
 $("stage-pane").addEventListener("pointermove", bumpFsHudActivity);
 $("stage-pane").addEventListener("pointerdown", bumpFsHudActivity);
-$("fs-wake-zone").addEventListener("pointermove", bumpFsHudActivity);
-$("fs-wake-zone").addEventListener("pointerdown", (e) => {
-  e.stopPropagation();
-  bumpFsHudActivity();
-});
-$("fs-wake-zone-bottom").addEventListener("pointermove", bumpFsHudActivity);
-$("fs-wake-zone-bottom").addEventListener("pointerdown", (e) => {
-  e.stopPropagation();
-  bumpFsHudActivity();
-});
 
-// Never pin controls forever on hover (breaks touch devices & YouTube iframe focus transitions).
+const stageHitLayer = $("stage-hit-layer");
+if (stageHitLayer) {
+  stageHitLayer.addEventListener("pointermove", bumpFsHudActivity);
+  stageHitLayer.addEventListener("click", (e) => {
+    e.stopPropagation();
+    bumpFsHudActivity();
+    if (fsComposerOpen) {
+      closeFsComposer();
+      return;
+    }
+    clearTimeout(stageClickTimer);
+    stageClickTimer = setTimeout(() => {
+      togglePlayPause();
+    }, 210);
+  });
+  stageHitLayer.addEventListener("dblclick", (e) => {
+    e.stopPropagation();
+    clearTimeout(stageClickTimer);
+    if (isFullscreenActive) exitFullscreenMode();
+    else enterFullscreenMode();
+  });
+}
+
+// Never pin controls forever on hover (breaks touch devices & iframe focus transitions).
 // Instead, moving over chrome refreshes the idle timer, and clicking a button blurs it cleanly.
-["fs-hud-top", "fs-wake-dock", "fs-quick-bar"].forEach((id) => {
+["fs-hud-top", "fs-hud-bottom", "fs-wake-dock", "fs-quick-bar"].forEach((id) => {
   const node = $(id);
   if (!node) return;
   node.addEventListener("pointermove", (e) => {
@@ -1602,6 +1831,7 @@ function destroyPlayers() {
   }
   $("yt-player-host").replaceChildren();
   $("yt-player-host").classList.add("hidden");
+  $("stage-hit-layer")?.classList.add("hidden");
   $("empty-stage").classList.remove("hidden");
 }
 
@@ -1616,6 +1846,7 @@ function ensureMediaLoaded(room) {
   if (key === loadedMediaKey) return;
   loadedMediaKey = key;
   $("empty-stage").classList.add("hidden");
+  $("stage-hit-layer")?.classList.remove("hidden");
 
   if (type === "YOUTUBE" && room.youtubeId) {
     if (hlsInstance) {
@@ -1636,10 +1867,23 @@ function ensureMediaLoaded(room) {
     if (ytApiReady && window.YT?.Player) {
       suppressEventsUntilMs = Date.now() + 2000;
       ytPlayer = new window.YT.Player("yt-inner-frame", {
+        host: "https://www.youtube-nocookie.com",
         videoId: room.youtubeId,
-        playerVars: { autoplay: 0, controls: 1, playsinline: 1, rel: 0, modestbranding: 1, fs: 0 },
+        playerVars: {
+          autoplay: 0,
+          controls: 0,
+          playsinline: 1,
+          rel: 0,
+          modestbranding: 1,
+          fs: 0,
+          iv_load_policy: 3,
+          disablekb: 1,
+          cc_load_policy: 0,
+          origin: location.origin,
+        },
         events: {
           onReady: () => {
+            applyMediaVolume();
             if (activeRoom) applyTargetState(activeRoom);
           },
           onStateChange: (ev) => {
@@ -1716,6 +1960,7 @@ function ensureMediaLoaded(room) {
       vid.src = safeUrl;
     }
     vid.onloadedmetadata = () => {
+      applyMediaVolume();
       if (activeRoom) applyTargetState(activeRoom);
     };
   }
@@ -1874,6 +2119,99 @@ function seekRelative(deltaMs) {
   updateTelemetryUi();
 }
 
+function applyMediaVolume() {
+  const vol = Math.max(0, Math.min(100, Math.round(mediaVolume)));
+  const icon = mediaMuted || vol === 0 ? "🔇" : vol < 50 ? "🔉" : "🔊";
+  if ($("mute-media-btn")) $("mute-media-btn").textContent = icon;
+  if ($("fs-mute-btn")) $("fs-mute-btn").textContent = icon;
+  if ($("inline-vol-slider")) $("inline-vol-slider").value = String(mediaMuted ? 0 : vol);
+  if ($("fs-vol-slider")) $("fs-vol-slider").value = String(mediaMuted ? 0 : vol);
+
+  const vid = $("native-video");
+  if (vid) {
+    vid.volume = vol / 100;
+    vid.muted = mediaMuted || vol === 0;
+  }
+  if (ytPlayer) {
+    try {
+      if (mediaMuted || vol === 0) ytPlayer.mute?.();
+      else {
+        ytPlayer.unMute?.();
+        ytPlayer.setVolume?.(vol);
+      }
+    } catch {}
+  }
+}
+
+function seekToPositionMs(targetMs) {
+  if (!activeRoom || activeRoom.mediaType === "NONE") return;
+  const maxPos = localDurMs > 0 ? localDurMs : 86400000;
+  const clamped = Math.max(0, Math.min(maxPos, Math.round(targetMs)));
+  suppressEventsUntilMs = Date.now() + 1200;
+  if (activeRoom.mediaType === "YOUTUBE" && ytPlayer?.seekTo) {
+    ytPlayer.seekTo(clamped / 1000, true);
+  } else {
+    try {
+      $("native-video").currentTime = clamped / 1000;
+    } catch {}
+  }
+  localPosMs = clamped;
+  if (syncLockEnabled) {
+    pushPlaybackState(localPlaying, clamped, Number(activeRoom.playbackRate) || 1.0);
+  }
+  updateTelemetryUi();
+}
+
+function wireSeekSlider(id, setDragging) {
+  const slider = $(id);
+  if (!slider) return;
+  slider.addEventListener("pointerdown", () => {
+    setDragging(true);
+    bumpFsHudActivity();
+  });
+  slider.addEventListener("input", () => {
+    if (localDurMs > 0) {
+      const previewMs = Math.round((Number(slider.value) / 1000) * localDurMs);
+      if ($("fs-time-cur")) $("fs-time-cur").textContent = formatTimecode(previewMs);
+      $("timecode-readout").textContent = `${formatTimecode(previewMs, true)} / ${formatTimecode(localDurMs)}`;
+    }
+    bumpFsHudActivity();
+  });
+  slider.addEventListener("change", () => {
+    setDragging(false);
+    if (localDurMs > 0) {
+      seekToPositionMs((Number(slider.value) / 1000) * localDurMs);
+    }
+    bumpFsHudActivity();
+  });
+  slider.addEventListener("pointerup", () => setDragging(false));
+  slider.addEventListener("pointercancel", () => setDragging(false));
+}
+wireSeekSlider("inline-seek-slider", (v) => { isSeekingInline = v; });
+wireSeekSlider("fs-seek-slider", (v) => { isSeekingFs = v; });
+
+function wireVolumeSlider(id) {
+  const slider = $(id);
+  if (!slider) return;
+  slider.addEventListener("input", () => {
+    mediaVolume = Number(slider.value) || 0;
+    mediaMuted = mediaVolume === 0;
+    applyMediaVolume();
+    bumpFsHudActivity();
+  });
+}
+wireVolumeSlider("inline-vol-slider");
+wireVolumeSlider("fs-vol-slider");
+
+function toggleMediaMute() {
+  mediaMuted = !mediaMuted;
+  if (!mediaMuted && mediaVolume === 0) mediaVolume = 80;
+  applyMediaVolume();
+  bumpFsHudActivity();
+}
+$("mute-media-btn")?.addEventListener("click", toggleMediaMute);
+$("fs-mute-btn")?.addEventListener("click", toggleMediaMute);
+
 $("play-pause-btn").addEventListener("click", togglePlayPause);
 $("fs-play-btn").addEventListener("click", togglePlayPause);
 $("rew-btn").addEventListener("click", () => seekRelative(-10000));
@@ -1991,6 +2329,11 @@ function updateTelemetryUi() {
   $("fs-drift-readout").style.color = driftColor;
 
   $("timecode-readout").textContent = `${formatTimecode(localPosMs, true)} / ${formatTimecode(localDurMs)}`;
+  if ($("fs-time-cur")) $("fs-time-cur").textContent = formatTimecode(localPosMs);
+  if ($("fs-time-dur")) $("fs-time-dur").textContent = formatTimecode(localDurMs);
+  const progress = localDurMs > 0 ? Math.max(0, Math.min(1000, Math.round((localPosMs / localDurMs) * 1000))) : 0;
+  if (!isSeekingInline && $("inline-seek-slider")) $("inline-seek-slider").value = String(progress);
+  if (!isSeekingFs && $("fs-seek-slider")) $("fs-seek-slider").value = String(progress);
   $("play-pause-btn").textContent = localPlaying ? "⏸" : "▶";
   $("fs-play-btn").textContent = localPlaying ? "⏸" : "▶";
 }
@@ -2244,11 +2587,59 @@ function formatShortSec(ms) {
 
 function pickSupportedAudioMime() {
   if (typeof MediaRecorder === "undefined") return "";
-  const candidates = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
+  const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
   for (const c of candidates) {
     if (MediaRecorder.isTypeSupported?.(c)) return c;
   }
   return "";
+}
+
+function normalizeAudioMime(rawMime) {
+  const base = String(rawMime || "audio/webm").split(";")[0].trim().toLowerCase();
+  if (base === "audio/webm" || base === "audio/mp4" || base === "audio/ogg" || base === "audio/mpeg" || base === "audio/wav" || base === "audio/aac") {
+    return base;
+  }
+  return "audio/webm";
+}
+
+function normalizeAudioDataUrl(rawUrl, fallbackMime) {
+  const str = String(rawUrl || "");
+  const commaIdx = str.indexOf(",");
+  if (commaIdx === -1) return str;
+  const base64 = str.slice(commaIdx + 1);
+  const cleanMime = normalizeAudioMime(fallbackMime);
+  return `data:${cleanMime};base64,${base64}`;
+}
+
+function clearVoiceBlobCache() {
+  for (const url of voiceBlobUrlCache.values()) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {}
+  }
+  voiceBlobUrlCache.clear();
+}
+
+function getPlayableVoiceUrl(msg) {
+  const raw = String(msg?.audioData || "");
+  if (!raw.startsWith("data:audio/")) return "";
+  const key = msg.id || raw.slice(0, 64);
+  if (voiceBlobUrlCache.has(key)) return voiceBlobUrlCache.get(key);
+  try {
+    const commaIdx = raw.indexOf(",");
+    if (commaIdx === -1) return raw;
+    const header = raw.slice(5, commaIdx);
+    const mime = normalizeAudioMime(header);
+    const b64 = raw.slice(commaIdx + 1).replace(/\s+/g, "");
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    voiceBlobUrlCache.set(key, blobUrl);
+    return blobUrl;
+  } catch {
+    return raw;
+  }
 }
 
 function setRecordingUi(active, elapsedMs = 0) {
@@ -2265,13 +2656,21 @@ function setRecordingUi(active, elapsedMs = 0) {
 
 async function startVoiceNoteRecording() {
   if (isRecordingVoiceNote || !activeRoomCode || !currentUser) return;
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    showToast("Voice recording is not supported in this browser.");
+    return;
+  }
   try {
     voiceNoteStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
     const mimeType = pickSupportedAudioMime();
-    const opts = { audioBitsPerSecond: 24000 };
+    const opts = { audioBitsPerSecond: 16000 };
     if (mimeType) opts.mimeType = mimeType;
     voiceNoteChunks = [];
-    voiceNoteRecorder = new MediaRecorder(voiceNoteStream, opts);
+    try {
+      voiceNoteRecorder = new MediaRecorder(voiceNoteStream, opts);
+    } catch {
+      voiceNoteRecorder = new MediaRecorder(voiceNoteStream);
+    }
     voiceNoteRecorder.ondataavailable = (ev) => {
       if (ev.data && ev.data.size > 0) voiceNoteChunks.push(ev.data);
     };
@@ -2321,35 +2720,39 @@ async function stopAndSendVoiceNote() {
   try {
     const recorder = voiceNoteRecorder;
     const elapsedMs = Math.max(400, Math.min(MAX_VOICE_NOTE_MS, Date.now() - voiceNoteStartMs));
-    const mime = recorder.mimeType || "audio/webm";
+    const cleanMime = normalizeAudioMime(recorder.mimeType || pickSupportedAudioMime() || "audio/webm");
     const blobPromise = new Promise((resolve) => {
       if (recorder.state === "inactive") {
-        resolve(new Blob(voiceNoteChunks, { type: mime }));
+        resolve(new Blob(voiceNoteChunks, { type: cleanMime }));
         return;
       }
       const fallbackTimer = setTimeout(() => {
-        resolve(new Blob(voiceNoteChunks, { type: mime }));
+        resolve(new Blob(voiceNoteChunks, { type: cleanMime }));
       }, 1500);
       recorder.onstop = () => {
         clearTimeout(fallbackTimer);
-        resolve(new Blob(voiceNoteChunks, { type: mime }));
+        resolve(new Blob(voiceNoteChunks, { type: cleanMime }));
       };
     });
     try {
-      if (recorder.state !== "inactive") recorder.stop();
+      if (recorder.state !== "inactive") {
+        recorder.requestData?.();
+        recorder.stop();
+      }
     } catch {}
     const blob = await blobPromise;
     cleanupVoiceRecorderTracks();
-    if (!blob || blob.size < 400) {
+    if (!blob || blob.size < 300) {
       showToast("Voice message too short.");
       return;
     }
     const reader = new FileReader();
-    const dataUrl = await new Promise((resolve, reject) => {
+    const rawDataUrl = await new Promise((resolve, reject) => {
       reader.onloadend = () => resolve(String(reader.result || ""));
       reader.onerror = () => reject(new Error("Failed to encode audio."));
       reader.readAsDataURL(blob);
     });
+    const dataUrl = normalizeAudioDataUrl(rawDataUrl, cleanMime);
     if (dataUrl.length > MAX_VOICE_DATA_CHARS) {
       showToast("Voice message is too large. Try a shorter clip.");
       return;
@@ -2375,43 +2778,65 @@ async function stopAndSendVoiceNote() {
 
 function stopVoiceNotePlayback() {
   if (activeVoiceAudio) {
-    activeVoiceAudio.pause();
+    try {
+      activeVoiceAudio.pause();
+    } catch {}
     activeVoiceAudio = null;
   }
   playingVoiceMsgId = null;
   playingVoiceProgress = 0;
+  syncVoiceBubbleStates();
 }
 
 function toggleVoiceNotePlayback(msg) {
   if (!msg?.audioData || !msg.audioData.startsWith("data:audio/")) return;
   if (playingVoiceMsgId === msg.id && activeVoiceAudio) {
     stopVoiceNotePlayback();
-    renderMessages(currentMessages);
-    renderFullscreenMessages(currentMessages);
     return;
   }
   stopVoiceNotePlayback();
-  const audio = new Audio(msg.audioData);
+  const playableUrl = getPlayableVoiceUrl(msg);
+  if (!playableUrl) {
+    showToast("Unable to decode voice message.");
+    return;
+  }
+  const audio = new Audio(playableUrl);
+  audio.preload = "auto";
   activeVoiceAudio = audio;
   playingVoiceMsgId = msg.id;
   playingVoiceProgress = 0;
   audio.addEventListener("timeupdate", () => {
-    if (audio.duration > 0) {
+    if (audio.duration > 0 && Number.isFinite(audio.duration)) {
       playingVoiceProgress = Math.min(1, audio.currentTime / audio.duration);
       updateVoiceBubbleBars();
     }
   });
   audio.addEventListener("ended", () => {
     stopVoiceNotePlayback();
-    renderMessages(currentMessages);
-    renderFullscreenMessages(currentMessages);
   });
+  audio.addEventListener("error", () => {
+    stopVoiceNotePlayback();
+    showToast("Audio format unsupported on this browser.");
+  });
+  syncVoiceBubbleStates();
   audio.play().catch((err) => {
     stopVoiceNotePlayback();
-    showToast(err?.message || "Unable to play voice message.");
+    showToast(err?.message || "Tap again to play voice message.");
   });
-  renderMessages(currentMessages);
-  renderFullscreenMessages(currentMessages);
+}
+
+function syncVoiceBubbleStates() {
+  document.querySelectorAll(".voice-note-bubble").forEach((node) => {
+    const active = node.dataset.msgId === playingVoiceMsgId;
+    const btn = node.querySelector(".voice-play-btn");
+    if (btn) {
+      btn.textContent = active ? "⏸" : "▶";
+      btn.title = active ? "Pause voice message" : "Play voice message";
+    }
+    const bars = node.querySelectorAll(".voice-bar");
+    const litCount = active ? Math.round(playingVoiceProgress * bars.length) : 0;
+    bars.forEach((b, i) => b.classList.toggle("active", i < litCount));
+  });
 }
 
 function updateVoiceBubbleBars() {
@@ -2428,10 +2853,12 @@ function createVoiceNoteBubble(msg, compact = false) {
   const bubble = el("div", `voice-note-bubble ${compact ? "compact" : ""}`);
   bubble.dataset.msgId = msg.id || "";
   const playBtn = el("button", "voice-play-btn", isPlaying ? "⏸" : "▶");
+  playBtn.type = "button";
   playBtn.title = isPlaying ? "Pause voice message" : "Play voice message";
   playBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    toggleVoiceNotePlayback(msg);
+    const latest = currentMessages.find((m) => m.id === msg.id) || msg;
+    toggleVoiceNotePlayback(latest);
   });
   bubble.appendChild(playBtn);
 
@@ -2448,55 +2875,124 @@ function createVoiceNoteBubble(msg, compact = false) {
   return bubble;
 }
 
-// --- Chat & Auto-Fading Fullscreen Broadcast Overlay ---
+// --- Chat & Auto-Fading Fullscreen Broadcast Overlay (Keyed Diff — Zero Flicker) ---
+function msgKey(msg, fallbackIdx = 0) {
+  return msg.id || `${msg.senderUid || "sys"}:${msg.kind || "C"}:${fallbackIdx}:${(msg.text || "").slice(0, 18)}`;
+}
+
+function buildChatRow(msg) {
+  const timeStr = msg.createdAt?.toDate
+    ? msg.createdAt.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : "";
+  if (msg.kind === "SYSTEM") {
+    const row = el("div", "sys-msg");
+    row.appendChild(el("span", "", msg.text));
+    row.appendChild(el("span", "msg-time", timeStr));
+    return row;
+  }
+  const isSelf = msg.senderUid === currentUser?.uid;
+  const box = el("div", `chat-msg ${isSelf ? "self" : ""}`);
+  const head = el("div", "chat-msg-head");
+  const nameEl = el("span", "", isSelf ? "You" : msg.senderName);
+  nameEl.style.color = isSelf ? "var(--ink)" : "var(--green)";
+  head.appendChild(nameEl);
+  const tEl = el("span", "msg-time", timeStr);
+  tEl.style.color = "var(--ink-muted)";
+  head.appendChild(tEl);
+  box.appendChild(head);
+
+  const sticker = msg.kind === "STICKER" ? findSticker(msg.stickerId) : null;
+  if (sticker) {
+    box.appendChild(createStickerBubble(sticker, false));
+  } else if (msg.kind === "VOICE" && msg.audioData) {
+    box.appendChild(createVoiceNoteBubble(msg, false));
+  } else {
+    box.appendChild(el("p", "chat-msg-text", msg.text));
+  }
+
+  if (msg.hasTimestamp) {
+    const chip = el("button", "ts-chip", `⏱ JUMP ${formatTimecode(msg.videoPositionMs)}`);
+    chip.type = "button";
+    chip.addEventListener("click", () => jumpToTimestamp(msg.videoPositionMs));
+    box.appendChild(chip);
+  }
+  return box;
+}
+
 function renderMessages(messages) {
   const list = $("messages-list");
-  list.replaceChildren();
+  if (!list) return;
+  const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 96;
+
   if (messages.length === 0) {
-    const empty = el("div", "meta-label", "No messages yet");
-    empty.style.color = "var(--ink-muted)";
-    empty.style.textAlign = "center";
-    empty.style.padding = "28px 0";
-    list.appendChild(empty);
+    if (!list.querySelector(".chat-empty-state")) {
+      list.replaceChildren();
+      const empty = el("div", "meta-label chat-empty-state", "No messages yet");
+      empty.style.color = "var(--ink-muted)";
+      empty.style.textAlign = "center";
+      empty.style.padding = "28px 0";
+      list.appendChild(empty);
+    }
     return;
   }
-  for (const msg of messages) {
-    const timeStr = msg.createdAt?.toDate
-      ? msg.createdAt.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-      : "";
-    if (msg.kind === "SYSTEM") {
-      const row = el("div", "sys-msg");
-      row.appendChild(el("span", "", msg.text));
-      row.appendChild(el("span", "", timeStr));
-      list.appendChild(row);
+
+  list.querySelector(".chat-empty-state")?.remove();
+  const existing = new Map();
+  list.querySelectorAll("[data-msg-id]").forEach((n) => existing.set(n.dataset.msgId, n));
+
+  const wanted = new Set();
+  let addedAny = false;
+  messages.forEach((msg, idx) => {
+    const key = msgKey(msg, idx);
+    wanted.add(key);
+    let node = existing.get(key);
+    if (!node) {
+      node = buildChatRow(msg);
+      node.dataset.msgId = key;
+      list.appendChild(node);
+      addedAny = true;
     } else {
-      const isSelf = msg.senderUid === currentUser?.uid;
-      const box = el("div", `chat-msg ${isSelf ? "self" : ""}`);
-      const head = el("div", "chat-msg-head");
-      const nameEl = el("span", "", isSelf ? "You" : msg.senderName);
-      nameEl.style.color = isSelf ? "var(--ink)" : "var(--green)";
-      head.appendChild(nameEl);
-      head.appendChild(el("span", "", timeStr)).style.color = "var(--ink-muted)";
-      box.appendChild(head);
-
-      const sticker = msg.kind === "STICKER" ? findSticker(msg.stickerId) : null;
-      if (sticker) {
-        box.appendChild(createStickerBubble(sticker, false));
-      } else if (msg.kind === "VOICE" && msg.audioData) {
-        box.appendChild(createVoiceNoteBubble(msg, false));
-      } else {
-        box.appendChild(el("p", "chat-msg-text", msg.text));
+      const timeEl = node.querySelector(".msg-time");
+      if (timeEl && !timeEl.textContent && msg.createdAt?.toDate) {
+        timeEl.textContent = msg.createdAt.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       }
-
-      if (msg.hasTimestamp) {
-        const chip = el("button", "ts-chip", `⏱ JUMP ${formatTimecode(msg.videoPositionMs)}`);
-        chip.addEventListener("click", () => jumpToTimestamp(msg.videoPositionMs));
-        box.appendChild(chip);
-      }
-      list.appendChild(box);
     }
+  });
+  for (const [key, node] of existing.entries()) {
+    if (!wanted.has(key)) node.remove();
   }
-  list.scrollTop = list.scrollHeight;
+  syncVoiceBubbleStates();
+  if (addedAny || nearBottom) list.scrollTop = list.scrollHeight;
+}
+
+function buildFsChatRow(msg) {
+  if (msg.kind === "SYSTEM") {
+    return el("div", "fs-sys-msg", msg.text);
+  }
+  const isSelf = msg.senderUid === currentUser?.uid;
+  const row = el("div", "fs-msg");
+  const author = el("span", "fs-msg-author", `${isSelf ? "You" : msg.senderName || "Guest"}`);
+  author.style.color = isSelf ? "var(--ink)" : "var(--green)";
+  row.appendChild(author);
+
+  const sticker = msg.kind === "STICKER" ? findSticker(msg.stickerId) : null;
+  if (sticker) {
+    row.appendChild(document.createElement("br"));
+    row.appendChild(createStickerBubble(sticker, true));
+  } else if (msg.kind === "VOICE" && msg.audioData) {
+    row.appendChild(document.createElement("br"));
+    row.appendChild(createVoiceNoteBubble(msg, true));
+  } else {
+    row.appendChild(document.createTextNode(msg.text || ""));
+  }
+  if (msg.hasTimestamp) {
+    const chip = el("button", "ts-chip", `⏱ ${formatTimecode(msg.videoPositionMs)}`);
+    chip.type = "button";
+    chip.style.marginLeft = "6px";
+    chip.addEventListener("click", () => jumpToTimestamp(msg.videoPositionMs));
+    row.appendChild(chip);
+  }
+  return row;
 }
 
 function renderFullscreenMessages(messages) {
@@ -2504,56 +3000,48 @@ function renderFullscreenMessages(messages) {
   if (!list) return;
   const now = Date.now();
   const activeKeys = new Set();
-  for (const msg of messages) {
-    const k = msg.id || `${msg.senderUid}:${msg.text}`;
+  messages.forEach((msg, idx) => {
+    const k = msgKey(msg, idx);
     activeKeys.add(k);
     if (!fsSeenTimes.has(k)) fsSeenTimes.set(k, now);
-  }
+  });
   for (const k of fsSeenTimes.keys()) {
     if (!activeKeys.has(k)) fsSeenTimes.delete(k);
   }
   const visible = fsHistoryMode
     ? messages.slice(-50)
     : messages
-        .filter((msg) => {
-          const k = msg.id || `${msg.senderUid}:${msg.text}`;
+        .filter((msg, idx) => {
+          const k = msgKey(msg, idx);
           return now - (fsSeenTimes.get(k) || now) < LIVE_MSG_TTL_MS;
         })
         .slice(-6);
 
-  list.replaceChildren();
-  for (const msg of visible) {
-    if (msg.kind === "SYSTEM") {
-      list.appendChild(el("div", "fs-sys-msg", msg.text));
-      continue;
-    }
-    const isSelf = msg.senderUid === currentUser?.uid;
-    const k = msg.id || `${msg.senderUid}:${msg.text}`;
-    const age = now - (fsSeenTimes.get(k) || now);
-    const row = el("div", `fs-msg ${!fsHistoryMode && age > LIVE_MSG_TTL_MS - 1400 ? "fading" : ""}`);
-    const author = el("span", "fs-msg-author", `${isSelf ? "You" : msg.senderName || "Guest"}`);
-    author.style.color = isSelf ? "var(--ink)" : "var(--green)";
-    row.appendChild(author);
+  const existing = new Map();
+  list.querySelectorAll("[data-msg-id]").forEach((n) => existing.set(n.dataset.msgId, n));
 
-    const sticker = msg.kind === "STICKER" ? findSticker(msg.stickerId) : null;
-    if (sticker) {
-      row.appendChild(document.createElement("br"));
-      row.appendChild(createStickerBubble(sticker, true));
-    } else if (msg.kind === "VOICE" && msg.audioData) {
-      row.appendChild(document.createElement("br"));
-      row.appendChild(createVoiceNoteBubble(msg, true));
-    } else {
-      row.appendChild(document.createTextNode(msg.text || ""));
+  const wanted = new Set();
+  let addedAny = false;
+  visible.forEach((msg, idx) => {
+    const k = msgKey(msg, idx);
+    wanted.add(k);
+    let node = existing.get(k);
+    if (!node) {
+      node = buildFsChatRow(msg);
+      node.dataset.msgId = k;
+      list.appendChild(node);
+      addedAny = true;
     }
-    if (msg.hasTimestamp) {
-      const chip = el("button", "ts-chip", `⏱ ${formatTimecode(msg.videoPositionMs)}`);
-      chip.style.marginLeft = "6px";
-      chip.addEventListener("click", () => jumpToTimestamp(msg.videoPositionMs));
-      row.appendChild(chip);
+    if (msg.kind !== "SYSTEM") {
+      const age = now - (fsSeenTimes.get(k) || now);
+      node.classList.toggle("fading", !fsHistoryMode && age > LIVE_MSG_TTL_MS - 1400);
     }
-    list.appendChild(row);
+  });
+  for (const [k, node] of existing.entries()) {
+    if (!wanted.has(k)) node.remove();
   }
-  list.scrollTop = list.scrollHeight;
+  syncVoiceBubbleStates();
+  if (addedAny) list.scrollTop = list.scrollHeight;
 }
 
 function jumpToTimestamp(ms) {

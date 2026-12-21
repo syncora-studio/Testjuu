@@ -126,16 +126,45 @@ object MediaUrlParser {
             ?.trim()
             ?.takeIf { it.isNotBlank() }
             ?: host
+        val sanitizedUrl = stripTrackingParams(uri)
         val title = customTitle.trim().ifBlank { fallbackName }.take(120)
 
         return Result.success(
             ParsedMedia(
-                normalizedUrl = trimmed,
+                normalizedUrl = sanitizedUrl,
                 type = type,
                 youtubeId = "",
                 suggestedTitle = title
             )
         )
+    }
+
+    private val trackingParams = setOf(
+        "fbclid", "gclid", "si", "feature", "ref", "igshid", "spm", "pp", "ab_channel"
+    )
+
+    private fun stripTrackingParams(uri: Uri): String {
+        val names = try {
+            uri.queryParameterNames
+        } catch (_: Exception) {
+            return uri.toString()
+        }
+        if (names.isNullOrEmpty()) return uri.toString()
+        val hasTracking = names.any { name ->
+            val lower = name.lowercase(Locale.ROOT)
+            lower.startsWith("utm_") || lower.startsWith("mc_") || lower in trackingParams
+        }
+        if (!hasTracking) return uri.toString()
+
+        val builder = uri.buildUpon().clearQuery()
+        for (name in names) {
+            val lower = name.lowercase(Locale.ROOT)
+            if (lower.startsWith("utm_") || lower.startsWith("mc_") || lower in trackingParams) continue
+            for (value in uri.getQueryParameters(name)) {
+                builder.appendQueryParameter(name, value)
+            }
+        }
+        return builder.build().toString()
     }
 
     fun youtubeThumbnailUrl(youtubeId: String): String? =

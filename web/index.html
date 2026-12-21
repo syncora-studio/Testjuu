@@ -2,8 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PhaseSync — Private Screening Rooms</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <meta name="referrer" content="no-referrer" />
+  <title>PhaseSync — Synchronized Screening Rooms</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -15,53 +17,185 @@
   <script src="https://www.youtube.com/iframe_api" defer></script>
 </head>
 <body>
-  <!-- Subtle film grain texture overlay (organic, matte, zero neon) -->
-  <div class="grain-layer" aria-hidden="true"></div>
-
-  <!-- AUTH VIEW (MUBI / Letterboxd editorial restraint) -->
-  <main id="auth-view" class="auth-shell">
-    <header class="auth-masthead">
-      <span class="brand-serif">PhaseSync</span>
-      <span class="auth-meta">Private screenings · Web &amp; Android</span>
-    </header>
-
-    <section class="auth-hero">
-      <div class="auth-copy">
-        <p class="eyebrow">Screening Room</p>
-        <h1 class="hero-headline">
-          Watch together,<br /><em>in the same room.</em>
-        </h1>
-        <p class="hero-sub">
-          Shared playback for films, YouTube, and live streams. Quiet auto-fading live chat, voice messages, and a built-in fullscreen keyboard that never interrupts the picture.
-        </p>
-        <div id="auth-error" class="error-box hidden"></div>
-        <div class="auth-actions">
-          <button id="google-signin-btn" class="btn-solid">Continue with Google</button>
+  <!-- AUTH / APPLE-STYLE PRODUCT SHOWCASE VIEW -->
+  <main id="auth-view" class="showcase-shell">
+    <nav class="apple-nav" aria-label="Primary">
+      <div class="apple-nav-inner">
+        <a href="#top" class="brand-lockup">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span class="brand-word">PhaseSync</span>
+        </a>
+        <div class="apple-nav-links">
+          <a href="#features">Features</a>
+          <a href="#experience">Experience</a>
+          <a href="#download">Download</a>
+        </div>
+        <div class="apple-nav-actions">
+          <a href="https://github.com/vedir12/Testjuu/releases/latest/download/PhaseSync-debug.apk" class="nav-pill-ghost">Get APK</a>
+          <button id="nav-signin-btn" class="nav-pill-solid" type="button">Sign in</button>
         </div>
       </div>
+    </nav>
 
-      <aside class="auth-index" aria-label="Included capabilities">
-        <div class="index-item">
-          <span class="index-title">Frame-accurate sync</span>
-          <span class="index-desc">Automatic drift correction calibrated to latency.</span>
+    <!-- HERO -->
+    <section id="top" class="hero-stage">
+      <p class="hero-kicker">Web &amp; Android</p>
+      <h1 class="hero-title">Watch together.<br /><em>Effortlessly in sync.</em></h1>
+      <p class="hero-desc">
+        Private screening rooms engineered for calm, distraction-free viewing. Millisecond drift correction, auto-fading live chat, voice notes, built-in Ad Shield, and a floating EN/AR keyboard.
+      </p>
+      <div id="auth-error" class="error-box hero-error hidden"></div>
+      <div class="hero-cta-row">
+        <button id="google-signin-btn" class="cta-primary" type="button">Continue with Google</button>
+        <a href="https://github.com/vedir12/Testjuu/releases/latest/download/PhaseSync-debug.apk" class="cta-secondary">
+          Download Android APK
+        </a>
+      </div>
+
+      <!-- Studio Hero Frame with Crisp Live HTML Preview Overlay -->
+      <figure class="hero-device-frame" aria-label="PhaseSync screening room preview">
+        <div class="hero-image-wrap">
+          <img src="./assets/hero-cinema.jpg" alt="Minimalist dark screening display" class="hero-studio-img" />
+          <div class="hero-ui-overlay" aria-hidden="true">
+            <div class="preview-top-chip">
+              <span class="live-dot"></span>
+              <span>Synced · +12ms</span>
+            </div>
+            <div class="preview-shield-chip">
+              <span>Shield On</span>
+            </div>
+            <div class="preview-chat-stack">
+              <div class="preview-bubble"><strong>Noor</strong> That transition was unreal</div>
+              <div class="preview-bubble"><strong>Karim</strong> Wait for the next scene</div>
+              <div class="preview-voice-pill">
+                <span class="preview-play-tri">▶</span>
+                <span class="preview-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                <span class="preview-dur">0:08</span>
+              </div>
+            </div>
+            <div class="preview-bar">
+              <span class="preview-bar-fill"></span>
+            </div>
+          </div>
         </div>
-        <div class="index-item">
-          <span class="index-title">Unobstructed fullscreen</span>
-          <span class="index-desc">Controls disappear completely. Messages fade out softly.</span>
-        </div>
-        <div class="index-item">
-          <span class="index-title">Built-in reply keyboard</span>
-          <span class="index-desc">Floating EN / AR keyboard &amp; quick reactions over the film.</span>
-        </div>
-        <div class="index-item">
-          <span class="index-title">Voice rooms &amp; notes</span>
-          <span class="index-desc">Live call or quick 25-second audio messages across devices.</span>
-        </div>
-      </aside>
+      </figure>
     </section>
 
-    <footer class="auth-foot">
-      <span>Same Google account syncs your rooms, posters, and chat across phone and desktop.</span>
+    <!-- INTERACTIVE FEATURE TABS -->
+    <section id="features" class="showcase-section">
+      <div class="section-center-head">
+        <p class="hero-kicker">Precision by design</p>
+        <h2 class="display-title">Nothing between you<br />and the picture.</h2>
+      </div>
+
+      <div class="showcase-tabs" role="tablist" aria-label="Product highlights">
+        <button class="showcase-tab active" data-showcase="sync" type="button" role="tab">Sync Engine</button>
+        <button class="showcase-tab" data-showcase="voice" type="button" role="tab">Voice &amp; Chat</button>
+        <button class="showcase-tab" data-showcase="mobile" type="button" role="tab">Android App</button>
+      </div>
+
+      <div class="showcase-stage-card">
+        <div class="showcase-media-col">
+          <img id="showcase-img" src="./assets/preview-sync.jpg" alt="Synchronized optical lenses" />
+        </div>
+        <div class="showcase-copy-col">
+          <p id="showcase-eyebrow" class="hero-kicker">Clock Calibration</p>
+          <h3 id="showcase-heading" class="feature-heading">Frame-accurate sync across every network.</h3>
+          <p id="showcase-body" class="feature-body">
+            Adaptive drift compensation keeps desktop browsers and Android phones locked together using lowest-RTT clock offset calibration and gentle playback-rate nudging — no jarring skips.
+          </p>
+          <div class="feature-stats" id="showcase-stats">
+            <div><span class="stat-val">&lt;350ms</span><span class="stat-lbl">Lock window</span></div>
+            <div><span class="stat-val">±6%</span><span class="stat-lbl">Smooth nudge</span></div>
+            <div><span class="stat-val">20</span><span class="stat-lbl">Max viewers</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BENTO EXPERIENCE GRID -->
+    <section id="experience" class="showcase-section">
+      <div class="bento-grid">
+        <article class="bento-card bento-wide">
+          <div class="bento-copy">
+            <span class="bento-tag">Clean Fullscreen</span>
+            <h3>Zero clutter. Controls vanish completely.</h3>
+            <p>Move your cursor to reveal a single minimal bar. Stop moving and everything — including the cursor — disappears so the film takes over the entire display.</p>
+          </div>
+          <div class="bento-visual">
+            <img src="./assets/hero-cinema.jpg" alt="Fullscreen cinema mode" />
+          </div>
+        </article>
+
+        <article class="bento-card bento-tall">
+          <div class="bento-copy">
+            <span class="bento-tag">Android APK</span>
+            <h3>Built native for your phone.</h3>
+            <p>Jetpack Compose, Media3 ExoPlayer, WebRTC voice calls, and a floating EN/AR reply keyboard that never shrinks your video.</p>
+          </div>
+          <div class="bento-visual bento-phone">
+            <img src="./assets/preview-mobile.jpg" alt="PhaseSync Android smartphone render" />
+          </div>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-copy">
+            <span class="bento-tag">Voice Notes</span>
+            <h3>Speak without pausing.</h3>
+            <p>Send crisp 25-second audio messages or join a live WebRTC voice room straight from desktop or Android.</p>
+          </div>
+          <div class="bento-visual">
+            <img src="./assets/preview-voice.jpg" alt="Acoustic waveform sculpture" />
+          </div>
+        </article>
+
+        <article class="bento-card bento-dark-accent">
+          <div class="bento-copy">
+            <span class="bento-tag">Ad &amp; Tracker Shield</span>
+            <h3>Cleaner playback automatically.</h3>
+            <p>Privacy-enhanced embeds, stripped tracking parameters, popup interception, and blocked ad domains keep pasted links clean and predictable.</p>
+          </div>
+          <div class="shield-demo">
+            <div class="shield-demo-row"><span>YouTube nocookie</span><span class="ok">Active</span></div>
+            <div class="shield-demo-row"><span>URL tracking params</span><span class="ok">Stripped</span></div>
+            <div class="shield-demo-row"><span>Popup redirects</span><span class="ok">Blocked</span></div>
+            <div class="shield-demo-row"><span>Annotation cards</span><span class="ok">Hidden</span></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- DOWNLOAD & LAUNCH -->
+    <section id="download" class="showcase-section download-band">
+      <div class="section-center-head">
+        <p class="hero-kicker">Ready to watch</p>
+        <h2 class="display-title">One account. Every screen.</h2>
+        <p class="hero-desc">Your rooms, saved library posters, and messages sync automatically between web and Android.</p>
+      </div>
+      <div class="download-grid">
+        <div class="dl-card">
+          <span class="dl-platform">Android</span>
+          <h3>PhaseSync for Android</h3>
+          <p>Native APK with ExoPlayer, HLS, WebRTC intercom, and immersive landscape chat.</p>
+          <div class="dl-actions">
+            <a href="https://github.com/vedir12/Testjuu/releases/latest/download/PhaseSync-debug.apk" class="cta-primary">Download APK</a>
+            <a href="https://github.com/vedir12/Testjuu/actions" class="dl-link" target="_blank" rel="noopener noreferrer">All builds →</a>
+          </div>
+        </div>
+        <div class="dl-card">
+          <span class="dl-platform">Desktop &amp; Mobile Web</span>
+          <h3>PhaseSync Web</h3>
+          <p>Launch instantly in any modern browser — responsive from 320px phones to 4K displays.</p>
+          <div class="dl-actions">
+            <button id="download-signin-btn" class="cta-secondary" type="button">Open Web App</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="showcase-footer">
+      <span>PhaseSync</span>
+      <span>Private synchronized screenings · Web &amp; Android</span>
     </footer>
   </main>
 
@@ -69,21 +203,25 @@
   <div id="lobby-view" class="hidden">
     <header class="topbar">
       <div class="brand-group">
-        <h1 class="brand-serif brand-sm">PhaseSync</h1>
+        <button id="brand-overview-btn" class="brand-lockup brand-btn" type="button" title="View showcase & APK download">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span class="brand-word">PhaseSync</span>
+        </button>
         <nav class="nav-seg" role="tablist" aria-label="Lobby sections">
-          <button class="lobby-tab active" data-lobby-tab="labs" role="tab">Rooms</button>
-          <button class="lobby-tab" data-lobby-tab="library" role="tab">Library <span id="lobby-lib-badge" class="tab-count hidden">0</span></button>
+          <button class="lobby-tab active" data-lobby-tab="labs" role="tab" type="button">Rooms</button>
+          <button class="lobby-tab" data-lobby-tab="library" role="tab" type="button">Library <span id="lobby-lib-badge" class="tab-count hidden">0</span></button>
         </nav>
       </div>
       <div class="topbar-right">
-        <button id="open-add-library-btn" class="btn-ghost hidden">+ Add title</button>
-        <button id="open-create-btn" class="btn-solid btn-compact">New room</button>
+        <a href="https://github.com/vedir12/Testjuu/releases/latest/download/PhaseSync-debug.apk" class="btn-ghost hide-xs">APK</a>
+        <button id="open-add-library-btn" class="btn-ghost hidden" type="button">+ Title</button>
+        <button id="open-create-btn" class="btn-solid btn-compact" type="button">New room</button>
         <div class="user-chip">
           <img id="lobby-avatar" class="avatar hidden" alt="" />
           <div id="lobby-avatar-fallback" class="avatar">G</div>
           <span id="lobby-user-name" class="user-label">Guest</span>
         </div>
-        <button id="signout-btn" class="btn-ghost" title="Sign out">Sign out</button>
+        <button id="signout-btn" class="btn-ghost" title="Sign out" type="button">Sign out</button>
       </div>
     </header>
 
@@ -93,10 +231,10 @@
         <div class="lobby-hero-strip">
           <div>
             <h2 class="section-display">Your rooms</h2>
-            <p class="section-sub">Open a screening room or enter an invite code from a friend.</p>
+            <p class="section-sub">Open a screening room or join with a 6-character invite code.</p>
           </div>
           <form class="join-inline" onsubmit="return false;">
-            <input id="join-code-input" class="input-code" type="text" maxlength="6" placeholder="Code" aria-label="6-character invite code" />
+            <input id="join-code-input" class="input-code" type="text" maxlength="6" placeholder="CODE" aria-label="6-character invite code" />
             <button id="join-room-btn" class="btn-outline" type="button">Join</button>
           </form>
         </div>
@@ -114,9 +252,9 @@
         <div class="lobby-hero-strip">
           <div>
             <h2 class="section-display">Library</h2>
-            <p class="section-sub">Save films, series, and video links with posters for one-click screenings.</p>
+            <p class="section-sub">Save films, series, and streams with posters for one-click rooms.</p>
           </div>
-          <button id="lobby-lib-add-inline" class="btn-outline">+ Add title</button>
+          <button id="lobby-lib-add-inline" class="btn-outline" type="button">+ Add title</button>
         </div>
         <div id="lobby-lib-filters" class="filter-chips"></div>
         <div id="lobby-library-grid" class="poster-grid"></div>
@@ -128,17 +266,21 @@
   <div id="room-view" class="hidden">
     <header class="topbar room-topbar">
       <div class="brand-group">
-        <button id="room-back-btn" class="btn-ghost" aria-label="Back to rooms">← Rooms</button>
+        <button id="room-back-btn" class="btn-ghost" aria-label="Back to rooms" type="button">← Rooms</button>
         <span class="topbar-divider" aria-hidden="true"></span>
         <div class="room-title-block">
           <h1 id="room-title" class="room-head-title">Watch Party</h1>
-          <span id="room-subtitle" class="meta-mono">CODE ------</span>
+          <span id="room-subtitle" class="meta-mono">------</span>
         </div>
       </div>
       <div class="topbar-right">
-        <button id="copy-code-btn" class="btn-ghost">Copy code</button>
-        <button id="copy-link-btn" class="btn-ghost">Invite link</button>
-        <button id="open-load-btn" class="btn-solid btn-compact">Load video</button>
+        <button id="shield-toggle-btn" class="btn-shield active" type="button" title="Toggle Ad & Tracker Shield">
+          <span class="shield-dot" aria-hidden="true"></span>
+          <span id="shield-label">Shield</span>
+        </button>
+        <button id="copy-code-btn" class="btn-ghost hide-xs" type="button">Copy code</button>
+        <button id="copy-link-btn" class="btn-ghost" type="button">Invite</button>
+        <button id="open-load-btn" class="btn-solid btn-compact" type="button">Load video</button>
       </div>
     </header>
 
@@ -147,62 +289,75 @@
       <section id="stage-pane" class="stage-pane">
         <div class="video-wrapper">
           <div id="empty-stage" class="empty-stage">
-            <p class="empty-title">No film loaded</p>
-            <p class="empty-sub">Paste a YouTube, HLS, or direct MP4 link to begin watching together.</p>
-            <button id="empty-load-btn" class="btn-solid">Load video</button>
+            <p class="empty-title">No video loaded</p>
+            <p class="empty-sub">Paste a YouTube, HLS, or direct MP4 link to begin watching together cleanly.</p>
+            <button id="empty-load-btn" class="btn-solid" type="button">Load video</button>
           </div>
           <div id="yt-player-host" class="hidden"></div>
-          <video id="native-video" class="hidden" controls playsinline></video>
+          <video id="native-video" class="hidden" playsinline referrerpolicy="no-referrer"></video>
 
-          <!-- Transparent wake strips so mouse hover wakes controls even over YouTube iframes -->
-          <div id="fs-wake-zone" class="fs-wake-zone" aria-hidden="true"></div>
-          <div id="fs-wake-zone-bottom" class="fs-wake-zone-bottom" aria-hidden="true"></div>
+          <!-- Clean unified interaction layer: catches mouse move & play/pause clicks cleanly even over YouTube iframes -->
+          <div id="stage-hit-layer" class="stage-hit-layer hidden" aria-hidden="true"></div>
 
-          <!-- Auto-hiding Fullscreen Top Bar (vanishes completely after 2.5s idle) -->
+          <!-- Auto-hiding Fullscreen Top Bar (vanishes completely after 2.2s idle) -->
           <div id="fs-hud-top" class="fs-hud-top">
             <div class="fs-hud-left">
               <span id="fs-room-title" class="fs-title">Watch Party</span>
               <span id="fs-sync-pill" class="sync-badge"><span class="dot"></span>Idle</span>
               <span id="fs-drift-readout" class="meta-mono fs-drift">0ms</span>
+              <span id="fs-shield-pill" class="fs-shield-tag">Shield On</span>
             </div>
             <div class="fs-hud-controls">
-              <button id="fs-rew-btn" class="fs-btn" title="Back 10s">−10s</button>
-              <button id="fs-play-btn" class="fs-btn" title="Play / Pause (Space)">▶</button>
-              <button id="fs-fwd-btn" class="fs-btn" title="Forward 10s">+10s</button>
-              <button id="fs-resync-btn" class="fs-btn" title="Re-sync playback">Sync</button>
-              <button id="fs-history-toggle-btn" class="fs-btn" title="Toggle auto-fade vs full chat (H)">Live</button>
-              <button id="fs-chat-toggle-btn" class="fs-btn active" title="Show/hide floating chat (C)">Chat</button>
-              <button id="fs-exit-btn" class="fs-btn fs-btn-exit" title="Exit fullscreen (Esc)">Exit</button>
+              <button id="fs-resync-btn" class="fs-btn" title="Re-sync playback" type="button">Sync</button>
+              <button id="fs-history-toggle-btn" class="fs-btn" title="Toggle auto-fade vs full chat (H)" type="button">Live</button>
+              <button id="fs-chat-toggle-btn" class="fs-btn active" title="Show/hide floating chat (C)" type="button">Chat</button>
+              <button id="fs-exit-btn" class="fs-btn fs-btn-exit" title="Exit fullscreen (Esc)" type="button">Exit</button>
             </div>
           </div>
 
-          <!-- Pure Broadcast Live Chat (shadowed text, pointer-events: none, fades after 8s) -->
+          <!-- Pure Broadcast Live Chat (shadowed text, pointer-events: none in live mode, fades after 8s) -->
           <aside id="fs-chat-overlay" class="fs-chat-overlay" aria-live="polite">
             <div class="fs-chat-head hidden" id="fs-chat-head">
               <span>Chat history</span>
-              <button id="fs-chat-hide-btn" class="fs-mini-btn">Auto-fade</button>
+              <button id="fs-chat-hide-btn" class="fs-mini-btn" type="button">Auto-fade</button>
             </div>
             <div id="fs-messages-list" class="fs-messages-list"></div>
           </aside>
 
-          <!-- Auto-hiding minimal corner trigger (ONLY shown on mouse/tap wake, NOT permanent!) -->
-          <div id="fs-wake-dock" class="fs-wake-dock">
-            <button id="fs-open-composer-btn" class="fs-trigger-pill" title="Open reply & custom keyboard (K or Enter)">
-              <span aria-hidden="true">⌨</span>
-              <span>Reply</span>
-            </button>
-            <button id="fs-quick-mic-btn" class="fs-trigger-circle" title="Record voice note (max 25s)" aria-label="Record voice note">
-              <span aria-hidden="true">🎙</span>
-            </button>
+          <!-- Auto-hiding Unified Fullscreen Bottom Dock (scrubber + transport + reply/mic trigger) -->
+          <div id="fs-hud-bottom" class="fs-hud-bottom">
+            <div class="fs-scrub-row">
+              <span id="fs-time-cur" class="meta-mono fs-time">00:00</span>
+              <input id="fs-seek-slider" class="seek-slider" type="range" min="0" max="1000" value="0" aria-label="Seek video" />
+              <span id="fs-time-dur" class="meta-mono fs-time">00:00</span>
+            </div>
+            <div class="fs-bottom-actions">
+              <div class="fs-bottom-left">
+                <button id="fs-rew-btn" class="fs-icon-btn" title="Back 10s" type="button">−10</button>
+                <button id="fs-play-btn" class="fs-icon-btn fs-play-main" title="Play / Pause (Space)" type="button">▶</button>
+                <button id="fs-fwd-btn" class="fs-icon-btn" title="Forward 10s" type="button">+10</button>
+                <button id="fs-mute-btn" class="fs-icon-btn" title="Mute / Unmute" type="button">🔊</button>
+                <input id="fs-vol-slider" class="vol-slider" type="range" min="0" max="100" value="100" aria-label="Volume" />
+              </div>
+              <div id="fs-wake-dock" class="fs-wake-dock">
+                <button id="fs-open-composer-btn" class="fs-trigger-pill" title="Open reply & custom keyboard (K or Enter)" type="button">
+                  <span aria-hidden="true">⌨</span>
+                  <span>Reply</span>
+                </button>
+                <button id="fs-quick-mic-btn" class="fs-trigger-circle" title="Record voice note (max 25s)" aria-label="Record voice note" type="button">
+                  <span aria-hidden="true">🎙</span>
+                </button>
+              </div>
+            </div>
           </div>
 
-          <!-- Popup Floating Composer + Custom On-Screen EN/AR Keyboard (closed by default!) -->
+          <!-- Popup Floating Composer + Custom On-Screen EN/AR Keyboard (closed by default) -->
           <div id="fs-quick-bar" class="fs-quick-bar hidden" role="dialog" aria-label="Live reply composer">
             <div class="fs-popup-head">
               <div class="fs-quick-reactions" id="fs-quick-reactions"></div>
               <div class="fs-popup-head-actions">
-                <button id="fs-kb-toggle-btn" class="fs-mini-btn active" title="Toggle built-in on-screen keyboard">⌨ Keyboard</button>
-                <button id="fs-close-composer-btn" class="fs-mini-btn" title="Close (Esc)" aria-label="Close reply">✕</button>
+                <button id="fs-kb-toggle-btn" class="fs-mini-btn active" title="Toggle built-in on-screen keyboard" type="button">⌨ Keyboard</button>
+                <button id="fs-close-composer-btn" class="fs-mini-btn" title="Close (Esc)" aria-label="Close reply" type="button">✕</button>
               </div>
             </div>
 
@@ -212,49 +367,55 @@
               <span class="rec-dot"></span>
               <span id="fs-rec-timer" class="meta-mono">0:00 / 0:25</span>
               <span class="rec-spacer"></span>
-              <button id="fs-rec-cancel-btn" class="rec-btn cancel">Cancel</button>
-              <button id="fs-rec-send-btn" class="rec-btn send">Send</button>
+              <button id="fs-rec-cancel-btn" class="rec-btn cancel" type="button">Cancel</button>
+              <button id="fs-rec-send-btn" class="rec-btn send" type="button">Send</button>
             </div>
 
             <div id="fs-composer-row" class="fs-composer">
-              <button id="fs-sticker-btn" class="btn-icon" title="Stickers" aria-label="Stickers">☺</button>
-              <button id="fs-ts-btn" class="btn-icon" title="Attach video timestamp" aria-label="Attach timestamp">⏱</button>
-              <input id="fs-chat-input" type="text" maxlength="500" placeholder="Write a message..." autocomplete="off" />
-              <button id="fs-voice-btn" class="btn-icon voice-mic-btn" title="Record voice note" aria-label="Record voice note">🎙</button>
-              <button id="fs-chat-send-btn" class="fs-send-btn hidden">Send</button>
+              <button id="fs-sticker-btn" class="btn-icon" title="Stickers" aria-label="Stickers" type="button">☺</button>
+              <button id="fs-ts-btn" class="btn-icon" title="Attach video timestamp" aria-label="Attach timestamp" type="button">⏱</button>
+              <input id="fs-chat-input" type="text" maxlength="500" placeholder="Write a message..." autocomplete="off" dir="auto" />
+              <button id="fs-voice-btn" class="btn-icon voice-mic-btn" title="Record voice note" aria-label="Record voice note" type="button">🎙</button>
+              <button id="fs-chat-send-btn" class="fs-send-btn hidden" type="button">Send</button>
             </div>
 
-            <!-- Built-in Custom EN / AR Virtual Keyboard -->
             <div id="fs-custom-keyboard" class="custom-kb" aria-label="Custom on-screen keyboard"></div>
           </div>
         </div>
 
-        <!-- Clean Single-Row Player Control Strip -->
-        <div class="telemetry-bar">
-          <div class="transport-group">
-            <button id="rew-btn" class="ctrl-btn" title="Back 10s">−10</button>
-            <button id="play-pause-btn" class="ctrl-btn ctrl-play" title="Play / Pause">▶</button>
-            <button id="fwd-btn" class="ctrl-btn" title="Forward 10s">+10</button>
+        <!-- Unified Player Scrubber + Single-Row Control Strip (replaces competing link/iframe buttons) -->
+        <div class="stage-controls-wrap">
+          <div class="inline-scrub-row">
+            <input id="inline-seek-slider" class="seek-slider" type="range" min="0" max="1000" value="0" aria-label="Seek video timeline" />
           </div>
+          <div class="telemetry-bar">
+            <div class="transport-group">
+              <button id="rew-btn" class="ctrl-btn" title="Back 10s" type="button">−10</button>
+              <button id="play-pause-btn" class="ctrl-btn ctrl-play" title="Play / Pause" type="button">▶</button>
+              <button id="fwd-btn" class="ctrl-btn" title="Forward 10s" type="button">+10</button>
+              <button id="mute-media-btn" class="ctrl-btn hide-xs" title="Mute / Unmute" type="button">🔊</button>
+              <input id="inline-vol-slider" class="vol-slider hide-sm" type="range" min="0" max="100" value="100" aria-label="Volume" />
+            </div>
 
-          <span id="timecode-readout" class="meta-mono timecode">00:00 / 00:00</span>
-          <span id="media-title-readout" class="media-name-inline">No video loaded</span>
+            <span id="timecode-readout" class="meta-mono timecode">00:00 / 00:00</span>
+            <span id="media-title-readout" class="media-name-inline">No video loaded</span>
 
-          <div class="ctrl-right">
-            <span id="sync-status-pill" class="sync-badge"><span class="dot"></span>Idle</span>
-            <span id="drift-readout" class="meta-mono drift-inline">0ms</span>
-            <canvas id="phase-wave-canvas" class="phase-canvas" aria-hidden="true"></canvas>
-            <select id="rate-select" class="rate-select" title="Playback speed">
-              <option value="0.5">0.5×</option>
-              <option value="0.75">0.75×</option>
-              <option value="1" selected>1×</option>
-              <option value="1.25">1.25×</option>
-              <option value="1.5">1.5×</option>
-              <option value="2">2×</option>
-            </select>
-            <button id="resync-btn" class="btn-ghost" title="Re-sync to room">Sync</button>
-            <button id="synclock-btn" class="btn-ghost active-accent" title="Toggle auto-sync">Auto</button>
-            <button id="fullscreen-btn" class="btn-outline" title="Fullscreen with auto-fading chat & custom keyboard (F)">Fullscreen</button>
+            <div class="ctrl-right">
+              <span id="sync-status-pill" class="sync-badge"><span class="dot"></span>Idle</span>
+              <span id="drift-readout" class="meta-mono drift-inline hide-sm">0ms</span>
+              <canvas id="phase-wave-canvas" class="phase-canvas hide-md" aria-hidden="true"></canvas>
+              <select id="rate-select" class="rate-select" title="Playback speed" aria-label="Playback speed">
+                <option value="0.5">0.5×</option>
+                <option value="0.75">0.75×</option>
+                <option value="1" selected>1×</option>
+                <option value="1.25">1.25×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+              </select>
+              <button id="resync-btn" class="btn-ghost" title="Re-sync to room" type="button">Sync</button>
+              <button id="synclock-btn" class="btn-ghost active-accent hide-xs" title="Toggle auto-sync" type="button">Auto</button>
+              <button id="fullscreen-btn" class="btn-outline" title="Clean Fullscreen (F)" type="button">Fullscreen</button>
+            </div>
           </div>
         </div>
       </section>
@@ -262,10 +423,10 @@
       <!-- Comms Sidebar -->
       <aside class="comms-pane">
         <nav class="tabs-bar">
-          <button class="tab-btn active" data-tab="chat">Chat</button>
-          <button class="tab-btn" data-tab="voice" id="voice-tab-btn">Voice</button>
-          <button class="tab-btn" data-tab="queue" id="queue-tab-btn">Queue</button>
-          <button class="tab-btn" data-tab="library" id="lib-tab-btn">Library</button>
+          <button class="tab-btn active" data-tab="chat" type="button">Chat</button>
+          <button class="tab-btn" data-tab="voice" id="voice-tab-btn" type="button">Voice</button>
+          <button class="tab-btn" data-tab="queue" id="queue-tab-btn" type="button">Queue</button>
+          <button class="tab-btn" data-tab="library" id="lib-tab-btn" type="button">Library</button>
         </nav>
 
         <!-- Chat Panel -->
@@ -276,15 +437,15 @@
             <span class="rec-dot"></span>
             <span id="chat-rec-timer" class="meta-mono">0:00 / 0:25</span>
             <span class="rec-spacer"></span>
-            <button id="chat-rec-cancel-btn" class="rec-btn cancel">Cancel</button>
-            <button id="chat-rec-send-btn" class="rec-btn send">Send</button>
+            <button id="chat-rec-cancel-btn" class="rec-btn cancel" type="button">Cancel</button>
+            <button id="chat-rec-send-btn" class="rec-btn send" type="button">Send</button>
           </div>
           <div id="chat-composer-row" class="composer">
-            <button id="chat-sticker-btn" class="btn-icon" title="Stickers" aria-label="Stickers">☺</button>
-            <button id="attach-ts-btn" class="btn-icon" title="Attach timestamp" aria-label="Attach timestamp">⏱</button>
-            <input id="chat-input" type="text" maxlength="500" placeholder="Message room..." />
-            <button id="chat-voice-btn" class="btn-icon voice-mic-btn" title="Record voice note (max 25s)" aria-label="Record voice note">🎙</button>
-            <button id="chat-send-btn" class="btn-solid btn-compact hidden">Send</button>
+            <button id="chat-sticker-btn" class="btn-icon" title="Stickers" aria-label="Stickers" type="button">☺</button>
+            <button id="attach-ts-btn" class="btn-icon" title="Attach timestamp" aria-label="Attach timestamp" type="button">⏱</button>
+            <input id="chat-input" type="text" maxlength="500" placeholder="Message room..." dir="auto" />
+            <button id="chat-voice-btn" class="btn-icon voice-mic-btn" title="Record voice note (max 25s)" aria-label="Record voice note" type="button">🎙</button>
+            <button id="chat-send-btn" class="btn-solid btn-compact hidden" type="button">Send</button>
           </div>
         </div>
 
@@ -302,11 +463,11 @@
                 <canvas id="voice-meter-canvas" class="meter-canvas" aria-hidden="true"></canvas>
               </div>
               <div id="voice-error" class="error-box hidden"></div>
-              <button id="join-voice-btn" class="btn-solid" style="width:100%">Join voice</button>
+              <button id="join-voice-btn" class="btn-solid" style="width:100%" type="button">Join voice</button>
               <div id="voice-active-controls" class="voice-controls hidden">
-                <button id="mute-btn" class="btn-outline">Mute</button>
-                <button id="deafen-btn" class="btn-outline">Deafen</button>
-                <button id="leave-voice-btn" class="btn-danger">Leave</button>
+                <button id="mute-btn" class="btn-outline" type="button">Mute</button>
+                <button id="deafen-btn" class="btn-outline" type="button">Deafen</button>
+                <button id="leave-voice-btn" class="btn-danger" type="button">Leave</button>
               </div>
             </div>
 
@@ -318,7 +479,7 @@
         <!-- Queue Panel -->
         <div id="tab-queue" class="panel-body hidden">
           <div class="scroll-list">
-            <button id="queue-open-load-btn" class="btn-outline" style="width:100%">+ Add link to queue</button>
+            <button id="queue-open-load-btn" class="btn-outline" style="width:100%" type="button">+ Add link to queue</button>
             <div id="queue-list" class="stack-sm"></div>
           </div>
         </div>
@@ -326,7 +487,7 @@
         <!-- Room Library Panel -->
         <div id="tab-library" class="panel-body hidden">
           <div class="scroll-list">
-            <button id="room-add-lib-btn" class="btn-outline" style="width:100%">+ Save title</button>
+            <button id="room-add-lib-btn" class="btn-outline" style="width:100%" type="button">+ Save title</button>
             <div id="room-lib-filters" class="filter-chips" style="margin-top:4px;"></div>
             <div id="room-library-grid" class="room-lib-grid"></div>
           </div>
@@ -339,13 +500,13 @@
   <div id="create-modal" class="modal-backdrop hidden">
     <div class="modal-card">
       <h3>New screening room</h3>
-      <input id="create-title-input" type="text" maxlength="80" placeholder="Room name (e.g. Friday Double Feature)" />
+      <input id="create-title-input" type="text" maxlength="80" placeholder="Room name (e.g. Friday Feature)" />
       <input id="create-url-input" type="url" maxlength="1000" placeholder="Video URL (optional)" />
       <input id="create-poster-input" type="url" maxlength="1000" placeholder="Poster image URL (optional)" />
       <div id="create-error" class="error-box hidden"></div>
       <div class="modal-actions">
-        <button id="create-cancel-btn" class="btn-ghost">Cancel</button>
-        <button id="create-confirm-btn" class="btn-solid btn-compact">Create</button>
+        <button id="create-cancel-btn" class="btn-ghost" type="button">Cancel</button>
+        <button id="create-confirm-btn" class="btn-solid btn-compact" type="button">Create</button>
       </div>
     </div>
   </div>
@@ -355,19 +516,19 @@
     <div class="modal-card">
       <div>
         <h3>Load video</h3>
-        <span class="modal-sub">YouTube, HLS (.m3u8), MP4, or WebM</span>
+        <span class="modal-sub">YouTube, HLS (.m3u8), MP4, or WebM · Tracking params stripped automatically</span>
       </div>
       <input id="load-url-input" type="url" maxlength="1000" placeholder="https://..." />
       <input id="load-title-input" type="text" maxlength="120" placeholder="Title (optional)" />
       <input id="load-poster-input" type="url" maxlength="1000" placeholder="Poster URL (optional)" />
       <div id="load-error" class="error-box hidden"></div>
       <div class="modal-actions-split">
-        <button id="load-queue-btn" class="btn-outline">Add to queue</button>
-        <button id="load-now-btn" class="btn-solid">Play now</button>
+        <button id="load-queue-btn" class="btn-outline" type="button">Add to queue</button>
+        <button id="load-now-btn" class="btn-solid" type="button">Play now</button>
       </div>
       <span class="meta-label" style="margin-top: 6px;">Sample films</span>
       <div id="presets-list" class="stack-xs"></div>
-      <button id="load-close-btn" class="btn-ghost" style="align-self:flex-end">Close</button>
+      <button id="load-close-btn" class="btn-ghost" style="align-self:flex-end" type="button">Close</button>
     </div>
   </div>
 
@@ -400,13 +561,13 @@
       </div>
       <div id="lib-error" class="error-box hidden"></div>
       <div class="modal-actions">
-        <button id="lib-cancel-btn" class="btn-ghost">Cancel</button>
-        <button id="lib-save-btn" class="btn-solid btn-compact">Save</button>
+        <button id="lib-cancel-btn" class="btn-ghost" type="button">Cancel</button>
+        <button id="lib-save-btn" class="btn-solid btn-compact" type="button">Save</button>
       </div>
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script type="module" src="./app.js"></script>
 </body>

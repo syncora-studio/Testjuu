@@ -7,9 +7,12 @@ import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import java.io.ByteArrayInputStream
+import java.util.Locale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +29,29 @@ import androidx.core.graphics.toColorInt
 import com.example.data.LocalPlayerTelemetry
 
 private val safeYoutubeIdRegex = Regex("^[a-zA-Z0-9_-]{11}$")
+
+private val blockedAdHosts = listOf(
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googleadservices.com",
+    "adservice.google.com",
+    "google-analytics.com",
+    "googletagmanager.com",
+    "imasdk.googleapis.com",
+    "ads.youtube.com",
+    "popads.net",
+    "popcash.net",
+    "propellerads.com",
+    "exoclick.com",
+    "adsterra.com",
+    "outbrain.com",
+    "taboola.com"
+)
+
+private fun isBlockedAdHost(host: String): Boolean {
+    val lower = host.lowercase(Locale.ROOT)
+    return blockedAdHosts.any { lower == it || lower.endsWith(".$it") }
+}
 
 private class YouTubeJsBridge(
     private val mainHandler: Handler,
@@ -164,6 +190,7 @@ fun YouTubeSyncPlayer(
                     cacheMode = WebSettings.LOAD_DEFAULT
                     mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     allowFileAccess = false
+                    setSupportMultipleWindows(false)
                 }
                 webChromeClient = WebChromeClient()
                 webViewClient = object : WebViewClient() {
@@ -173,6 +200,24 @@ fun YouTubeSyncPlayer(
                     ): Boolean {
                         val host = request?.url?.host.orEmpty()
                         return !(host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com") || host.endsWith("googlevideo.com") || host.endsWith("ytimg.com"))
+                    }
+
+                    override fun shouldInterceptRequest(
+                        view: WebView?,
+                        request: WebResourceRequest?
+                    ): WebResourceResponse? {
+                        val host = request?.url?.host.orEmpty()
+                        if (host.isNotEmpty() && isBlockedAdHost(host)) {
+                            return WebResourceResponse(
+                                "text/plain",
+                                "utf-8",
+                                204,
+                                "No Content",
+                                emptyMap(),
+                                ByteArrayInputStream(ByteArray(0))
+                            )
+                        }
+                        return super.shouldInterceptRequest(view, request)
                     }
                 }
                 addJavascriptInterface(
@@ -310,6 +355,9 @@ private fun buildYouTubeHtml(initialVideoId: String): String = """
         rel: 0,
         modestbranding: 1,
         fs: 0,
+        iv_load_policy: 3,
+        disablekb: 1,
+        cc_load_policy: 0,
         enablejsapi: 1,
         origin: 'https://www.youtube-nocookie.com'
       },

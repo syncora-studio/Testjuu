@@ -60,6 +60,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -97,6 +99,7 @@ import com.example.data.SyncLockStatus
 import com.example.data.VoiceNotePlaybackState
 import com.example.data.WatchRoom
 import com.example.data.formatDriftMs
+import com.example.data.formatTimecode
 import com.example.ui.components.PlayerCommand
 import com.example.ui.components.StatusPill
 import com.example.ui.components.StickerBubble
@@ -145,6 +148,8 @@ fun FullscreenStageWithLiveChat(
     var showFullHistory by remember { mutableStateOf(false) }
     var showQuickComposerDialog by remember { mutableStateOf(false) }
     var showStickerTray by remember { mutableStateOf(false) }
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubFraction by remember { mutableStateOf(0f) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // Track local arrival time so every message fades smoothly ~8s after appearing
     val seenTimes = remember { mutableMapOf<String, Long>() }
@@ -188,7 +193,7 @@ fun FullscreenStageWithLiveChat(
             delay(400L)
             val t = System.currentTimeMillis()
             nowMs = t
-            val pinned = showQuickComposerDialog || showStickerTray || showFullHistory || isRecordingVoice
+            val pinned = showQuickComposerDialog || showStickerTray || showFullHistory || isRecordingVoice || isScrubbing
             if (showHud && !pinned && t - lastInteractMs >= HUD_AUTO_HIDE_MS) {
                 showHud = false
             }
@@ -374,9 +379,9 @@ fun FullscreenStageWithLiveChat(
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 16.dp, bottom = if (showHud || isRecordingVoice) 70.dp else 22.dp, end = 16.dp)
+                .padding(start = 16.dp, bottom = if (showHud || isRecordingVoice) 108.dp else 22.dp, end = 16.dp)
                 .width(if (showFullHistory) 330.dp else 300.dp)
-                .heightIn(max = if (showFullHistory) 280.dp else 210.dp)
+                .heightIn(max = if (showFullHistory) 260.dp else 200.dp)
         ) {
             LazyColumn(
                 state = listState,
@@ -426,102 +431,158 @@ fun FullscreenStageWithLiveChat(
             }
         }
 
-        // Auto-hiding bottom reply dock — vanishes completely after 2.5s idle just like top HUD!
+        // Auto-hiding bottom timeline + reply dock — vanishes completely after 2.5s idle just like top HUD!
         AnimatedVisibility(
             visible = showHud || isRecordingVoice || showStickerTray,
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 },
-            modifier = Modifier.align(Alignment.BottomStart)
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomStart)
         ) {
-            Row(
+            Column(
                 modifier = Modifier
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (isRecordingVoice) {
-                    VoiceRecordingBar(
-                        elapsedMs = recordElapsedMs,
-                        onCancel = onCancelRecordVoice,
-                        onSend = onStopSendVoice,
-                        compact = true,
-                        modifier = Modifier.width(280.dp)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                        )
                     )
-                } else {
-                    Surface(
-                        color = Color(0xCC18181B),
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clickable {
-                                showStickerTray = false
-                                showQuickComposerDialog = true
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                if (telemetry.durationMs > 0L) {
+                    val liveFraction = (telemetry.positionMs.toFloat() / telemetry.durationMs.toFloat()).coerceIn(0f, 1f)
+                    val shownFraction = if (isScrubbing) scrubFraction else liveFraction
+                    val shownMs = (shownFraction * telemetry.durationMs).toLong()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = formatTimecode(shownMs),
+                            style = MonoMicroLabel,
+                            color = Color.White.copy(alpha = 0.85f)
+                        )
+                        Slider(
+                            value = shownFraction,
+                            onValueChange = { f ->
+                                isScrubbing = true
+                                scrubFraction = f
                                 wakeHud()
+                            },
+                            onValueChangeFinished = {
+                                val targetMs = (scrubFraction * telemetry.durationMs).toLong()
+                                isScrubbing = false
+                                onUserSeeked(targetMs)
+                                wakeHud()
+                            },
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color.White,
+                                activeTrackColor = MaterialTheme.colorScheme.primary,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("fullscreen_seek_slider")
+                        )
+                        Text(
+                            text = formatTimecode(telemetry.durationMs),
+                            style = MonoMicroLabel,
+                            color = Color.White.copy(alpha = 0.65f)
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (isRecordingVoice) {
+                        VoiceRecordingBar(
+                            elapsedMs = recordElapsedMs,
+                            onCancel = onCancelRecordVoice,
+                            onSend = onStopSendVoice,
+                            compact = true,
+                            modifier = Modifier.width(280.dp)
+                        )
+                    } else {
+                        Surface(
+                            color = Color(0xCC18181B),
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable {
+                                    showStickerTray = false
+                                    showQuickComposerDialog = true
+                                    wakeHud()
+                                }
+                                .testTag("fullscreen_quick_reply_pill")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Keyboard,
+                                    contentDescription = stringResource(R.string.cd_quick_reply),
+                                    tint = Color.White.copy(alpha = 0.9f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Reply",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White.copy(alpha = 0.92f)
+                                )
                             }
-                            .testTag("fullscreen_quick_reply_pill")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Keyboard,
-                                contentDescription = stringResource(R.string.cd_quick_reply),
-                                tint = Color.White.copy(alpha = 0.9f),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "Reply",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White.copy(alpha = 0.92f)
-                            )
                         }
-                    }
 
-                    Surface(
-                        color = Color(0xCC18181B),
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        IconButton(
-                            onClick = {
-                                showStickerTray = !showStickerTray
-                                wakeHud()
-                            },
-                            modifier = Modifier.testTag("fullscreen_sticker_button")
+                        Surface(
+                            color = Color(0xCC18181B),
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                            modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.SentimentSatisfiedAlt,
-                                contentDescription = stringResource(R.string.cd_stickers),
-                                tint = if (showStickerTray) MaterialTheme.colorScheme.primary else Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            IconButton(
+                                onClick = {
+                                    showStickerTray = !showStickerTray
+                                    wakeHud()
+                                },
+                                modifier = Modifier.testTag("fullscreen_sticker_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.SentimentSatisfiedAlt,
+                                    contentDescription = stringResource(R.string.cd_stickers),
+                                    tint = if (showStickerTray) MaterialTheme.colorScheme.primary else Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
-                    }
 
-                    Surface(
-                        color = Color(0xCC18181B),
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        IconButton(
-                            onClick = {
-                                wakeHud()
-                                startVoiceWithPerm()
-                            },
-                            modifier = Modifier.testTag("fullscreen_voice_note_button")
+                        Surface(
+                            color = Color(0xCC18181B),
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                            modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Mic,
-                                contentDescription = stringResource(R.string.cd_record_voice),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            IconButton(
+                                onClick = {
+                                    wakeHud()
+                                    startVoiceWithPerm()
+                                },
+                                modifier = Modifier.testTag("fullscreen_voice_note_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Mic,
+                                    contentDescription = stringResource(R.string.cd_record_voice),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }

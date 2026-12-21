@@ -35,6 +35,7 @@ fun ExoSyncPlayer(
     onTelemetry: (LocalPlayerTelemetry) -> Unit,
     onUserPlayStateChanged: (playing: Boolean, positionMs: Long, rate: Double) -> Unit,
     onUserSeeked: (positionMs: Long) -> Unit,
+    isFullscreen: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -204,7 +205,7 @@ fun ExoSyncPlayer(
         factory = { ctx ->
             PlayerView(ctx).apply {
                 player = exoPlayer
-                useController = true
+                useController = !isFullscreen
                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -216,6 +217,9 @@ fun ExoSyncPlayer(
         update = { view ->
             if (view.player !== exoPlayer) {
                 view.player = exoPlayer
+            }
+            if (view.useController == isFullscreen) {
+                view.useController = !isFullscreen
             }
         }
     )

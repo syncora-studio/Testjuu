@@ -623,6 +623,7 @@ internal fun VideoStage(
                     onTelemetry = onTelemetry,
                     onUserPlayStateChanged = onUserPlayStateChanged,
                     onUserSeeked = onUserSeeked,
+                    isFullscreen = isFullscreen,
                     modifier = Modifier.fillMaxSize()
                 )
             }
