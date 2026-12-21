@@ -61,13 +61,31 @@ For a separate deployment, configure the Android and web clients to use the same
 ## Project layout
 
 ```text
-app/                         Native Android app · Kotlin / Compose
-web/                         Web companion · HTML / CSS / JavaScript
-  assets/                    Web artwork and brand mark
-assets/brand/                Syncora logo and README banner
-gradle/                      Gradle wrapper and dependency catalog
-.github/workflows/           Build and deployment automation
+app/                    Native Android client · Kotlin and Compose
+web/
+  index.html            Web document and accessible UI structure
+  config.js             Web client configuration
+  version.json          Published version metadata
+  scripts/
+    app.js              Web application entry point and UI orchestration
+    content.js          Showcase copy, sample media and sticker catalog
+    firebase-bridge.js  Firebase SDK loading and shared data access
+    voice-rtc.js        Voice room component
+    i18n.js             Translation catalog and locale helpers
+    cinema.js           Public artwork motion controls
+    mobile.js           Responsive navigation
+  styles/
+    base.css            Shared interface and room styles
+    cinema.css          Public cinematic identity
+    mobile.css          Small-screen adjustments
+  assets/               Web artwork and mark
+assets/brand/           Master logo and README banner
+docs/                   Architecture and component guide
+gradle/                 Gradle wrapper and dependency catalog
+.github/                Automation and contribution templates
 ```
+
+See [the architecture guide](./docs/architecture.md) for component responsibilities and the playback flow.
 
 ## Development
 
@@ -80,9 +98,9 @@ Run Android unit tests with:
 Check JavaScript syntax locally with:
 
 ```bash
-node --check web/app.js
-node --check web/motion.js
-node --check web/mobile.js
+find web -name "*.js" -type f -print0 | while IFS= read -r -d '' file; do
+  node --input-type=module --check < "$file" || exit 1
+done
 ```
 
 GitHub Actions builds Android artifacts and publishes the web companion from the main branch. The latest results are available in [Actions](https://github.com/vedir12/Testjuu/actions).

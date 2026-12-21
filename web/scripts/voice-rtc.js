@@ -1,7 +1,7 @@
 // Modular WebRTC voice intercom manager for PhaseSync Web
 // Features multi-STUN + TURN config, DOM-attached playsInline audio for mobile browsers,
 // bidirectional ICE restart recovery, and visibility-aware meter throttling.
-import { ICE_CONFIG } from "./config.js";
+import { ICE_CONFIG } from "../config.js";
 
 const MAX_PROCESSED_SIGNALS = 500;
 

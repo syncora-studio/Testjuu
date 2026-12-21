@@ -26,9 +26,9 @@ jobs:
 
       - name: Validate JavaScript module syntax
         run: |
-          for f in web/*.js; do
+          while IFS= read -r -d '' f; do
             node --input-type=module --check < "$f"
-          done
+          done < <(find web -name "*.js" -type f -print0)
           echo "All web JS module syntax OK"
 
       - name: Verify Android & Web share identical Firebase project and named DB
@@ -94,9 +94,9 @@ jobs:
           from pathlib import Path
 
           html = Path("web/index.html").read_text(encoding="utf-8")
-          js_files = sorted(Path("web").glob("*.js"))
+          js_files = sorted(Path("web").rglob("*.js"))
           js = "\n".join(p.read_text(encoding="utf-8") for p in js_files)
-          css_files = sorted(Path("web").glob("*.css"))
+          css_files = sorted(Path("web").rglob("*.css"))
           css = "\n".join(p.read_text(encoding="utf-8") for p in css_files)
 
           html_ids = set(re.findall(r'\bid="([^"]+)"', html))
@@ -304,7 +304,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v6
         with:
-          name: PhaseSync-debug-apk
+          name: Syncora-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
@@ -338,7 +338,7 @@ jobs:
         if: success() && steps.build_release.outputs.built == 'true'
         uses: actions/upload-artifact@v6
         with:
-          name: PhaseSync-release-apk
+          name: Syncora-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
@@ -354,14 +354,16 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           APK_SRC=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
+          cp "$APK_SRC" Syncora-debug.apk
           cp "$APK_SRC" PhaseSync-debug.apk
-          ASSETS="PhaseSync-debug.apk"
-          PREFERRED_APK="PhaseSync-debug.apk"
+          ASSETS="Syncora-debug.apk PhaseSync-debug.apk"
+          PREFERRED_APK="Syncora-debug.apk"
           if [ "$REL_BUILT" = "true" ] && ls app/build/outputs/apk/release/*.apk >/dev/null 2>&1; then
             REL_SRC=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+            cp "$REL_SRC" Syncora-release.apk
             cp "$REL_SRC" PhaseSync-release.apk
-            ASSETS="$ASSETS PhaseSync-release.apk"
-            PREFERRED_APK="PhaseSync-release.apk"
+            ASSETS="$ASSETS Syncora-release.apk PhaseSync-release.apk"
+            PREFERRED_APK="Syncora-release.apk"
           fi
           export PREFERRED_APK
           python3 - <<'PY'
@@ -529,7 +531,7 @@ jobs:
           build_num = int(os.environ["RUN_NUMBER"])
           version = os.environ.get("VER_NAME") or (ref.lstrip("v") if ref.startswith("v") else f"1.0.{build_num}")
           repo = os.environ["REPO"]
-          apk_url = os.environ.get("APK_URL") or f"https://github.com/{repo}/releases/latest/download/PhaseSync-debug.apk"
+          apk_url = os.environ.get("APK_URL") or f"https://github.com/{repo}/releases/latest/download/Syncora-debug.apk"
           release_url = os.environ.get("RELEASE_URL") or f"https://github.com/{repo}/releases/latest"
           updated_at = os.environ.get("UPDATED_AT") or datetime.datetime.now(datetime.timezone.utc).isoformat()
           payload = {
