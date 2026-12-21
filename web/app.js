@@ -135,8 +135,6 @@ const BLOCKED_AD_HOSTS = [
 
 const SHOWCASE_CONTENT = {
   sync: {
-    img: "./assets/preview-sync.jpg",
-    alt: "Synchronized optical lenses",
     eyebrow: "Clock Calibration",
     heading: "Frame-accurate sync across every network.",
     body: "Adaptive drift compensation keeps desktop browsers and Android phones locked together using lowest-RTT clock offset calibration and gentle playback-rate nudging — no jarring skips.",
@@ -147,8 +145,6 @@ const SHOWCASE_CONTENT = {
     ],
   },
   voice: {
-    img: "./assets/preview-voice.jpg",
-    alt: "Acoustic waveform sculpture",
     eyebrow: "Live Voice & Chat",
     heading: "Speak or react without breaking focus.",
     body: "Auto-fading broadcast captions, crisp 25-second voice notes, sticker bursts, and full-duplex WebRTC voice rooms keep everyone close while the movie stays front and center.",
@@ -159,8 +155,6 @@ const SHOWCASE_CONTENT = {
     ],
   },
   mobile: {
-    img: "./assets/preview-mobile.jpg",
-    alt: "PhaseSync Android smartphone render",
     eyebrow: "Native Android",
     heading: "One screening room in your pocket.",
     body: "Built with Jetpack Compose, Media3 ExoPlayer, HLS streaming, and an ad-filtered YouTube bridge. Your rooms and saved library sync automatically with the web app.",
@@ -577,67 +571,11 @@ function replaySwapAnim(node) {
 }
 
 function renderShowcaseLiveDemo(key) {
-  activeShowcaseKey = key;
-  const host = $("showcase-live-layer");
-  if (!host) return;
-  if (showcaseDemoTimer) {
-    clearInterval(showcaseDemoTimer);
-    showcaseDemoTimer = null;
-  }
-  host.replaceChildren();
-
-  if (key === "sync") {
-    const pair = el("div", "demo-sync-pair");
-    const desk = el("div", "demo-node");
-    desk.appendChild(el("span", "demo-node-label", "Desktop"));
-    const deskTime = el("span", "demo-node-time", formatDemoClock(showcaseDemoSec));
-    desk.appendChild(deskTime);
-    desk.appendChild(el("span", "demo-node-state", "Locked · +4ms"));
-
-    const beam = el("div", "demo-sync-beam");
-
-    const mob = el("div", "demo-node");
-    mob.appendChild(el("span", "demo-node-label", "Android"));
-    const mobTime = el("span", "demo-node-time", formatDemoClock(showcaseDemoSec));
-    mob.appendChild(mobTime);
-    mob.appendChild(el("span", "demo-node-state", "Locked · +6ms"));
-
-    pair.appendChild(desk);
-    pair.appendChild(beam);
-    pair.appendChild(mob);
-    host.appendChild(pair);
-
-    showcaseDemoTimer = setInterval(() => {
-      if ($("auth-view")?.classList.contains("hidden") || activeShowcaseKey !== "sync") return;
-      showcaseDemoSec += 1;
-      const t = formatDemoClock(showcaseDemoSec);
-      deskTime.textContent = t;
-      mobTime.textContent = t;
-    }, 1000);
-  } else if (key === "voice") {
-    const card = el("div", "demo-voice-card");
-    const row = el("div", "demo-voice-row");
-    const playTri = el("span", "preview-play-tri");
-    setBtnSvg(playTri, SVG_ICONS.playSm);
-    const eq = el("div", "demo-voice-eq");
-    for (let i = 0; i < 10; i++) eq.appendChild(document.createElement("i"));
-    const dur = el("span", "meta-mono", "0:08");
-    row.appendChild(playTri);
-    row.appendChild(eq);
-    row.appendChild(dur);
-    card.appendChild(row);
-    const cap = el("div", "meta-mono", "Noor · Opus voice note · Auto-fade chat");
-    cap.style.color = "var(--ink-secondary)";
-    card.appendChild(cap);
-    host.appendChild(card);
-  } else if (key === "mobile") {
-    const stack = el("div", "demo-mobile-stack");
-    stack.appendChild(el("div", "demo-phone-pill", "ExoPlayer · HLS Adaptive"));
-    stack.appendChild(el("div", "demo-phone-pill", "EN / AR Floating Keyboard"));
-    stack.appendChild(el("div", "demo-phone-pill", "Clean Shield Active"));
-    host.appendChild(stack);
-  }
-  replaySwapAnim(host);
+  const stage = $("showcase-art");
+  if (!stage) return;
+  stage.dataset.mode = key;
+  const label = $("showcase-live-layer");
+  if (label) label.textContent = `LIVE STUDY / ${({sync: "01", voice: "02", mobile: "03"})[key] || "01"}`;
 }
 
 function initShowcaseMotion() {
@@ -678,11 +616,6 @@ document.querySelectorAll(".showcase-tab").forEach((btn) => {
     const data = SHOWCASE_CONTENT[key];
     if (!data) return;
     document.querySelectorAll(".showcase-tab").forEach((b) => b.classList.toggle("active", b === btn));
-    const img = $("showcase-img");
-    if (img) {
-      img.src = data.img;
-      img.alt = data.alt;
-    }
     if ($("showcase-eyebrow")) $("showcase-eyebrow").textContent = data.eyebrow;
     if ($("showcase-heading")) $("showcase-heading").textContent = data.heading;
     if ($("showcase-body")) $("showcase-body").textContent = data.body;
