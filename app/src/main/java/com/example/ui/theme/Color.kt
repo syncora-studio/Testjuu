@@ -44,3 +44,13 @@ val LabBorder = Color(0xFFD6D3CB)
 val LabCyan = Color(0xFFC93B2A)
 val LabInk = Color(0xFF141416)
 val LabInkSecondary = Color(0xFF55524C)
+
+// Apple Liquid Glass & Discord status accent tokens
+val GlassDarkSurface = Color(0xC8141418)
+val GlassDarkElevated = Color(0xDE1E1E24)
+val GlassLightSurface = Color(0xDEFFFFFF)
+val GlassLightElevated = Color(0xEBF2F1EC)
+val GlassSpecularTop = Color(0x3DFFFFFF)
+val GlassSpecularBottom = Color(0x10FFFFFF)
+val DiscordGreen = Color(0xFF23A55A)
+val DiscordGreenGlow = Color(0xFF34D399)

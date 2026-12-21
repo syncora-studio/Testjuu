@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ExitToApp
@@ -77,13 +79,15 @@ fun SettingsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
         shape = MaterialTheme.shapes.large,
         modifier = Modifier.testTag("settings_sheet")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 640.dp)
+                .align(Alignment.CenterHorizontally)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
@@ -376,10 +380,11 @@ private fun SettingsSectionCard(
             color = MaterialTheme.colorScheme.primary
         )
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            color = androidx.compose.ui.graphics.Color.Transparent,
             shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .liquidGlass(shape = MaterialTheme.shapes.medium, elevated = false)
         ) {
             Column(
                 modifier = Modifier
@@ -429,6 +434,7 @@ private fun SettingsChipGroup(
                     ),
                     modifier = Modifier
                         .height(48.dp)
+                        .tvFocusHalo(RoundedCornerShape(10.dp))
                         .testTag("${tagPrefix}_$key")
                 )
             }

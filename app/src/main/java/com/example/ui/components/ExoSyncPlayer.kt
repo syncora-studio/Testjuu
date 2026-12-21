@@ -2,6 +2,8 @@ package com.example.ui.components
 
 import android.view.ViewGroup
 import androidx.annotation.OptIn
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +40,7 @@ fun ExoSyncPlayer(
     onUserSeeked: (positionMs: Long) -> Unit,
     isFullscreen: Boolean = false,
     fitModeCover: Boolean = false,
+    volumeMultiplier: Float = 1f,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -53,6 +56,15 @@ fun ExoSyncPlayer(
         ExoPlayer.Builder(context).build().apply {
             playWhenReady = false
         }
+    }
+
+    val animatedVolume by animateFloatAsState(
+        targetValue = volumeMultiplier.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 220),
+        label = "exo_duck_volume"
+    )
+    LaunchedEffect(exoPlayer, animatedVolume) {
+        exoPlayer.volume = animatedVolume
     }
 
     DisposableEffect(exoPlayer) {

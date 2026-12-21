@@ -106,6 +106,9 @@ import com.example.ui.components.LibraryGridPanel
 import com.example.ui.components.OfflineStatusBanner
 import com.example.ui.components.SettingsSheet
 import com.example.ui.components.StatusPill
+import com.example.ui.components.liquidGlass
+import com.example.ui.components.tvFocusHalo
+import com.example.ui.theme.DiscordGreen
 import com.example.ui.theme.MonoMicroLabel
 import com.example.ui.theme.MonoReadoutLarge
 import com.example.ui.theme.MonoReadoutSmall
@@ -185,13 +188,17 @@ fun LobbyScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .padding(innerPadding)
         ) {
-            val isWide = maxWidth >= 640.dp
+            val columnCount = when {
+                maxWidth >= 960.dp -> 3
+                maxWidth >= 600.dp -> 2
+                else -> 1
+            }
             val isNarrow = maxWidth < 360.dp
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 1040.dp)
+                    .widthIn(max = 1140.dp)
                     .align(Alignment.TopCenter)
             ) {
                 // Header bar with profile + settings + sign out
@@ -385,12 +392,14 @@ fun LobbyScreen(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        // Clean Join By Code Card
+                        // Clean Join By Code Card (Apple Liquid Glass)
                         item {
                             Surface(
-                                color = MaterialTheme.colorScheme.surface,
+                                color = Color.Transparent,
                                 shape = MaterialTheme.shapes.medium,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .liquidGlass(shape = MaterialTheme.shapes.medium, elevated = true)
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -643,14 +652,14 @@ fun LobbyScreen(
                                             }
                                         }
                                     }
-                                } else if (isWide) {
-                                    val rows = state.data.chunked(2)
-                                    items(rows, key = { row -> row.joinToString("_") { it.roomCode } }) { pair ->
+                                } else if (columnCount > 1) {
+                                    val rows = state.data.chunked(columnCount)
+                                    items(rows, key = { row -> row.joinToString("_") { it.roomCode } }) { rowRooms ->
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                                         ) {
-                                            pair.forEach { room ->
+                                            rowRooms.forEach { room ->
                                                 Box(modifier = Modifier.weight(1f)) {
                                                     RoomCard(
                                                         room = room,
@@ -660,7 +669,7 @@ fun LobbyScreen(
                                                     )
                                                 }
                                             }
-                                            if (pair.size == 1) {
+                                            repeat(columnCount - rowRooms.size) {
                                                 Spacer(modifier = Modifier.weight(1f))
                                             }
                                         }
@@ -723,11 +732,12 @@ private fun RoomCard(
     val thumbUrl = room.resolvedPosterUrl.ifBlank { null }
 
     Surface(
-        color = MaterialTheme.colorScheme.surface,
+        color = Color.Transparent,
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier
             .fillMaxWidth()
+            .liquidGlass(shape = MaterialTheme.shapes.medium, elevated = false)
+            .tvFocusHalo(shape = MaterialTheme.shapes.medium)
             .clickable(onClick = onOpen)
             .testTag("room_card_${room.roomCode}")
     ) {
@@ -813,7 +823,7 @@ private fun RoomCard(
                     ) {
                         StatusPill(
                             label = stringResource(if (room.playing) R.string.lobby_playing else R.string.lobby_paused),
-                            color = if (room.playing) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (room.playing) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                             containerColor = if (room.playing) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                             dotActive = room.playing
                         )

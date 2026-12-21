@@ -31,7 +31,7 @@ function buildIceServers() {
 }
 
 export function createVoiceIntercom(ctx) {
-  const { $, el, showToast, showErrorBox, safeHttpUrl, getServices, getSession } = ctx;
+  const { $, el, showToast, showErrorBox, safeHttpUrl, getServices, getSession, onRemoteSpeakingChange } = ctx;
   const { servers: iceServers, hasTurn } = buildIceServers();
 
   let voiceConnected = false;
@@ -40,6 +40,7 @@ export function createVoiceIntercom(ctx) {
   let deafened = false;
   let localStream = null;
   let localLevel = 0;
+  let remoteSpeechActive = false;
   let audioCtx = null;
   let analyser = null;
   let voiceMeterRaf = null;
@@ -49,6 +50,7 @@ export function createVoiceIntercom(ctx) {
 
   const peerConnections = new Map();
   const remoteAudios = new Map();
+  const remoteAnalysers = new Map();
   const pendingIce = new Map();
   const iceRestartTimers = new Map();
   const iceRestartInFlight = new Set();
@@ -73,6 +75,55 @@ export function createVoiceIntercom(ctx) {
     return count > 0 ? `Connected · ${count}` : "Waiting for peers";
   }
 
+  function setRemoteSpeechState(active) {
+    const next = Boolean(active && voiceConnected && !deafened);
+    if (next !== remoteSpeechActive) {
+      remoteSpeechActive = next;
+      try {
+        onRemoteSpeakingChange?.(remoteSpeechActive);
+      } catch {}
+    }
+  }
+
+  function updateCommsVoiceDock(participantsList = null) {
+    const dock = $("comms-voice-dock");
+    if (!dock) return;
+    const list = participantsList || getSession().getParticipants?.() || [];
+    const inVoicePeers = list.filter((p) => p.inVoice);
+    const shouldShow = voiceConnected || inVoicePeers.length > 0;
+    dock.classList.toggle("hidden", !shouldShow);
+    dock.classList.toggle("passive", !voiceConnected);
+    const titleEl = $("comms-voice-title");
+    const subEl = $("comms-voice-sub");
+    if (titleEl) {
+      titleEl.textContent = voiceConnected ? "Voice Connected" : "Voice Channel Active";
+    }
+    if (subEl) {
+      const speakingNames = inVoicePeers.filter((p) => p.speaking).map((p) => p.displayName).slice(0, 2);
+      if (speakingNames.length > 0) {
+        subEl.textContent = `Speaking: ${speakingNames.join(", ")}`;
+      } else {
+        subEl.textContent = `${inVoicePeers.length || (voiceConnected ? 1 : 0)} in voice`;
+      }
+    }
+    const dockMute = $("dock-mute-btn");
+    const dockDeaf = $("dock-deafen-btn");
+    const dockLeave = $("dock-leave-btn");
+    if (dockMute) {
+      dockMute.classList.toggle("hidden", !voiceConnected);
+      dockMute.textContent = micMuted ? "Unmute" : "Mute";
+      dockMute.classList.toggle("active", micMuted);
+    }
+    if (dockDeaf) {
+      dockDeaf.classList.toggle("hidden", !voiceConnected);
+      dockDeaf.textContent = deafened ? "Undeafen" : "Deafen";
+      dockDeaf.classList.toggle("amber", deafened);
+    }
+    if (dockLeave) {
+      dockLeave.classList.toggle("hidden", !voiceConnected);
+    }
+  }
+
   function updateVoiceUi(statusText) {
     $("voice-card")?.classList.toggle("live", voiceConnected);
     $("join-voice-btn")?.classList.toggle("hidden", voiceConnected);
@@ -92,6 +143,7 @@ export function createVoiceIntercom(ctx) {
       deafBtn.textContent = deafened ? "Undeafen" : "Deafen";
       deafBtn.classList.toggle("active-amber", deafened);
     }
+    updateCommsVoiceDock();
   }
 
   async function upsertParticipant(inVoice, muted, deaf, speaking) {
@@ -116,6 +168,7 @@ export function createVoiceIntercom(ctx) {
   }
 
   function renderParticipants(list) {
+    updateCommsVoiceDock(list);
     const { currentUser } = getSession();
     const label = $("observers-label");
     if (label) label.textContent = `People (${list.length})`;
@@ -255,7 +308,17 @@ export function createVoiceIntercom(ctx) {
         getAudioSink().appendChild(audio);
         remoteAudios.set(remoteUid, audio);
       }
-      audio.srcObject = ev.streams?.[0] || new MediaStream([ev.track]);
+      const stream = ev.streams?.[0] || new MediaStream([ev.track]);
+      audio.srcObject = stream;
+      if (audioCtx && !remoteAnalysers.has(remoteUid)) {
+        try {
+          const src = audioCtx.createMediaStreamSource(stream);
+          const remoteAn = audioCtx.createAnalyser();
+          remoteAn.fftSize = 128;
+          src.connect(remoteAn);
+          remoteAnalysers.set(remoteUid, { analyser: remoteAn, data: new Uint8Array(remoteAn.frequencyBinCount) });
+        } catch {}
+      }
       audio.play().catch(() => {
         showToast("Tap anywhere to unlock incoming voice audio.");
         document.addEventListener("pointerdown", unlockBlockedAudios, { once: true });
@@ -315,6 +378,7 @@ export function createVoiceIntercom(ctx) {
   function closePeer(uid) {
     clearIceRecoveryTimer(uid);
     iceRestartInFlight.delete(uid);
+    remoteAnalysers.delete(uid);
     const pc = peerConnections.get(uid);
     if (pc) {
       pc.close();
@@ -330,6 +394,7 @@ export function createVoiceIntercom(ctx) {
       remoteAudios.delete(uid);
     }
     pendingIce.delete(uid);
+    if (remoteAnalysers.size === 0) setRemoteSpeechState(false);
     updateVoiceUi(connectedPeersLabel());
   }
 
@@ -448,7 +513,7 @@ export function createVoiceIntercom(ctx) {
       if (now - lastMeterDrawMs >= 50) {
         lastMeterDrawMs = now;
         const canvas = $("voice-meter-canvas");
-        if (analyser && canvas) {
+        if (analyser) {
           analyser.getByteFrequencyData(data);
           const avg = data.reduce((s, v) => s + v, 0) / data.length / 255;
           localLevel = micMuted ? 0 : Math.min(1, avg * 2.4);
@@ -458,33 +523,47 @@ export function createVoiceIntercom(ctx) {
             upsertParticipant(true, micMuted, deafened, speaking);
           }
 
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          const w = canvas.clientWidth || 78;
-          const h = canvas.clientHeight || 24;
-          if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-            canvas.width = Math.round(w * dpr);
-            canvas.height = Math.round(h * dpr);
+          if (canvas && canvas.clientWidth > 0) {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const w = canvas.clientWidth || 78;
+            const h = canvas.clientHeight || 24;
+            if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+              canvas.width = Math.round(w * dpr);
+              canvas.height = Math.round(h * dpr);
+            }
+            const c2d = canvas.getContext("2d");
+            c2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+            c2d.clearRect(0, 0, w, h);
+            const bars = 12;
+            const gap = 3;
+            const bw = (w - gap * (bars - 1)) / bars;
+            for (let i = 0; i < bars; i++) {
+              const thresh = (i + 1) / bars;
+              const lit = voiceConnected && !micMuted && localLevel >= thresh * 0.65;
+              const bh = h * (0.28 + 0.72 * thresh);
+              c2d.fillStyle =
+                micMuted && i < 3
+                  ? "#e54836"
+                  : lit && i >= 9
+                    ? "#dca53c"
+                    : lit
+                      ? "#34b26c"
+                      : "#2a2a30";
+              c2d.fillRect(i * (bw + gap), h - bh, bw, bh);
+            }
           }
-          const c2d = canvas.getContext("2d");
-          c2d.setTransform(dpr, 0, 0, dpr, 0, 0);
-          c2d.clearRect(0, 0, w, h);
-          const bars = 12;
-          const gap = 3;
-          const bw = (w - gap * (bars - 1)) / bars;
-          for (let i = 0; i < bars; i++) {
-            const thresh = (i + 1) / bars;
-            const lit = voiceConnected && !micMuted && localLevel >= thresh * 0.65;
-            const bh = h * (0.28 + 0.72 * thresh);
-            c2d.fillStyle =
-              micMuted && i < 3
-                ? "#e54836"
-                : lit && i >= 9
-                  ? "#dca53c"
-                  : lit
-                    ? "#34b26c"
-                    : "#2a2a30";
-            c2d.fillRect(i * (bw + gap), h - bh, bw, bh);
+        }
+        // Poll remote audio analysers for responsive incoming voice ducking
+        if (!deafened && remoteAnalysers.size > 0) {
+          let maxRemote = 0;
+          for (const entry of remoteAnalysers.values()) {
+            entry.analyser.getByteFrequencyData(entry.data);
+            const avgR = entry.data.reduce((s, v) => s + v, 0) / entry.data.length / 255;
+            if (avgR > maxRemote) maxRemote = avgR;
           }
+          setRemoteSpeechState(maxRemote > 0.032);
+        } else {
+          setRemoteSpeechState(false);
         }
       }
       voiceMeterRaf = requestAnimationFrame(tick);
@@ -546,13 +625,32 @@ export function createVoiceIntercom(ctx) {
       audioCtx = null;
       analyser = null;
     }
+    remoteAnalysers.clear();
     voiceConnected = false;
     micMuted = false;
     deafened = false;
     localLevel = 0;
     lastSyncedSpeaking = false;
+    setRemoteSpeechState(false);
     await upsertParticipant(false, false, false, false);
     updateVoiceUi("Off");
+  }
+
+  function toggleMute() {
+    if (!voiceConnected) return;
+    micMuted = !micMuted;
+    localStream?.getAudioTracks().forEach((t) => (t.enabled = !micMuted));
+    upsertParticipant(voiceConnected, micMuted, deafened, false);
+    updateVoiceUi(connectedPeersLabel());
+  }
+
+  function toggleDeafen() {
+    if (!voiceConnected) return;
+    deafened = !deafened;
+    remoteAudios.forEach((a) => (a.muted = deafened));
+    if (deafened) setRemoteSpeechState(false);
+    upsertParticipant(voiceConnected, micMuted, deafened, lastSyncedSpeaking);
+    updateVoiceUi(connectedPeersLabel());
   }
 
   function bindUiEvents() {
@@ -585,19 +683,12 @@ export function createVoiceIntercom(ctx) {
     });
 
     $("leave-voice-btn")?.addEventListener("click", leaveVoice);
+    $("dock-leave-btn")?.addEventListener("click", leaveVoice);
     $("reconnect-voice-btn")?.addEventListener("click", reconnectVoice);
-    $("mute-btn")?.addEventListener("click", () => {
-      micMuted = !micMuted;
-      localStream?.getAudioTracks().forEach((t) => (t.enabled = !micMuted));
-      upsertParticipant(voiceConnected, micMuted, deafened, false);
-      updateVoiceUi(connectedPeersLabel());
-    });
-    $("deafen-btn")?.addEventListener("click", () => {
-      deafened = !deafened;
-      remoteAudios.forEach((a) => (a.muted = deafened));
-      upsertParticipant(voiceConnected, micMuted, deafened, lastSyncedSpeaking);
-      updateVoiceUi(connectedPeersLabel());
-    });
+    $("mute-btn")?.addEventListener("click", toggleMute);
+    $("dock-mute-btn")?.addEventListener("click", toggleMute);
+    $("deafen-btn")?.addEventListener("click", toggleDeafen);
+    $("dock-deafen-btn")?.addEventListener("click", toggleDeafen);
   }
 
   return {
@@ -608,5 +699,7 @@ export function createVoiceIntercom(ctx) {
     reconnectVoice,
     leaveVoice,
     isConnected: () => voiceConnected,
+    isDeafened: () => deafened,
+    isRemoteSpeaking: () => remoteSpeechActive,
   };
 }

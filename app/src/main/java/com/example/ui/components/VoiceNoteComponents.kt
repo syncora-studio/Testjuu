@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.formatTimecode
+import com.example.ui.theme.DiscordGreen
 import com.example.ui.theme.MonoMicroLabel
 
 private val WAVE_BAR_HEIGHTS = listOf(0.35f, 0.72f, 0.50f, 0.92f, 0.60f, 0.80f, 0.42f, 0.88f, 0.55f, 0.76f, 0.38f, 0.68f, 0.46f, 0.82f)
@@ -56,19 +57,31 @@ fun VoiceNoteBubble(
     onTogglePlay: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accent = MaterialTheme.colorScheme.secondary
-    val bgColor = if (compact) Color(0x9918181B) else MaterialTheme.colorScheme.surfaceContainerHigh
+    val accent = DiscordGreen
+    val bgColor = if (compact) Color(0x9E141418) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f)
+    val borderColor = when {
+        isPlaying -> accent.copy(alpha = 0.75f)
+        compact -> Color.White.copy(alpha = 0.18f)
+        else -> MaterialTheme.colorScheme.outline
+    }
+    val unlitBarColor = if (compact) Color.White.copy(alpha = 0.34f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f)
+    val timeTextColor = when {
+        isPlaying -> accent
+        compact -> Color.White.copy(alpha = 0.9f)
+        else -> MaterialTheme.colorScheme.onSurface
+    }
 
     Surface(
         color = bgColor,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, if (isPlaying) accent.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.12f)),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier
+            .tvFocusHalo(shape = RoundedCornerShape(20.dp), focusColor = accent)
             .minimumInteractiveComponentSize()
             .clickable(onClick = onTogglePlay)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 5.dp else 7.dp),
+            modifier = Modifier.padding(horizontal = if (compact) 8.dp else 11.dp, vertical = if (compact) 5.dp else 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -93,7 +106,7 @@ fun VoiceNoteBubble(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.5.dp),
                 modifier = Modifier.height(if (compact) 18.dp else 22.dp)
             ) {
                 val count = if (compact) 10 else WAVE_BAR_HEIGHTS.size
@@ -105,7 +118,7 @@ fun VoiceNoteBubble(
                             .width(3.dp)
                             .height(h.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(if (lit) accent else Color.White.copy(alpha = 0.32f))
+                            .background(if (lit) accent else unlitBarColor)
                     )
                 }
             }
@@ -113,7 +126,7 @@ fun VoiceNoteBubble(
             Text(
                 text = formatTimecode(if (isPlaying) (durationMs * progress).toLong() else durationMs),
                 style = MonoMicroLabel.copy(fontSize = if (compact) 9.sp else 10.sp),
-                color = if (isPlaying) accent else Color.White.copy(alpha = 0.85f)
+                color = timeTextColor
             )
         }
     }
@@ -136,18 +149,21 @@ fun VoiceRecordingBar(
     )
 
     Surface(
-        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = if (compact) 0.9f else 0.96f),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.7f)),
+        color = Color(0xD92B1214),
+        shape = CircleShape,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.72f)),
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = if (compact) 2.dp else 4.dp),
+                .padding(horizontal = 6.dp, vertical = if (compact) 2.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onCancel) {
+            IconButton(
+                onClick = onCancel,
+                modifier = Modifier.tvFocusHalo(CircleShape)
+            ) {
                 Icon(
                     imageVector = Icons.Outlined.Close,
                     contentDescription = stringResource(R.string.cd_cancel_voice),
@@ -177,11 +193,14 @@ fun VoiceRecordingBar(
                 maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = onSend) {
+            IconButton(
+                onClick = onSend,
+                modifier = Modifier.tvFocusHalo(CircleShape, DiscordGreen)
+            ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.Send,
                     contentDescription = stringResource(R.string.cd_stop_voice),
-                    tint = MaterialTheme.colorScheme.secondary,
+                    tint = DiscordGreen,
                     modifier = Modifier.size(20.dp)
                 )
             }

@@ -202,4 +202,8 @@
     <string name="offline_banner_sub">La synchro et l\'audio reprendront dès le retour du réseau.</string>
     <string name="action_retry">Réessayer</string>
     <string name="voice_reconnect">Reconnecter l\'audio</string>
+    <string name="audio_ducking">Baisse audio</string>
+    <string name="voice_connected_bar">Vocal connecté</string>
+    <string name="voice_channel_active">Vocal actif</string>
+    <string name="cd_os_keyboard">Clavier système</string>
 </resources>

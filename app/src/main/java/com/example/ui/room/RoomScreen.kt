@@ -1,10 +1,12 @@
 package com.example.ui.room
 
 import android.app.Activity
+import android.app.UiModeManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -25,10 +27,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -79,13 +84,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -95,6 +107,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.AppSettings
 import com.example.data.AppSettingsStore
+import com.example.data.IncomingMediaIntent
 import com.example.data.LocalPlayerTelemetry
 import com.example.data.MediaSourceType
 import com.example.data.SyncLockStatus
@@ -105,15 +118,18 @@ import com.example.data.rememberIsOnline
 import com.example.ui.components.AddLibraryItemSheet
 import com.example.ui.components.CoordinateGridOverlay
 import com.example.ui.components.ExoSyncPlayer
+import com.example.ui.components.IncomingMediaBanner
 import com.example.ui.components.LibraryGridPanel
 import com.example.ui.components.OfflineStatusBanner
 import com.example.ui.components.PhaseLockWaveCanvas
-import com.example.data.IncomingMediaIntent
-import com.example.ui.components.IncomingMediaBanner
 import com.example.ui.components.PlayerCommand
 import com.example.ui.components.SettingsSheet
 import com.example.ui.components.StatusPill
 import com.example.ui.components.YouTubeSyncPlayer
+import com.example.ui.components.liquidGlass
+import com.example.ui.components.tvFocusHalo
+import com.example.ui.theme.DiscordGreen
+import com.example.ui.theme.DriftAmber
 import com.example.ui.theme.MonoMicroLabel
 import com.example.ui.theme.MonoReadoutSmall
 
@@ -156,7 +172,16 @@ fun RoomScreen(
     val isRecordingVoiceNote by viewModel.isRecordingVoiceNote.collectAsStateWithLifecycle()
     val voiceRecordElapsedMs by viewModel.voiceRecordElapsedMs.collectAsStateWithLifecycle()
     val voiceNotePlayback by viewModel.voiceNotePlayback.collectAsStateWithLifecycle()
+    val volumeMultiplier by viewModel.videoVolumeMultiplier.collectAsStateWithLifecycle()
+    val isDucking = volumeMultiplier < 0.99f
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
+
+    val configuration = LocalConfiguration.current
+    val isTv = remember(context) {
+        val uiModeManager = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+        uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+    }
+    val isCompactPhone = configuration.smallestScreenWidthDp < 600 && !isTv
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var showLoadSheet by remember { mutableStateOf(false) }
@@ -186,21 +211,25 @@ fun RoomScreen(
         }
     }
 
-    // Manage immersive system bars & landscape orientation during fullscreen
-    DisposableEffect(isFullscreen, activity) {
+    // Manage immersive system bars & sensor landscape only on compact handheld phones (prevents tablet/foldable/TV flicker)
+    DisposableEffect(isFullscreen, activity, isCompactPhone) {
         val window = activity?.window
         val prevOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         if (isFullscreen && window != null) {
             val controller = WindowCompat.getInsetsController(window, window.decorView)
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.systemBars())
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            if (isCompactPhone) {
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
         }
         onDispose {
             if (isFullscreen && window != null) {
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
                 controller.show(WindowInsetsCompat.Type.systemBars())
-                activity.requestedOrientation = prevOrientation
+                if (isCompactPhone) {
+                    activity.requestedOrientation = prevOrientation
+                }
             }
         }
     }
@@ -235,12 +264,14 @@ fun RoomScreen(
                 adShieldEnabled = slot.adShieldEnabled,
                 preferredQuality = slot.preferredQuality,
                 fitModeCover = slot.fitModeCover,
+                volumeMultiplier = slot.volumeMultiplier,
+                maxHeightDp = slot.maxHeightDp,
                 modifier = slot.modifier
             )
         }
     }
 
-    // --- IMMERSIVE FULLSCREEN WITH AUTO-FADING LIVE CHAT & POPUP REPLY ---
+    // --- IMMERSIVE FULLSCREEN WITH AUTO-FADING LIVE CHAT & TRANSPARENT SPLIT KEYBOARD ---
     if (isFullscreen) {
         FullscreenStageWithLiveChat(
             room = room,
@@ -254,6 +285,7 @@ fun RoomScreen(
             recordElapsedMs = voiceRecordElapsedMs,
             voicePlayback = voiceNotePlayback,
             showOverlayChat = showOverlayChat,
+            audioDucking = isDucking,
             hudAutoHideMs = settings.hudAutoHideMs,
             defaultKbLangCode = settings.defaultKbLang,
             onToggleOverlayChat = { showOverlayChat = !showOverlayChat },
@@ -281,6 +313,7 @@ fun RoomScreen(
                         adShieldEnabled = settings.adShieldEnabled,
                         preferredQuality = settings.preferredQuality,
                         fitModeCover = settings.fitModeCover,
+                        volumeMultiplier = volumeMultiplier,
                         modifier = stageMod
                     )
                 )
@@ -296,10 +329,34 @@ fun RoomScreen(
     } else {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isCompactTopBar = maxWidth < 540.dp
-            val isSideBySide = maxWidth >= 840.dp || (maxWidth >= 600.dp && maxHeight < 520.dp)
+            val isSideBySide = maxWidth >= 840.dp || (maxWidth >= 600.dp && maxHeight < 560.dp) || isTv
+            val portraitVideoMaxHeight = if (!isSideBySide) (maxHeight * 0.42f).coerceAtLeast(180.dp) else Dp.Unspecified
 
             Scaffold(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (keyEvent.key) {
+                        Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> {
+                            viewModel.togglePlayPause()
+                            true
+                        }
+                        Key.MediaRewind -> {
+                            viewModel.seekRelative(-10_000L)
+                            true
+                        }
+                        Key.MediaFastForward -> {
+                            viewModel.seekRelative(10_000L)
+                            true
+                        }
+                        Key.F -> {
+                            isFullscreen = true
+                            true
+                        }
+                        else -> false
+                    }
+                },
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -312,7 +369,9 @@ fun RoomScreen(
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
-                        modifier = Modifier.testTag("room_back_button")
+                        modifier = Modifier
+                            .tvFocusHalo(CircleShape)
+                            .testTag("room_back_button")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
@@ -340,7 +399,9 @@ fun RoomScreen(
                 actions = {
                     IconButton(
                         onClick = { isFullscreen = true },
-                        modifier = Modifier.testTag("room_fullscreen_topbar_button")
+                        modifier = Modifier
+                            .tvFocusHalo(CircleShape)
+                            .testTag("room_fullscreen_topbar_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Fullscreen,
@@ -351,7 +412,9 @@ fun RoomScreen(
                     }
                     IconButton(
                         onClick = { showLoadSheet = true },
-                        modifier = Modifier.testTag("load_media_button")
+                        modifier = Modifier
+                            .tvFocusHalo(CircleShape)
+                            .testTag("load_media_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Link,
@@ -363,7 +426,9 @@ fun RoomScreen(
                     if (!isCompactTopBar) {
                         IconButton(
                             onClick = { clipboard.setText(AnnotatedString(viewModel.roomCode)) },
-                            modifier = Modifier.testTag("copy_room_code_button")
+                            modifier = Modifier
+                                .tvFocusHalo(CircleShape)
+                                .testTag("copy_room_code_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.ContentCopy,
@@ -380,7 +445,9 @@ fun RoomScreen(
                                 }
                                 context.startActivity(Intent.createChooser(sendIntent, shareSubject))
                             },
-                            modifier = Modifier.testTag("share_room_button")
+                            modifier = Modifier
+                                .tvFocusHalo(CircleShape)
+                                .testTag("share_room_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Share,
@@ -391,7 +458,9 @@ fun RoomScreen(
                         if (settingsStore != null) {
                             IconButton(
                                 onClick = { showSettings = true },
-                                modifier = Modifier.testTag("room_settings_button")
+                                modifier = Modifier
+                                    .tvFocusHalo(CircleShape)
+                                    .testTag("room_settings_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Settings,
@@ -404,7 +473,9 @@ fun RoomScreen(
                         Box {
                             IconButton(
                                 onClick = { overflowExpanded = true },
-                                modifier = Modifier.testTag("room_more_button")
+                                modifier = Modifier
+                                    .tvFocusHalo(CircleShape)
+                                    .testTag("room_more_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.MoreVert,
@@ -489,6 +560,8 @@ fun RoomScreen(
                         adShieldEnabled = settings.adShieldEnabled,
                         preferredQuality = settings.preferredQuality,
                         fitModeCover = settings.fitModeCover,
+                        volumeMultiplier = volumeMultiplier,
+                        maxHeightDp = portraitVideoMaxHeight,
                         modifier = Modifier
                     )
                 )
@@ -499,6 +572,7 @@ fun RoomScreen(
                     driftMs = driftMs,
                     syncStatus = syncStatus,
                     syncLockEnabled = syncLockEnabled,
+                    isDucking = isDucking,
                     onForceSync = viewModel::forceReSync,
                     onToggleSyncLock = viewModel::toggleSyncLock,
                     onSelectRate = viewModel::setPlaybackRate,
@@ -548,7 +622,9 @@ fun RoomScreen(
                         Tab(
                             selected = selectedTab == 0,
                             onClick = { selectedTab = 0 },
-                            modifier = Modifier.testTag("tab_chat")
+                            modifier = Modifier
+                                .tvFocusHalo(RoundedCornerShape(8.dp))
+                                .testTag("tab_chat")
                         ) {
                             Row(
                                 modifier = Modifier.padding(vertical = 12.dp, horizontal = 2.dp),
@@ -567,7 +643,9 @@ fun RoomScreen(
                         Tab(
                             selected = selectedTab == 1,
                             onClick = { selectedTab = 1 },
-                            modifier = Modifier.testTag("tab_voice")
+                            modifier = Modifier
+                                .tvFocusHalo(RoundedCornerShape(8.dp))
+                                .testTag("tab_voice")
                         ) {
                             Row(
                                 modifier = Modifier.padding(vertical = 12.dp, horizontal = 2.dp),
@@ -577,7 +655,7 @@ fun RoomScreen(
                                 Icon(
                                     Icons.Outlined.GraphicEq,
                                     contentDescription = null,
-                                    tint = if (voiceState.connected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (voiceState.connected) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
@@ -587,7 +665,7 @@ fun RoomScreen(
                                         stringResource(R.string.room_tab_voice)
                                     },
                                     style = MonoMicroLabel,
-                                    color = if (voiceState.connected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
+                                    color = if (voiceState.connected) DiscordGreen else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -596,7 +674,9 @@ fun RoomScreen(
                         Tab(
                             selected = selectedTab == 2,
                             onClick = { selectedTab = 2 },
-                            modifier = Modifier.testTag("tab_queue")
+                            modifier = Modifier
+                                .tvFocusHalo(RoundedCornerShape(8.dp))
+                                .testTag("tab_queue")
                         ) {
                             Row(
                                 modifier = Modifier.padding(vertical = 12.dp, horizontal = 2.dp),
@@ -619,7 +699,9 @@ fun RoomScreen(
                         Tab(
                             selected = selectedTab == 3,
                             onClick = { selectedTab = 3 },
-                            modifier = Modifier.testTag("tab_library")
+                            modifier = Modifier
+                                .tvFocusHalo(RoundedCornerShape(8.dp))
+                                .testTag("tab_library")
                         ) {
                             Row(
                                 modifier = Modifier.padding(vertical = 12.dp, horizontal = 2.dp),
@@ -636,6 +718,16 @@ fun RoomScreen(
                             }
                         }
                     }
+
+                    VoiceStatusBar(
+                        voiceState = voiceState,
+                        voiceCount = voiceCount,
+                        isDucking = isDucking,
+                        onOpenVoiceTab = { selectedTab = 1 },
+                        onToggleMute = viewModel::toggleMute,
+                        onToggleDeafen = viewModel::toggleDeafen,
+                        onLeaveVoice = viewModel::leaveVoice
+                    )
 
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         when (selectedTab) {
@@ -761,6 +853,8 @@ private data class VideoStageSlotState(
     val adShieldEnabled: Boolean,
     val preferredQuality: String,
     val fitModeCover: Boolean,
+    val volumeMultiplier: Float = 1f,
+    val maxHeightDp: Dp = Dp.Unspecified,
     val modifier: Modifier
 )
 
@@ -778,130 +872,158 @@ internal fun VideoStage(
     adShieldEnabled: Boolean = true,
     preferredQuality: String = "default",
     fitModeCover: Boolean = false,
+    volumeMultiplier: Float = 1f,
+    maxHeightDp: Dp = Dp.Unspecified,
     modifier: Modifier = Modifier
 ) {
-    val stageMod = if (isFullscreen) {
-        modifier.background(Color.Black)
-    } else {
-        modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-    }
+    val type = room?.parsedMediaType ?: MediaSourceType.NONE
 
-    Box(
-        modifier = stageMod,
-        contentAlignment = Alignment.Center
-    ) {
-        val type = room?.parsedMediaType ?: MediaSourceType.NONE
-        when {
-            type == MediaSourceType.YOUTUBE && !room?.youtubeId.isNullOrBlank() -> {
-                YouTubeSyncPlayer(
-                    youtubeId = room?.youtubeId.orEmpty(),
-                    command = command,
-                    onTelemetry = onTelemetry,
-                    onUserPlayStateChanged = onUserPlayStateChanged,
-                    onUserSeeked = onUserSeeked,
-                    adShieldEnabled = adShieldEnabled,
-                    preferredQuality = preferredQuality,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-
-            (type == MediaSourceType.DIRECT || type == MediaSourceType.HLS) && !room?.mediaUrl.isNullOrBlank() -> {
-                ExoSyncPlayer(
-                    mediaUrl = room?.mediaUrl.orEmpty(),
-                    command = command,
-                    onTelemetry = onTelemetry,
-                    onUserPlayStateChanged = onUserPlayStateChanged,
-                    onUserSeeked = onUserSeeked,
-                    isFullscreen = isFullscreen,
-                    fitModeCover = fitModeCover,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-
-            else -> {
-                val poster = room?.resolvedPosterUrl.orEmpty()
-                if (poster.isNotBlank()) {
-                    AsyncImage(
-                        model = poster,
-                        contentDescription = room?.mediaTitle,
-                        contentScale = ContentScale.Crop,
+    val stageContent: @Composable (Modifier) -> Unit = { innerMod ->
+        Box(
+            modifier = innerMod,
+            contentAlignment = Alignment.Center
+        ) {
+            when {
+                type == MediaSourceType.YOUTUBE && !room?.youtubeId.isNullOrBlank() -> {
+                    YouTubeSyncPlayer(
+                        youtubeId = room?.youtubeId.orEmpty(),
+                        command = command,
+                        onTelemetry = onTelemetry,
+                        onUserPlayStateChanged = onUserPlayStateChanged,
+                        onUserSeeked = onUserSeeked,
+                        adShieldEnabled = adShieldEnabled,
+                        preferredQuality = preferredQuality,
+                        volumeMultiplier = volumeMultiplier,
                         modifier = Modifier.fillMaxSize()
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.65f))
-                    )
-                } else {
-                    CoordinateGridOverlay(modifier = Modifier.fillMaxSize())
                 }
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(20.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.room_no_signal),
-                        style = MonoReadoutSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+
+                (type == MediaSourceType.DIRECT || type == MediaSourceType.HLS) && !room?.mediaUrl.isNullOrBlank() -> {
+                    ExoSyncPlayer(
+                        mediaUrl = room?.mediaUrl.orEmpty(),
+                        command = command,
+                        onTelemetry = onTelemetry,
+                        onUserPlayStateChanged = onUserPlayStateChanged,
+                        onUserSeeked = onUserSeeked,
+                        isFullscreen = isFullscreen,
+                        fitModeCover = fitModeCover,
+                        volumeMultiplier = volumeMultiplier,
+                        modifier = Modifier.fillMaxSize()
                     )
-                    Button(
-                        onClick = onOpenLoadSheet,
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.testTag("empty_stage_load_button")
+                }
+
+                else -> {
+                    val poster = room?.resolvedPosterUrl.orEmpty()
+                    if (poster.isNotBlank()) {
+                        AsyncImage(
+                            model = poster,
+                            contentDescription = room?.mediaTitle,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.65f))
+                        )
+                    } else {
+                        CoordinateGridOverlay(modifier = Modifier.fillMaxSize())
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(20.dp)
                     ) {
-                        Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.room_load_link), style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = stringResource(R.string.room_no_signal),
+                            style = MonoReadoutSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(
+                            onClick = onOpenLoadSheet,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .tvFocusHalo(RoundedCornerShape(14.dp))
+                                .testTag("empty_stage_load_button")
+                        ) {
+                            Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.room_load_link), style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
             }
-        }
 
-        if (!isFullscreen && type != MediaSourceType.NONE) {
-            IconButton(
-                onClick = onEnterFullscreen,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(4.dp)
-                    .testTag("video_stage_fullscreen_button")
-            ) {
+            if (!isFullscreen && type != MediaSourceType.NONE) {
+                IconButton(
+                    onClick = onEnterFullscreen,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .tvFocusHalo(CircleShape)
+                        .testTag("video_stage_fullscreen_button")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .background(Color(0x990D121C), CircleShape)
+                            .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Fullscreen,
+                            contentDescription = stringResource(R.string.cd_fullscreen),
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            telemetry.errorMessage?.let { err ->
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
-                        .background(Color.Black.copy(alpha = 0.58f), MaterialTheme.shapes.extraSmall),
-                    contentAlignment = Alignment.Center
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Fullscreen,
-                        contentDescription = stringResource(R.string.cd_fullscreen),
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
         }
+    }
 
-        telemetry.errorMessage?.let { err ->
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text(
-                    text = err,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+    if (isFullscreen) {
+        stageContent(modifier.background(Color.Black))
+    } else if (maxHeightDp != Dp.Unspecified) {
+        // Theater pillarbox bounds height cleanly on square / unfolded foldable screens without clipping controls
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(max = maxHeightDp)
+                .background(Color.Black),
+            contentAlignment = Alignment.Center
+        ) {
+            stageContent(
+                Modifier
+                    .aspectRatio(16f / 9f)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            )
         }
+    } else {
+        stageContent(
+            modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+        )
     }
 }
 
@@ -912,6 +1034,7 @@ private fun TelemetryStrip(
     driftMs: Long,
     syncStatus: SyncLockStatus,
     syncLockEnabled: Boolean,
+    isDucking: Boolean = false,
     onForceSync: () -> Unit,
     onToggleSyncLock: () -> Unit,
     onSelectRate: (Double) -> Unit,
@@ -923,9 +1046,9 @@ private fun TelemetryStrip(
     val rateOptions = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
 
     val (statusColor, statusBg) = when (syncStatus) {
-        SyncLockStatus.LOCKED -> MaterialTheme.colorScheme.secondary to MaterialTheme.colorScheme.secondaryContainer
+        SyncLockStatus.LOCKED -> DiscordGreen to DiscordGreen.copy(alpha = 0.16f)
         SyncLockStatus.NUDGING -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.primaryContainer
-        SyncLockStatus.DRIFT -> MaterialTheme.colorScheme.tertiary to MaterialTheme.colorScheme.tertiaryContainer
+        SyncLockStatus.DRIFT -> DriftAmber to DriftAmber.copy(alpha = 0.18f)
         SyncLockStatus.SYNCING -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.primaryContainer
         SyncLockStatus.DECOUPLED -> MaterialTheme.colorScheme.onSurfaceVariant to MaterialTheme.colorScheme.surfaceVariant
         SyncLockStatus.STANDBY -> MaterialTheme.colorScheme.onSurfaceVariant to MaterialTheme.colorScheme.surfaceVariant
@@ -960,6 +1083,15 @@ private fun TelemetryStrip(
                         maxLines = 1
                     )
 
+                    if (isDucking && !isTight) {
+                        StatusPill(
+                            label = stringResource(R.string.audio_ducking),
+                            color = DriftAmber,
+                            containerColor = DriftAmber.copy(alpha = 0.16f),
+                            dotActive = true
+                        )
+                    }
+
                     if (!isTight) {
                         PhaseLockWaveCanvas(
                             driftMs = driftMs,
@@ -976,12 +1108,13 @@ private fun TelemetryStrip(
                     Box {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            shape = MaterialTheme.shapes.extraSmall,
+                            shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
+                                .tvFocusHalo(RoundedCornerShape(8.dp))
                                 .clickable { rateMenuExpanded = true }
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
                                 .testTag("playback_rate_button")
                         ) {
                             Text(
@@ -1009,7 +1142,9 @@ private fun TelemetryStrip(
 
                     IconButton(
                         onClick = onForceSync,
-                        modifier = Modifier.testTag("force_resync_button")
+                        modifier = Modifier
+                            .tvFocusHalo(CircleShape)
+                            .testTag("force_resync_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Sync,
@@ -1021,14 +1156,16 @@ private fun TelemetryStrip(
 
                     IconButton(
                         onClick = onToggleSyncLock,
-                        modifier = Modifier.testTag("toggle_sync_lock_button")
+                        modifier = Modifier
+                            .tvFocusHalo(CircleShape)
+                            .testTag("toggle_sync_lock_button")
                     ) {
                         Icon(
                             imageVector = if (syncLockEnabled) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
                             contentDescription = stringResource(
                                 if (syncLockEnabled) R.string.cd_unlock_sync else R.string.cd_lock_sync
                             ),
-                            tint = if (syncLockEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (syncLockEnabled) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1045,7 +1182,10 @@ private fun TelemetryStrip(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { onSeekRelative(-10_000L) }) {
+                        IconButton(
+                            onClick = { onSeekRelative(-10_000L) },
+                            modifier = Modifier.tvFocusHalo(CircleShape)
+                        ) {
                             Icon(
                                 imageVector = Icons.Outlined.Replay10,
                                 contentDescription = stringResource(R.string.cd_rewind_10),
@@ -1053,7 +1193,10 @@ private fun TelemetryStrip(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                        IconButton(onClick = onTogglePlayPause) {
+                        IconButton(
+                            onClick = onTogglePlayPause,
+                            modifier = Modifier.tvFocusHalo(CircleShape)
+                        ) {
                             Icon(
                                 imageVector = if (telemetry.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                                 contentDescription = stringResource(R.string.cd_play_pause),
@@ -1061,7 +1204,10 @@ private fun TelemetryStrip(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        IconButton(onClick = { onSeekRelative(10_000L) }) {
+                        IconButton(
+                            onClick = { onSeekRelative(10_000L) },
+                            modifier = Modifier.tvFocusHalo(CircleShape)
+                        ) {
                             Icon(
                                 imageVector = Icons.Outlined.Forward10,
                                 contentDescription = stringResource(R.string.cd_forward_10),
@@ -1096,7 +1242,9 @@ private fun TelemetryStrip(
 
                     IconButton(
                         onClick = onEnterFullscreen,
-                        modifier = Modifier.testTag("telemetry_fullscreen_button")
+                        modifier = Modifier
+                            .tvFocusHalo(CircleShape)
+                            .testTag("telemetry_fullscreen_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Fullscreen,

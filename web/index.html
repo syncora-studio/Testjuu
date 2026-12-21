@@ -321,6 +321,7 @@
               <span id="fs-sync-pill" class="sync-badge"><span class="dot"></span>Idle</span>
               <span id="fs-drift-readout" class="meta-mono fs-drift">0ms</span>
               <span id="fs-shield-pill" class="fs-shield-tag">Shield On</span>
+              <span id="fs-duck-pill" class="fs-duck-tag hidden">Ducking</span>
             </div>
             <div class="fs-hud-controls">
               <button id="fs-resync-btn" class="fs-btn" title="Re-sync playback" type="button">
@@ -441,6 +442,7 @@
 
             <div class="ctrl-right">
               <span id="sync-status-pill" class="sync-badge"><span class="dot"></span>Idle</span>
+              <span id="audio-duck-pill" class="sync-badge amber hidden" title="Video volume lowered for clear voice audio"><span class="dot"></span>Ducking</span>
               <span id="drift-readout" class="meta-mono drift-inline hide-sm">0ms</span>
               <canvas id="phase-wave-canvas" class="phase-canvas hide-md" aria-hidden="true"></canvas>
               <select id="rate-select" class="rate-select" title="Playback speed" aria-label="Playback speed">
@@ -472,6 +474,20 @@
 
       <!-- Comms Sidebar -->
       <aside class="comms-pane">
+        <div id="comms-voice-dock" class="comms-voice-dock hidden" aria-live="polite">
+          <div class="comms-voice-dock-meta">
+            <span class="comms-voice-dot" aria-hidden="true"></span>
+            <div class="comms-voice-copy">
+              <strong id="comms-voice-title">Voice Connected</strong>
+              <span id="comms-voice-sub">0 in voice</span>
+            </div>
+          </div>
+          <div class="comms-voice-dock-actions">
+            <button id="dock-mute-btn" class="dock-pill-btn" title="Mute / Unmute" aria-label="Mute or unmute" type="button">Mute</button>
+            <button id="dock-deafen-btn" class="dock-pill-btn" title="Deafen / Undeafen" aria-label="Deafen or undeafen" type="button">Deafen</button>
+            <button id="dock-leave-btn" class="dock-pill-btn danger" title="Disconnect voice" aria-label="Disconnect voice" type="button">Leave</button>
+          </div>
+        </div>
         <nav class="tabs-bar">
           <button class="tab-btn active" data-tab="chat" type="button">Chat</button>
           <button class="tab-btn" data-tab="voice" id="voice-tab-btn" type="button">Voice</button>

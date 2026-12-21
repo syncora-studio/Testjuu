@@ -6,16 +6,21 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -54,7 +60,6 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.SentimentSatisfiedAlt
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -75,10 +80,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -87,8 +99,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.LocalPlayerTelemetry
@@ -106,6 +116,9 @@ import com.example.ui.components.StickerBubble
 import com.example.ui.components.StickerPickerStrip
 import com.example.ui.components.VoiceNoteBubble
 import com.example.ui.components.VoiceRecordingBar
+import com.example.ui.components.tvFocusHalo
+import com.example.ui.theme.DiscordGreen
+import com.example.ui.theme.DriftAmber
 import com.example.ui.theme.MonoMicroLabel
 import kotlinx.coroutines.delay
 
@@ -125,6 +138,7 @@ fun FullscreenStageWithLiveChat(
     recordElapsedMs: Long,
     voicePlayback: VoiceNotePlaybackState,
     showOverlayChat: Boolean,
+    audioDucking: Boolean = false,
     hudAutoHideMs: Long = HUD_AUTO_HIDE_MS,
     defaultKbLangCode: String = "en",
     onToggleOverlayChat: () -> Unit,
@@ -155,10 +169,19 @@ fun FullscreenStageWithLiveChat(
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // Track local arrival time so every message fades smoothly ~8s after appearing
     val seenTimes = remember { mutableMapOf<String, Long>() }
+    val remoteFocusRequester = remember { FocusRequester() }
 
-    BackHandler(enabled = showStickerTray || showFullHistory) {
-        if (showStickerTray) showStickerTray = false
-        else showFullHistory = false
+    LaunchedEffect(Unit) {
+        runCatching { remoteFocusRequester.requestFocus() }
+    }
+
+    BackHandler(enabled = showQuickComposerDialog || showStickerTray || showFullHistory) {
+        when {
+            showQuickComposerDialog -> showQuickComposerDialog = false
+            showStickerTray -> showStickerTray = false
+            else -> showFullHistory = false
+        }
+        lastInteractMs = System.currentTimeMillis()
     }
 
     val wakeHud = {
@@ -178,7 +201,7 @@ fun FullscreenStageWithLiveChat(
         if (ok) onStartRecordVoice() else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
-    // Track message arrivals & tick auto-fade + true 2.5s HUD auto-hide clock
+    // Track message arrivals & tick auto-fade + HUD auto-hide clock
     LaunchedEffect(messages.lastOrNull()?.id, messages.size) {
         val t = System.currentTimeMillis()
         val activeKeys = HashSet<String>(messages.size)
@@ -221,18 +244,86 @@ fun FullscreenStageWithLiveChat(
         }
     }
 
+    val chatBottomPadding by animateDpAsState(
+        targetValue = when {
+            showQuickComposerDialog -> 170.dp
+            showHud || isRecordingVoice || showStickerTray -> 114.dp
+            else -> 22.dp
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "fs_chat_bottom_pad"
+    )
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .focusRequester(remoteFocusRequester)
+            .focusable()
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (keyEvent.key) {
+                    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> {
+                        onTogglePlayPause()
+                        wakeHud()
+                        true
+                    }
+                    Key.MediaRewind -> {
+                        onSeekRelative(-10_000L)
+                        wakeHud()
+                        true
+                    }
+                    Key.MediaFastForward -> {
+                        onSeekRelative(10_000L)
+                        wakeHud()
+                        true
+                    }
+                    Key.DirectionUp, Key.DirectionDown -> {
+                        if (!showHud && !showQuickComposerDialog && !showStickerTray) {
+                            wakeHud()
+                            true
+                        } else {
+                            lastInteractMs = System.currentTimeMillis()
+                            false
+                        }
+                    }
+                    Key.DirectionLeft -> {
+                        if (!showHud && !showQuickComposerDialog && !showStickerTray && !showFullHistory) {
+                            onSeekRelative(-10_000L)
+                            wakeHud()
+                            true
+                        } else false
+                    }
+                    Key.DirectionRight -> {
+                        if (!showHud && !showQuickComposerDialog && !showStickerTray && !showFullHistory) {
+                            onSeekRelative(10_000L)
+                            wakeHud()
+                            true
+                        } else false
+                    }
+                    Key.DirectionCenter, Key.Enter -> {
+                        if (!showHud && !showQuickComposerDialog && !showStickerTray && !showFullHistory) {
+                            onTogglePlayPause()
+                            wakeHud()
+                            true
+                        } else false
+                    }
+                    else -> false
+                }
+            }
     ) {
-        // FULL-BLEED VIDEO — zero imePadding() so typing never shrinks or disturbs playback
+        // FULL-BLEED VIDEO — split/custom keyboard floats transparently without shrinking playback
         val stageModifier = Modifier
             .fillMaxSize()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) {
+                if (showQuickComposerDialog) {
+                    showQuickComposerDialog = false
+                    lastInteractMs = System.currentTimeMillis()
+                    return@clickable
+                }
                 if (showStickerTray) {
                     showStickerTray = false
                 }
@@ -282,9 +373,9 @@ fun FullscreenStageWithLiveChat(
             )
         }
 
-        // Auto-hiding top matte cinema HUD (vanishes completely after 2.5s idle)
+        // Auto-hiding top matte cinema HUD (vanishes cleanly after idle)
         AnimatedVisibility(
-            visible = showHud || showFullHistory || showQuickComposerDialog,
+            visible = (showHud || showFullHistory) && !showQuickComposerDialog,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -296,13 +387,13 @@ fun FullscreenStageWithLiveChat(
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = 0.78f), Color.Transparent)
+                            listOf(Color.Black.copy(alpha = 0.80f), Color.Transparent)
                         )
                     )
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = room?.mediaTitle?.ifBlank { room.title } ?: "Syncora",
@@ -313,25 +404,38 @@ fun FullscreenStageWithLiveChat(
                     modifier = Modifier.weight(1f)
                 )
 
+                if (audioDucking) {
+                    StatusPill(
+                        label = stringResource(R.string.audio_ducking),
+                        color = DriftAmber,
+                        containerColor = Color(0xCC18181B),
+                        dotActive = true
+                    )
+                }
+
                 StatusPill(
                     label = "${syncStatus.label} ${formatDriftMs(driftMs)}",
                     color = when (syncStatus) {
-                        SyncLockStatus.LOCKED -> MaterialTheme.colorScheme.secondary
-                        SyncLockStatus.DRIFT -> MaterialTheme.colorScheme.tertiary
+                        SyncLockStatus.LOCKED -> DiscordGreen
+                        SyncLockStatus.DRIFT -> DriftAmber
                         else -> MaterialTheme.colorScheme.onBackground
                     },
                     containerColor = Color(0xCC18181B),
                     dotActive = syncStatus != SyncLockStatus.STANDBY
                 )
 
-                IconButton(onClick = { wakeHud(); onForceSync() }) {
-                    Icon(Icons.Outlined.Sync, contentDescription = stringResource(R.string.cd_sync_now), tint = MaterialTheme.colorScheme.secondary)
+                IconButton(
+                    onClick = { wakeHud(); onForceSync() },
+                    modifier = Modifier.tvFocusHalo(CircleShape)
+                ) {
+                    Icon(Icons.Outlined.Sync, contentDescription = stringResource(R.string.cd_sync_now), tint = DiscordGreen)
                 }
                 IconButton(
                     onClick = {
                         wakeHud()
                         showFullHistory = !showFullHistory
-                    }
+                    },
+                    modifier = Modifier.tvFocusHalo(CircleShape)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.History,
@@ -344,7 +448,9 @@ fun FullscreenStageWithLiveChat(
                         wakeHud()
                         onToggleOverlayChat()
                     },
-                    modifier = Modifier.testTag("fullscreen_toggle_chat_button")
+                    modifier = Modifier
+                        .tvFocusHalo(CircleShape)
+                        .testTag("fullscreen_toggle_chat_button")
                 ) {
                     Icon(
                         imageVector = if (showOverlayChat) Icons.Outlined.ChatBubble else Icons.Outlined.ChatBubbleOutline,
@@ -354,22 +460,24 @@ fun FullscreenStageWithLiveChat(
                 }
                 IconButton(
                     onClick = onExitFullscreen,
-                    modifier = Modifier.testTag("fullscreen_exit_button")
+                    modifier = Modifier
+                        .tvFocusHalo(CircleShape)
+                        .testTag("fullscreen_exit_button")
                 ) {
                     Icon(Icons.Outlined.FullscreenExit, contentDescription = stringResource(R.string.cd_fullscreen), tint = Color.White)
                 }
             }
         }
 
-        // Pure shadowed floating live chat messages (auto-fade softly after ~8s)
+        // Frosted floating live chat messages (smoothly shift up when HUD or split keyboard opens)
         AnimatedVisibility(
-            visible = showOverlayChat && visibleMessages.isNotEmpty(),
+            visible = showOverlayChat && visibleMessages.isNotEmpty() && !showQuickComposerDialog,
             enter = fadeIn() + slideInVertically { it / 3 },
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 16.dp, bottom = if (showHud || isRecordingVoice) 108.dp else 22.dp, end = 16.dp)
-                .widthIn(max = if (showFullHistory) 340.dp else 300.dp)
+                .padding(start = 16.dp, bottom = chatBottomPadding, end = 16.dp)
+                .widthIn(max = if (showFullHistory) 350.dp else 310.dp)
                 .heightIn(max = if (showFullHistory) 260.dp else 200.dp)
         ) {
             LazyColumn(
@@ -378,7 +486,8 @@ fun FullscreenStageWithLiveChat(
                 verticalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = if (showFullHistory) {
                     Modifier
-                        .background(Color(0xD9111113), RoundedCornerShape(10.dp))
+                        .background(Color(0xCC101014), RoundedCornerShape(14.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                 } else {
                     Modifier
@@ -397,19 +506,19 @@ fun FullscreenStageWithLiveChat(
 
         // Sticker popup tray over bottom-right without shrinking video
         AnimatedVisibility(
-            visible = showStickerTray,
+            visible = showStickerTray && !showQuickComposerDialog,
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(horizontal = 14.dp)
-                .padding(bottom = 70.dp)
+                .padding(bottom = 76.dp)
                 .widthIn(max = 320.dp)
         ) {
             Surface(
-                color = Color(0xEB18181B),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+                color = Color(0xDC141418),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
             ) {
                 StickerPickerStrip(
                     onSelect = {
@@ -421,9 +530,9 @@ fun FullscreenStageWithLiveChat(
             }
         }
 
-        // Auto-hiding bottom timeline + reply dock — vanishes completely after 2.5s idle just like top HUD!
+        // Auto-hiding bottom timeline + Liquid Glass reply dock
         AnimatedVisibility(
-            visible = showHud || isRecordingVoice || showStickerTray,
+            visible = (showHud || isRecordingVoice || showStickerTray) && !showQuickComposerDialog,
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 },
             modifier = Modifier
@@ -435,7 +544,7 @@ fun FullscreenStageWithLiveChat(
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
                         )
                     )
                     .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -499,16 +608,21 @@ fun FullscreenStageWithLiveChat(
                             compact = true,
                             modifier = Modifier
                                 .weight(1f)
-                                .widthIn(max = 340.dp)
+                                .widthIn(max = 360.dp)
                         )
                     } else {
-                        IconButton(onClick = { wakeHud(); onSeekRelative(-10_000L) }) {
+                        IconButton(
+                            onClick = { wakeHud(); onSeekRelative(-10_000L) },
+                            modifier = Modifier.tvFocusHalo(CircleShape)
+                        ) {
                             Icon(Icons.Outlined.Replay10, contentDescription = stringResource(R.string.cd_rewind_10), tint = Color.White)
                         }
                         Surface(
                             color = Color.White,
                             shape = CircleShape,
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier
+                                .size(48.dp)
+                                .tvFocusHalo(CircleShape, MaterialTheme.colorScheme.primary)
                         ) {
                             IconButton(
                                 onClick = { wakeHud(); onTogglePlayPause() },
@@ -521,16 +635,20 @@ fun FullscreenStageWithLiveChat(
                                 )
                             }
                         }
-                        IconButton(onClick = { wakeHud(); onSeekRelative(10_000L) }) {
+                        IconButton(
+                            onClick = { wakeHud(); onSeekRelative(10_000L) },
+                            modifier = Modifier.tvFocusHalo(CircleShape)
+                        ) {
                             Icon(Icons.Outlined.Forward10, contentDescription = stringResource(R.string.cd_forward_10), tint = Color.White)
                         }
                         Spacer(modifier = Modifier.weight(1f))
                         Surface(
-                            color = Color(0xCC18181B),
+                            color = Color(0xB8141418),
                             shape = CircleShape,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
+                                .tvFocusHalo(CircleShape)
                                 .clickable {
                                     showStickerTray = false
                                     showQuickComposerDialog = true
@@ -546,23 +664,25 @@ fun FullscreenStageWithLiveChat(
                                 Icon(
                                     imageVector = Icons.Outlined.Keyboard,
                                     contentDescription = stringResource(R.string.cd_quick_reply),
-                                    tint = Color.White.copy(alpha = 0.9f),
+                                    tint = Color.White.copy(alpha = 0.92f),
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = stringResource(R.string.fs_reply),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = Color.White.copy(alpha = 0.92f),
+                                    color = Color.White.copy(alpha = 0.95f),
                                     maxLines = 1
                                 )
                             }
                         }
 
                         Surface(
-                            color = Color(0xCC18181B),
+                            color = Color(0xB8141418),
                             shape = CircleShape,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                            modifier = Modifier.size(48.dp)
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .tvFocusHalo(CircleShape)
                         ) {
                             IconButton(
                                 onClick = {
@@ -581,10 +701,12 @@ fun FullscreenStageWithLiveChat(
                         }
 
                         Surface(
-                            color = Color(0xCC18181B),
+                            color = Color(0xB8141418),
                             shape = CircleShape,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                            modifier = Modifier.size(48.dp)
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .tvFocusHalo(CircleShape)
                         ) {
                             IconButton(
                                 onClick = {
@@ -606,9 +728,14 @@ fun FullscreenStageWithLiveChat(
             }
         }
 
-        // Translucent Floating Popup Composer with Built-In Custom EN / AR / 123 Keyboard
-        if (showQuickComposerDialog) {
-            PopupQuickComposerDialog(
+        // Transparent Split Left/Right Liquid-Glass Keyboard + Floating Preview Composer directly above
+        AnimatedVisibility(
+            visible = showQuickComposerDialog,
+            enter = fadeIn() + slideInVertically { it / 4 },
+            exit = fadeOut() + slideOutVertically { it / 4 },
+            modifier = Modifier.fillMaxSize()
+        ) {
+            SplitFullscreenComposerOverlay(
                 defaultKbLangCode = defaultKbLangCode,
                 onDismiss = {
                     showQuickComposerDialog = false
@@ -650,17 +777,18 @@ private fun LiveBroadcastBubble(
             style = MaterialTheme.typography.labelSmall.copy(shadow = textShadow),
             color = Color(0xFFD4D2CC),
             modifier = Modifier
-                .background(Color.Black.copy(alpha = 0.36f), RoundedCornerShape(4.dp))
+                .background(Color.Black.copy(alpha = 0.36f), RoundedCornerShape(8.dp))
                 .padding(horizontal = 8.dp, vertical = 2.dp)
         )
         return
     }
 
-    val authorColor = if (isSelf) Color(0xFFF2F1ED) else MaterialTheme.colorScheme.secondary
+    val authorColor = if (isSelf) Color(0xFFF2F1ED) else DiscordGreen
     Column(
         modifier = Modifier
-            .background(Color.Black.copy(alpha = 0.38f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 9.dp, vertical = 4.dp),
+            .background(Color(0x70101014), RoundedCornerShape(12.dp))
+            .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
@@ -695,54 +823,66 @@ private fun LiveBroadcastBubble(
 private enum class CustomKbLang { EN, AR, NUM }
 
 @Composable
-private fun PopupQuickComposerDialog(
+private fun SplitFullscreenComposerOverlay(
     defaultKbLangCode: String = "en",
     onDismiss: () -> Unit,
     onSendText: (String) -> Unit,
     onSendSticker: (PhaseSyncSticker) -> Unit
 ) {
     var draft by remember { mutableStateOf("") }
-    var showCustomKb by remember { mutableStateOf(true) }
+    var showSplitKb by remember { mutableStateOf(true) }
     var kbLang by remember(defaultKbLangCode) {
         mutableStateOf(if (defaultKbLangCode == "ar") CustomKbLang.AR else CustomKbLang.EN)
     }
     var kbShift by remember { mutableStateOf(false) }
-    val quickPhrases = listOf("Whoa", "Pause?", "Haha", "Wait up", "10/10")
+    val quickPhrases = listOf("Whoa", "Pause?", "Haha", "Wait", "10/10")
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
+    val glassPanelFill = remember {
+        Brush.verticalGradient(
+            listOf(Color(0x9A14141A), Color(0x780A0A0E))
         )
+    }
+    val glassSpecularBorder = remember {
+        Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f))
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.08f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            )
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .then(if (!showSplitKb) Modifier.imePadding() else Modifier),
+        contentAlignment = Alignment.BottomCenter
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.25f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss
-                )
-                .windowInsetsPadding(WindowInsets.safeDrawing),
-            contentAlignment = Alignment.BottomCenter
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Surface(
-                color = Color(0xF018181B),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+            // 1. FLOATING TRANSPARENT PREVIEW & COMPOSER BAR DIRECTLY ABOVE SPLIT WINGS
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 680.dp)
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .clickable(enabled = false) {}
+                    .widthIn(max = 620.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(glassPanelFill)
+                    .border(1.dp, glassSpecularBorder, RoundedCornerShape(18.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Header row: quick reactions + custom keyboard toggle + close
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -754,25 +894,25 @@ private fun PopupQuickComposerDialog(
                         ) {
                             items(PhaseSyncStickers.all.take(5)) { stk ->
                                 Surface(
-                                    color = Color.White.copy(alpha = 0.06f),
+                                    color = Color.White.copy(alpha = 0.09f),
                                     shape = CircleShape,
-                                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f)),
+                                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
                                     modifier = Modifier
                                         .clip(CircleShape)
                                         .clickable { onSendSticker(stk) }
                                 ) {
                                     Text(
                                         text = stk.glyph,
-                                        fontSize = 16.sp,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        fontSize = 15.sp,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                                     )
                                 }
                             }
                             items(quickPhrases) { phrase ->
                                 Surface(
-                                    color = Color.White.copy(alpha = 0.06f),
+                                    color = Color.White.copy(alpha = 0.09f),
                                     shape = CircleShape,
-                                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f)),
+                                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
                                     modifier = Modifier
                                         .clip(CircleShape)
                                         .clickable { onSendText(phrase) }
@@ -780,27 +920,35 @@ private fun PopupQuickComposerDialog(
                                     Text(
                                         text = phrase,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFFF2F1ED),
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        color = Color(0xFFF5F4F0),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                     )
                                 }
                             }
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { showCustomKb = !showCustomKb }) {
+                            IconButton(
+                                onClick = { showSplitKb = !showSplitKb },
+                                modifier = Modifier
+                                    .tvFocusHalo(CircleShape)
+                                    .testTag("fs_os_keyboard_toggle")
+                            ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Keyboard,
-                                    contentDescription = stringResource(R.string.cd_toggle_keyboard),
-                                    tint = if (showCustomKb) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.7f),
+                                    contentDescription = stringResource(R.string.cd_os_keyboard),
+                                    tint = if (showSplitKb) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.78f),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
-                            IconButton(onClick = onDismiss) {
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.tvFocusHalo(CircleShape)
+                            ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Close,
                                     contentDescription = stringResource(R.string.cd_close_reply),
-                                    tint = Color.White.copy(alpha = 0.85f),
+                                    tint = Color.White.copy(alpha = 0.9f),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -818,31 +966,36 @@ private fun PopupQuickComposerDialog(
                             placeholder = {
                                 Text(
                                     text = stringResource(R.string.fs_write_placeholder),
-                                    color = Color.White.copy(alpha = 0.45f)
+                                    color = Color.White.copy(alpha = 0.56f)
                                 )
                             },
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFFF2F1ED)),
-                            singleLine = true,
-                            readOnly = showCustomKb,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = Color(0xFFF7F6F3),
+                                fontWeight = FontWeight.Medium
+                            ),
+                            maxLines = 2,
+                            readOnly = showSplitKb,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(
                                 onSend = { if (draft.isNotBlank()) onSendText(draft) }
                             ),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color.White.copy(alpha = 0.35f),
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
-                                focusedContainerColor = Color(0xFF111113),
-                                unfocusedContainerColor = Color(0xFF111113)
+                                focusedBorderColor = Color.White.copy(alpha = 0.42f),
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
+                                focusedContainerColor = Color(0x52060609),
+                                unfocusedContainerColor = Color(0x52060609)
                             ),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("fullscreen_popup_chat_input")
                         )
                         Surface(
-                            color = if (draft.isNotBlank()) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.1f),
+                            color = if (draft.isNotBlank()) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.14f),
                             shape = CircleShape,
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier
+                                .size(48.dp)
+                                .tvFocusHalo(CircleShape)
                         ) {
                             IconButton(
                                 onClick = { if (draft.isNotBlank()) onSendText(draft) },
@@ -857,34 +1010,38 @@ private fun PopupQuickComposerDialog(
                             }
                         }
                     }
-
-                    // Built-in Custom EN / AR / 123 Virtual Keyboard (never triggers OS resize!)
-                    if (showCustomKb) {
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
-                        CustomVirtualKeyboard(
-                            lang = kbLang,
-                            shift = kbShift,
-                            onToggleShift = { kbShift = !kbShift },
-                            onChangeLang = { kbLang = it },
-                            onKey = { ch ->
-                                if (draft.length < 500) draft += ch
-                                if (kbLang == CustomKbLang.EN && kbShift) kbShift = false
-                            },
-                            onBackspace = {
-                                if (draft.isNotEmpty()) draft = draft.dropLast(1)
-                            },
-                            onClear = { draft = "" },
-                            onSend = { if (draft.isNotBlank()) onSendText(draft) }
-                        )
-                    }
                 }
+            }
+
+            // 2. TRANSPARENT SPLIT LEFT / RIGHT LIQUID-GLASS KEYBOARD WINGS (center open!)
+            if (showSplitKb) {
+                SplitLiquidGlassKeyboard(
+                    lang = kbLang,
+                    shift = kbShift,
+                    onToggleShift = { kbShift = !kbShift },
+                    onChangeLang = { kbLang = it },
+                    onKey = { ch ->
+                        if (draft.length < 500) draft += ch
+                        if (kbLang == CustomKbLang.EN && kbShift) kbShift = false
+                    },
+                    onBackspace = {
+                        if (draft.isNotEmpty()) draft = draft.dropLast(1)
+                    },
+                    onClear = { draft = "" },
+                    onSend = { if (draft.isNotBlank()) onSendText(draft) }
+                )
             }
         }
     }
 }
 
+private data class SplitRowSpec(
+    val left: List<String>,
+    val right: List<String>
+)
+
 @Composable
-private fun CustomVirtualKeyboard(
+private fun SplitLiquidGlassKeyboard(
     lang: CustomKbLang,
     shift: Boolean,
     onToggleShift: () -> Unit,
@@ -894,99 +1051,179 @@ private fun CustomVirtualKeyboard(
     onClear: () -> Unit,
     onSend: () -> Unit
 ) {
-    val rows = when (lang) {
-        CustomKbLang.EN -> listOf(
-            listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
-            listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
-            listOf("z", "x", "c", "v", "b", "n", "m")
-        )
-        CustomKbLang.AR -> listOf(
-            listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "د"),
-            listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
-            listOf("ئ", "ء", "ؤ", "ر", "لا", "ى", "ة", "و", "ز", "ظ")
-        )
-        CustomKbLang.NUM -> listOf(
-            listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
-            listOf("-", "/", ":", ";", "(", ")", "$", "&", "@", "\""),
-            listOf(".", ",", "?", "!", "'", "[", "]", "{", "}")
-        )
+    val rows = remember(lang) {
+        when (lang) {
+            CustomKbLang.EN -> listOf(
+                SplitRowSpec(listOf("q", "w", "e", "r", "t"), listOf("y", "u", "i", "o", "p")),
+                SplitRowSpec(listOf("a", "s", "d", "f", "g"), listOf("h", "j", "k", "l")),
+                SplitRowSpec(listOf("⇧", "z", "x", "c"), listOf("v", "b", "n", "m", "⌫"))
+            )
+            CustomKbLang.AR -> listOf(
+                SplitRowSpec(listOf("ض", "ص", "ث", "ق", "ف", "غ"), listOf("ع", "ه", "خ", "ح", "ج", "د")),
+                SplitRowSpec(listOf("ش", "س", "ي", "ب", "ل", "ا"), listOf("ت", "ن", "م", "ك", "ط")),
+                SplitRowSpec(listOf("ئ", "ء", "ؤ", "ر", "لا"), listOf("ى", "ة", "و", "ز", "ظ", "⌫"))
+            )
+            CustomKbLang.NUM -> listOf(
+                SplitRowSpec(listOf("1", "2", "3", "4", "5"), listOf("6", "7", "8", "9", "0")),
+                SplitRowSpec(listOf("-", "/", ":", ";", "("), listOf(")", "$", "&", "@", "\"")),
+                SplitRowSpec(listOf(".", ",", "?", "!", "'"), listOf("[", "]", "{", "}", "⌫"))
+            )
+        }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        rows.forEachIndexed { idx, chars ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                if (lang == CustomKbLang.EN && idx == 2) {
-                    KbKey(
-                        label = "⇧",
-                        modifier = Modifier.weight(1.4f),
-                        active = shift,
-                        isFunction = true,
-                        onClick = onToggleShift
-                    )
-                }
-                chars.forEach { ch ->
-                    val out = if (lang == CustomKbLang.EN && shift) ch.uppercase() else ch
-                    KbKey(
-                        label = out,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onKey(out) }
-                    )
-                }
-                if (idx == 2) {
-                    KbKey(
-                        label = "⌫",
-                        modifier = Modifier.weight(1.4f),
-                        isFunction = true,
-                        onClick = onBackspace
-                    )
-                }
+    val wingFill = remember {
+        Brush.verticalGradient(listOf(Color(0x6E121218), Color(0x4E0A0A0E)))
+    }
+    val wingBorder = remember {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.08f)))
+    }
+
+    val renderKey: @Composable (String, Modifier) -> Unit = { token, mod ->
+        when (token) {
+            "⇧" -> SplitKbKey(
+                label = "⇧",
+                modifier = mod,
+                active = shift,
+                isFunction = true,
+                onClick = onToggleShift
+            )
+            "⌫" -> SplitKbKey(
+                label = "⌫",
+                modifier = mod,
+                isFunction = true,
+                onClick = onBackspace
+            )
+            else -> {
+                val out = if (lang == CustomKbLang.EN && shift) token.uppercase() else token
+                SplitKbKey(
+                    label = out,
+                    modifier = mod,
+                    onClick = { onKey(out) }
+                )
             }
         }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val gapWidth = if (maxWidth >= 560.dp) (maxWidth * 0.16f).coerceIn(48.dp, 180.dp) else 14.dp
+        val wingMaxWidth = if (maxWidth >= 560.dp) 320.dp else 260.dp
+
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom
         ) {
-            when (lang) {
-                CustomKbLang.EN -> {
-                    KbKey("AR", Modifier.weight(1.3f), isFunction = true) { onChangeLang(CustomKbLang.AR) }
-                    KbKey("123", Modifier.weight(1.3f), isFunction = true) { onChangeLang(CustomKbLang.NUM) }
+            // LEFT WING
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .widthIn(max = wingMaxWidth)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(wingFill)
+                    .border(1.dp, wingBorder, RoundedCornerShape(16.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+                    .padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                rows.forEach { rowSpec ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        rowSpec.left.forEach { token ->
+                            val w = if (token == "⇧") 1.25f else 1f
+                            renderKey(token, Modifier.weight(w))
+                        }
+                    }
                 }
-                CustomKbLang.AR -> {
-                    KbKey("EN", Modifier.weight(1.3f), isFunction = true) { onChangeLang(CustomKbLang.EN) }
-                    KbKey("123", Modifier.weight(1.3f), isFunction = true) { onChangeLang(CustomKbLang.NUM) }
-                }
-                CustomKbLang.NUM -> {
-                    KbKey("EN", Modifier.weight(1.3f), isFunction = true) { onChangeLang(CustomKbLang.EN) }
-                    KbKey("AR", Modifier.weight(1.3f), isFunction = true) { onChangeLang(CustomKbLang.AR) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    when (lang) {
+                        CustomKbLang.EN -> {
+                            SplitKbKey("AR", Modifier.weight(1f), isFunction = true) { onChangeLang(CustomKbLang.AR) }
+                            SplitKbKey("123", Modifier.weight(1f), isFunction = true) { onChangeLang(CustomKbLang.NUM) }
+                        }
+                        CustomKbLang.AR -> {
+                            SplitKbKey("EN", Modifier.weight(1f), isFunction = true) { onChangeLang(CustomKbLang.EN) }
+                            SplitKbKey("123", Modifier.weight(1f), isFunction = true) { onChangeLang(CustomKbLang.NUM) }
+                        }
+                        CustomKbLang.NUM -> {
+                            SplitKbKey("EN", Modifier.weight(1f), isFunction = true) { onChangeLang(CustomKbLang.EN) }
+                            SplitKbKey("AR", Modifier.weight(1f), isFunction = true) { onChangeLang(CustomKbLang.AR) }
+                        }
+                    }
+                    SplitKbKey(
+                        label = stringResource(R.string.fs_space),
+                        modifier = Modifier.weight(2.2f),
+                        isFunction = true,
+                        onClick = { onKey(" ") }
+                    )
                 }
             }
-            KbKey(
-                label = stringResource(R.string.fs_space),
-                modifier = Modifier.weight(4f),
-                isFunction = true,
-                onClick = { onKey(" ") }
-            )
-            KbKey(
-                label = stringResource(R.string.fs_clear),
-                modifier = Modifier.weight(1.5f),
-                isFunction = true,
-                onClick = onClear
-            )
-            KbKey(
-                label = stringResource(R.string.fs_send),
-                modifier = Modifier.weight(1.8f),
-                isPrimary = true,
-                onClick = onSend
-            )
+
+            Spacer(modifier = Modifier.width(gapWidth))
+
+            // RIGHT WING
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .widthIn(max = wingMaxWidth)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(wingFill)
+                    .border(1.dp, wingBorder, RoundedCornerShape(16.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+                    .padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                rows.forEach { rowSpec ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        rowSpec.right.forEach { token ->
+                            val w = if (token == "⌫") 1.25f else 1f
+                            renderKey(token, Modifier.weight(w))
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    SplitKbKey(
+                        label = stringResource(R.string.fs_space),
+                        modifier = Modifier.weight(1.8f),
+                        isFunction = true,
+                        onClick = { onKey(" ") }
+                    )
+                    SplitKbKey(
+                        label = stringResource(R.string.fs_clear),
+                        modifier = Modifier.weight(1.1f),
+                        isFunction = true,
+                        onClick = onClear
+                    )
+                    SplitKbKey(
+                        label = stringResource(R.string.fs_send),
+                        modifier = Modifier.weight(1.5f),
+                        isPrimary = true,
+                        onClick = onSend
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun KbKey(
+private fun SplitKbKey(
     label: String,
     modifier: Modifier = Modifier,
     isFunction: Boolean = false,
@@ -995,31 +1232,44 @@ private fun KbKey(
     onClick: () -> Unit
 ) {
     val bg = when {
-        isPrimary -> MaterialTheme.colorScheme.primary
-        active -> Color(0xFFF2F1ED)
-        isFunction -> Color(0xFF151518)
-        else -> Color(0xFF222226)
+        isPrimary -> MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)
+        active -> Color(0xDDF4F3EF)
+        isFunction -> Color.White.copy(alpha = 0.08f)
+        else -> Color.White.copy(alpha = 0.16f)
     }
     val fg = when {
-        active -> Color(0xFF111113)
+        active -> Color(0xFF101014)
         isPrimary -> Color.White
-        isFunction -> Color(0xFFB5B2AC)
-        else -> Color(0xFFF2F1ED)
+        isFunction -> Color(0xFFE0DFDA)
+        else -> Color(0xFFFAF9F6)
+    }
+    val shadow = remember {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.7f),
+            offset = Offset(0f, 1f),
+            blurRadius = 3f
+        )
     }
     Surface(
         color = bg,
-        shape = RoundedCornerShape(6.dp),
-        border = BorderStroke(0.5.dp, Color.White.copy(alpha = if (isPrimary) 0.0f else 0.1f)),
+        shape = RoundedCornerShape(9.dp),
+        border = BorderStroke(
+            0.75.dp,
+            if (isPrimary) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.16f)
+        ),
         modifier = modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .height(37.dp)
+            .tvFocusHalo(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(9.dp))
             .clickable(onClick = onClick)
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 1.dp)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 2.dp)) {
             Text(
                 text = label,
-                style = if (isFunction || isPrimary) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
-                fontWeight = if (isPrimary) FontWeight.SemiBold else FontWeight.Medium,
+                style = (if (isFunction || isPrimary) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall).copy(
+                    shadow = if (active) null else shadow
+                ),
+                fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.Medium,
                 color = fg,
                 maxLines = 1,
                 overflow = TextOverflow.Clip

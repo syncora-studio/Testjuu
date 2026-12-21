@@ -202,4 +202,8 @@
     <string name="offline_banner_sub">ستستأنف المزامنة والصوت تلقائياً فور عودة الاتصال.</string>
     <string name="action_retry">إعادة المحاولة</string>
     <string name="voice_reconnect">إعادة ربط الصوت</string>
+    <string name="audio_ducking">خفض مؤقت</string>
+    <string name="voice_connected_bar">متصل بالصوت</string>
+    <string name="voice_channel_active">قناة صوتية نشطة</string>
+    <string name="cd_os_keyboard">لوحة النظام</string>
 </resources>

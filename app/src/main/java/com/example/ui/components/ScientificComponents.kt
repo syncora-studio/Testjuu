@@ -14,20 +14,37 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.SyncLockStatus
+import com.example.ui.theme.GlassDarkElevated
+import com.example.ui.theme.GlassDarkSurface
+import com.example.ui.theme.GlassLightElevated
+import com.example.ui.theme.GlassLightSurface
+import com.example.ui.theme.GlassSpecularBottom
+import com.example.ui.theme.GlassSpecularTop
 import com.example.ui.theme.MonoMicroLabel
 import kotlin.math.PI
 import kotlin.math.abs
@@ -210,9 +227,9 @@ fun StatusPill(
 ) {
     Row(
         modifier = modifier
-            .background(containerColor, MaterialTheme.shapes.extraSmall)
-            .border(1.dp, color.copy(alpha = 0.55f), MaterialTheme.shapes.extraSmall)
-            .padding(horizontal = 7.dp, vertical = 3.dp),
+            .background(containerColor, CircleShape)
+            .border(1.dp, color.copy(alpha = 0.45f), CircleShape)
+            .padding(horizontal = 9.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -220,7 +237,7 @@ fun StatusPill(
             Box(
                 modifier = Modifier
                     .size(6.dp)
-                    .background(color, MaterialTheme.shapes.extraSmall)
+                    .background(color, CircleShape)
             )
         }
         Text(
@@ -229,4 +246,68 @@ fun StatusPill(
             color = color
         )
     }
+}
+
+/**
+ * Apple-inspired Liquid Glass frosted translucent surface with top specular hairline highlight.
+ */
+fun Modifier.liquidGlass(
+    shape: Shape = RoundedCornerShape(14.dp),
+    elevated: Boolean = false
+): Modifier = composed {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val fillBrush = remember(isDark, elevated) {
+        if (isDark) {
+            val base = if (elevated) GlassDarkElevated else GlassDarkSurface
+            Brush.verticalGradient(
+                listOf(base.copy(alpha = 0.90f), base.copy(alpha = 0.72f))
+            )
+        } else {
+            val base = if (elevated) GlassLightElevated else GlassLightSurface
+            Brush.verticalGradient(
+                listOf(base.copy(alpha = 0.95f), base.copy(alpha = 0.85f))
+            )
+        }
+    }
+    val borderBrush = remember(isDark, elevated) {
+        if (isDark) {
+            Brush.verticalGradient(
+                listOf(
+                    if (elevated) GlassSpecularTop.copy(alpha = 0.30f) else GlassSpecularTop,
+                    GlassSpecularBottom
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.95f),
+                    Color(0x28000000)
+                )
+            )
+        }
+    }
+    this
+        .clip(shape)
+        .background(fillBrush, shape)
+        .border(1.dp, borderBrush, shape)
+}
+
+/**
+ * Clear high-contrast focus ring for Android TV / D-Pad & keyboard navigation.
+ */
+fun Modifier.tvFocusHalo(
+    shape: Shape = RoundedCornerShape(12.dp),
+    focusColor: Color? = null
+): Modifier = composed {
+    var focused by remember { mutableStateOf(false) }
+    val ringColor = focusColor ?: MaterialTheme.colorScheme.primary
+    this
+        .onFocusChanged { focused = it.isFocused }
+        .then(
+            if (focused) {
+                Modifier.border(2.dp, ringColor, shape)
+            } else {
+                Modifier
+            }
+        )
 }

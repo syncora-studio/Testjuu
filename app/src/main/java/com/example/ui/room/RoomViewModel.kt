@@ -24,12 +24,16 @@ import com.example.data.formatTimecode
 import com.example.ui.components.PlayerCommand
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
@@ -73,6 +77,40 @@ class RoomViewModel(
             if (fsErr == null && err is CancellationException) throw err
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    /**
+     * Smoothly lowers video volume when voice-call participants speak or while recording/playing
+     * voice messages so conversations and voice notes remain clearly audible.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val videoVolumeMultiplier: StateFlow<Float> = combine(
+        voiceState,
+        participants,
+        isRecordingVoiceNote,
+        voiceNotePlayback
+    ) { vs, peers, rec, pb ->
+        val voiceNoteBusy = rec || pb.isPlaying
+        val remotePeerTalking = !vs.deafened && (
+            vs.remoteSpeaking ||
+                peers.any { it.userId != currentUserId && it.inVoice && it.speaking }
+            )
+        val selfTalkingInCall = vs.connected && !vs.micMuted && vs.localSpeaking
+        when {
+            voiceNoteBusy -> 0.18f
+            remotePeerTalking -> 0.28f
+            selfTalkingInCall -> 0.42f
+            else -> 1.0f
+        }
+    }
+        .transformLatest { target ->
+            if (target < 1.0f) {
+                emit(target)
+            } else {
+                delay(650L)
+                emit(1.0f)
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 1.0f)
 
     val messages: StateFlow<List<RoomMessage>> = repository.observeMessages(roomCode, currentUserId)
         .catch { err ->

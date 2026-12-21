@@ -13,6 +13,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import java.io.ByteArrayInputStream
 import java.util.Locale
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +75,7 @@ fun YouTubeSyncPlayer(
     onUserSeeked: (positionMs: Long) -> Unit,
     adShieldEnabled: Boolean = true,
     preferredQuality: String = "default",
+    volumeMultiplier: Float = 1f,
     modifier: Modifier = Modifier
 ) {
     val sanitizedId = youtubeId.takeIf { safeYoutubeIdRegex.matches(it) }.orEmpty()
@@ -93,6 +96,18 @@ fun YouTubeSyncPlayer(
     val currentOnUserPlay by rememberUpdatedState(onUserPlayStateChanged)
     val currentOnUserSeek by rememberUpdatedState(onUserSeeked)
     val currentAdShield by rememberUpdatedState(adShieldEnabled)
+
+    val animatedVolume by animateFloatAsState(
+        targetValue = volumeMultiplier.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 220),
+        label = "yt_duck_volume"
+    )
+    LaunchedEffect(animatedVolume, playerReady) {
+        if (playerReady) {
+            val pct = (animatedVolume * 100f).toInt().coerceIn(0, 100)
+            webViewRef?.evaluateJavascript("window.psSetVolume && window.psSetVolume($pct);", null)
+        }
+    }
 
     // Load new video ID if changed after player is ready
     LaunchedEffect(sanitizedId, playerReady) {
@@ -325,15 +340,10 @@ private fun buildYouTubeHtml(initialVideoId: String, initialQuality: String): St
     position: absolute; left: 0; top: 0;
     width: 100%; height: 100%; border: 0;
     pointer-events: none;
-    transition: top 0.25s ease, height 0.25s ease;
-  }
-  body.yt-paused #player {
-    top: calc(-1 * clamp(58px, 18vh, 96px));
-    height: calc(100% + clamp(116px, 36vh, 192px));
   }
 </style>
 </head>
-<body class="yt-paused">
+<body>
 <div id="player"></div>
 <script>
   var tag = document.createElement('script');
@@ -343,18 +353,6 @@ private fun buildYouTubeHtml(initialVideoId: String, initialQuality: String): St
 
   var player = null;
   var ticker = null;
-  var cropTimer = null;
-
-  function setPausedChromeHidden(hidden) {
-    if (cropTimer) { clearTimeout(cropTimer); cropTimer = null; }
-    if (hidden) {
-      document.body.classList.add('yt-paused');
-    } else {
-      cropTimer = setTimeout(function() {
-        document.body.classList.remove('yt-paused');
-      }, 260);
-    }
-  }
 
   function onYouTubeIframeAPIReady() {
     player = new YT.Player('player', {
@@ -395,8 +393,6 @@ private fun buildYouTubeHtml(initialVideoId: String, initialQuality: String): St
           }, 300);
         },
         onStateChange: function(ev) {
-          if (ev.data === 1) setPausedChromeHidden(false);
-          else if (ev.data === 0 || ev.data === 2 || ev.data === 5 || ev.data === -1) setPausedChromeHidden(true);
           try {
             PhaseSyncBridge.onState(
               ev.data,
@@ -441,6 +437,13 @@ private fun buildYouTubeHtml(initialVideoId: String, initialQuality: String): St
   };
   window.psSetRate = function(rate) {
     if (player && player.setPlaybackRate) player.setPlaybackRate(rate);
+  };
+  window.psSetVolume = function(pct) {
+    if (player && player.setVolume) {
+      try {
+        player.setVolume(Math.max(0, Math.min(100, Number(pct) || 0)));
+      } catch (e) {}
+    }
   };
   window.psSetQuality = function(q) {
     if (!player) return;

@@ -1,6 +1,9 @@
 package com.example.data
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
@@ -39,6 +42,8 @@ class VoiceNoteManager(
     private val scope: CoroutineScope
 ) {
     private val appContext = context.applicationContext
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private var playbackFocusRequest: AudioFocusRequest? = null
 
     private var recorder: MediaRecorder? = null
     private var outputFile: File? = null
@@ -202,7 +207,13 @@ class VoiceNoteManager(
                     return@launch
                 }
                 playerTempFile = tempFile
+                val speechAttrs = AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .build()
+                requestTransientDuckFocus(speechAttrs)
                 val mp = MediaPlayer().apply {
+                    setAudioAttributes(speechAttrs)
                     setDataSource(tempFile.absolutePath)
                     setOnCompletionListener {
                         stopPlayback()
@@ -265,9 +276,44 @@ class VoiceNoteManager(
         } catch (_: Exception) {
         }
         player = null
+        abandonTransientFocus()
         playerTempFile?.delete()
         playerTempFile = null
         _playback.value = VoiceNotePlaybackState()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestTransientDuckFocus(attrs: AudioAttributes) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(attrs)
+                    .setAcceptsDelayedFocusGain(false)
+                    .build()
+                playbackFocusRequest = req
+                audioManager.requestAudioFocus(req)
+            } else {
+                audioManager.requestAudioFocus(
+                    null,
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                )
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun abandonTransientFocus() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                playbackFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+                playbackFocusRequest = null
+            } else {
+                audioManager.abandonAudioFocus(null)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     fun release() {

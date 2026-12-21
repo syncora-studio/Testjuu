@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -67,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -95,10 +97,158 @@ import com.example.ui.components.StickerPickerStrip
 import com.example.ui.components.VoiceLevelMeter
 import com.example.ui.components.VoiceNoteBubble
 import com.example.ui.components.VoiceRecordingBar
+import com.example.ui.components.liquidGlass
+import com.example.ui.components.tvFocusHalo
+import com.example.ui.theme.DiscordGreen
+import com.example.ui.theme.DriftAmber
 import com.example.ui.theme.MonoMicroLabel
 import com.example.ui.theme.MonoReadoutSmall
 import java.text.SimpleDateFormat
 import java.util.Locale
+
+@Composable
+fun VoiceStatusBar(
+    voiceState: VoiceUiState,
+    voiceCount: Int,
+    isDucking: Boolean,
+    onOpenVoiceTab: () -> Unit,
+    onToggleMute: () -> Unit,
+    onToggleDeafen: () -> Unit,
+    onLeaveVoice: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (!voiceState.connected && voiceCount <= 0) return
+
+    Surface(
+        color = Color.Transparent,
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .liquidGlass(shape = RoundedCornerShape(14.dp), elevated = true)
+    ) {
+        if (voiceState.connected) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(10.dp))
+                        .tvFocusHalo(RoundedCornerShape(10.dp), DiscordGreen)
+                        .clickable(onClick = onOpenVoiceTab)
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .background(DiscordGreen, CircleShape)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.voice_connected_bar),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = DiscordGreen,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = voiceState.statusText,
+                            style = MonoMicroLabel,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (isDucking) {
+                        StatusPill(
+                            label = stringResource(R.string.audio_ducking),
+                            color = DriftAmber,
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            dotActive = true
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onToggleMute,
+                    modifier = Modifier
+                        .tvFocusHalo(CircleShape)
+                        .testTag("dock_mute_button")
+                ) {
+                    Icon(
+                        imageVector = if (voiceState.micMuted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
+                        contentDescription = stringResource(R.string.cd_toggle_mute),
+                        tint = if (voiceState.micMuted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onToggleDeafen,
+                    modifier = Modifier
+                        .tvFocusHalo(CircleShape)
+                        .testTag("dock_deafen_button")
+                ) {
+                    Icon(
+                        imageVector = if (voiceState.deafened) Icons.Outlined.HeadsetOff else Icons.Outlined.Headset,
+                        contentDescription = stringResource(R.string.cd_toggle_deafen),
+                        tint = if (voiceState.deafened) DriftAmber else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onLeaveVoice,
+                    modifier = Modifier
+                        .tvFocusHalo(CircleShape, MaterialTheme.colorScheme.error)
+                        .testTag("dock_leave_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CallEnd,
+                        contentDescription = stringResource(R.string.cd_leave_voice),
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .tvFocusHalo(RoundedCornerShape(14.dp), DiscordGreen)
+                    .clickable(onClick = onOpenVoiceTab)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(DiscordGreen, CircleShape)
+                )
+                Text(
+                    text = "${stringResource(R.string.voice_channel_active)} ($voiceCount)",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = stringResource(R.string.room_tab_voice),
+                    style = MonoMicroLabel,
+                    color = DiscordGreen
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun ChatPanel(
@@ -210,35 +360,43 @@ fun ChatPanel(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(
-                                if (isSelf) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
-                                MaterialTheme.shapes.small
+                            .liquidGlass(
+                                shape = RoundedCornerShape(16.dp),
+                                elevated = isSelf
                             )
-                            .border(
-                                1.dp,
-                                if (isSelf) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant,
-                                MaterialTheme.shapes.small
-                            )
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                            .padding(horizontal = 13.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = if (isSelf) {
-                                    "${stringResource(R.string.chat_you)} · ${msg.senderName}"
-                                } else {
-                                    msg.senderName
-                                },
-                                style = MonoMicroLabel,
-                                color = if (isSelf) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .background(
+                                            if (isSelf) MaterialTheme.colorScheme.primary else DiscordGreen,
+                                            CircleShape
+                                        )
+                                )
+                                Text(
+                                    text = if (isSelf) {
+                                        "${stringResource(R.string.chat_you)} · ${msg.senderName}"
+                                    } else {
+                                        msg.senderName
+                                    },
+                                    style = MonoMicroLabel,
+                                    color = if (isSelf) MaterialTheme.colorScheme.primary else DiscordGreen,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             msg.createdAt?.toDate()?.let { date ->
                                 Text(
                                     text = timeFormatter.format(date),
@@ -317,12 +475,12 @@ fun ChatPanel(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
 
-        // Composer bar (or active voice recording bar)
+        // Composer bar (or active voice recording bar) — Frosted Liquid Glass pill
         if (isRecordingVoice) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
                     .padding(horizontal = 10.dp, vertical = 8.dp)
             ) {
                 VoiceRecordingBar(
@@ -335,14 +493,17 @@ fun ChatPanel(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
+                    .liquidGlass(shape = RoundedCornerShape(26.dp), elevated = true)
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 IconButton(
                     onClick = { showStickers = !showStickers },
-                    modifier = Modifier.testTag("sticker_picker_toggle")
+                    modifier = Modifier
+                        .tvFocusHalo(CircleShape)
+                        .testTag("sticker_picker_toggle")
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.SentimentSatisfiedAlt,
@@ -353,12 +514,14 @@ fun ChatPanel(
                 }
                 IconButton(
                     onClick = { attachTs = !attachTs },
-                    modifier = Modifier.testTag("attach_timestamp_button")
+                    modifier = Modifier
+                        .tvFocusHalo(CircleShape)
+                        .testTag("attach_timestamp_button")
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Schedule,
                         contentDescription = stringResource(R.string.cd_attach_timestamp),
-                        tint = if (attachTs) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (attachTs) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -391,12 +554,12 @@ fun ChatPanel(
                         }
                     ),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.55f),
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.40f)
                     ),
-                    shape = MaterialTheme.shapes.small,
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("chat_message_input")
@@ -405,7 +568,9 @@ fun ChatPanel(
                 if (draft.isBlank()) {
                     IconButton(
                         onClick = startVoiceWithPerm,
-                        modifier = Modifier.testTag("chat_voice_record_button")
+                        modifier = Modifier
+                            .tvFocusHalo(CircleShape)
+                            .testTag("chat_voice_record_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Mic,
@@ -421,7 +586,9 @@ fun ChatPanel(
                             draft = ""
                             attachTs = false
                         },
-                        modifier = Modifier.testTag("chat_send_button")
+                        modifier = Modifier
+                            .tvFocusHalo(CircleShape)
+                            .testTag("chat_send_button")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.Send,
@@ -477,16 +644,17 @@ fun VoiceIntercomPanel(
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Intercom control rack
+        // Intercom control rack (Liquid Glass + Discord Voice Channel)
         item {
             Surface(
-                color = MaterialTheme.colorScheme.surface,
+                color = Color.Transparent,
                 shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(
-                    1.dp,
-                    if (voiceState.connected) MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f)
-                    else MaterialTheme.colorScheme.outline
-                )
+                border = if (voiceState.connected) {
+                    BorderStroke(1.2.dp, DiscordGreen.copy(alpha = 0.65f))
+                } else null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(shape = MaterialTheme.shapes.medium, elevated = true)
             ) {
                 Column(
                     modifier = Modifier
@@ -690,14 +858,14 @@ fun VoiceIntercomPanel(
             val deafened = if (isSelf) voiceState.deafened else peer.deafened
 
             Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shape = MaterialTheme.shapes.small,
-                border = BorderStroke(
-                    1.dp,
-                    if (isSpeaking && inVoice) MaterialTheme.colorScheme.secondary
-                    else MaterialTheme.colorScheme.outlineVariant
-                ),
-                modifier = Modifier.fillMaxWidth()
+                color = Color.Transparent,
+                shape = RoundedCornerShape(14.dp),
+                border = if (isSpeaking && inVoice) {
+                    BorderStroke(1.5.dp, DiscordGreen)
+                } else null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(shape = RoundedCornerShape(14.dp), elevated = false)
             ) {
                 Row(
                     modifier = Modifier
@@ -706,28 +874,33 @@ fun VoiceIntercomPanel(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    val ringColor = when {
+                        isSpeaking && inVoice -> DiscordGreen
+                        inVoice -> DiscordGreen.copy(alpha = 0.45f)
+                        else -> MaterialTheme.colorScheme.outline
+                    }
                     if (peer.photoUrl.isNotBlank()) {
                         AsyncImage(
                             model = peer.photoUrl,
                             contentDescription = peer.displayName,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(38.dp)
                                 .clip(CircleShape)
                                 .border(
-                                    1.5.dp,
-                                    if (isSpeaking && inVoice) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline,
+                                    if (isSpeaking && inVoice) 2.5.dp else 1.5.dp,
+                                    ringColor,
                                     CircleShape
                                 )
                         )
                     } else {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(38.dp)
                                 .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
                                 .border(
-                                    1.5.dp,
-                                    if (isSpeaking && inVoice) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline,
+                                    if (isSpeaking && inVoice) 2.5.dp else 1.5.dp,
+                                    ringColor,
                                     CircleShape
                                 ),
                             contentAlignment = Alignment.Center
@@ -761,7 +934,7 @@ fun VoiceIntercomPanel(
                             color = when {
                                 !inVoice -> MaterialTheme.colorScheme.onSurfaceVariant
                                 muted -> MaterialTheme.colorScheme.error
-                                isSpeaking -> MaterialTheme.colorScheme.secondary
+                                isSpeaking -> DiscordGreen
                                 else -> MaterialTheme.colorScheme.primary
                             }
                         )
@@ -779,7 +952,7 @@ fun VoiceIntercomPanel(
                         Icon(
                             imageVector = if (muted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
                             contentDescription = if (muted) "Muted" else "Unmuted",
-                            tint = if (muted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                            tint = if (muted) MaterialTheme.colorScheme.error else DiscordGreen,
                             modifier = Modifier.size(18.dp)
                         )
                     }

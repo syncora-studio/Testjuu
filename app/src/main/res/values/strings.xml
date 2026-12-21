@@ -211,4 +211,8 @@
     <string name="offline_banner_sub">Sync and voice will resume automatically once back online.</string>
     <string name="action_retry">Retry</string>
     <string name="voice_reconnect">Reconnect voice</string>
+    <string name="audio_ducking">Ducking</string>
+    <string name="voice_connected_bar">Voice Connected</string>
+    <string name="voice_channel_active">Voice active</string>
+    <string name="cd_os_keyboard">System keyboard</string>
 </resources>

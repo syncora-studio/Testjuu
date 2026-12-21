@@ -72,13 +72,13 @@ private val CinemaLightColorScheme = lightColorScheme(
     onErrorContainer = SignalCrimson
 )
 
-// Clean matte cinema corners — restrained and tactile
+// Smooth Apple Liquid Glass tactile corners
 val PhaseSyncShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(10.dp),
-    large = RoundedCornerShape(14.dp),
-    extraLarge = RoundedCornerShape(18.dp)
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 @Composable

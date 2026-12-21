@@ -184,9 +184,11 @@ let shieldEnabled = (() => {
 })();
 let shieldBlockedCount = 0;
 
-// Unified media audio & seek drag state
+// Unified media audio, ducking & seek drag state
 let mediaMuted = false;
 let mediaVolume = 100;
+let audioDuckFactor = 1.0;
+let audioDuckRestoreTimer = null;
 let isSeekingInline = false;
 let isSeekingFs = false;
 let stageClickTimer = null;
@@ -1480,6 +1482,7 @@ function enterRoom(roomCode) {
         const voiceCount = currentParticipants.filter((p) => p.inVoice).length;
         $("voice-tab-btn").textContent = voiceCount > 0 ? `Voice (${voiceCount})` : "Voice";
         voiceIntercom.syncVoicePeers(currentParticipants);
+        recomputeAudioDucking();
       },
       (err) => {
         console.warn("Participants listener error:", err);
@@ -1731,77 +1734,112 @@ function renderCustomKeyboard() {
   if (!host) return;
   host.replaceChildren();
 
-  const enRows = [
-    ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
-    ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
-    ["z", "x", "c", "v", "b", "n", "m"],
-  ];
-  const arRows = [
-    ["ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "د"],
-    ["ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"],
-    ["ئ", "ء", "ؤ", "ر", "لا", "ى", "ة", "و", "ز", "ظ"],
-  ];
-  const numRows = [
-    ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
-    ["-", "/", ":", ";", "(", ")", "$", "&", "@", "\""],
-    [".", ",", "?", "!", "'", "[", "]", "{", "}"],
-  ];
-
-  const activeRows = fsKbLang === "ar" ? arRows : fsKbLang === "num" ? numRows : enRows;
-
-  activeRows.forEach((chars, rowIdx) => {
-    const row = el("div", "kb-row");
-    if (fsKbLang === "en" && rowIdx === 2) {
-      row.appendChild(
-        makeKbKey("⇧", `kb-fn ${fsKbShift ? "active" : ""}`, () => {
-          fsKbShift = !fsKbShift;
-          renderCustomKeyboard();
-        })
-      );
-    }
-    chars.forEach((ch) => {
-      const out = fsKbLang === "en" && fsKbShift ? ch.toUpperCase() : ch;
-      row.appendChild(
-        makeKbKey(out, "", () => {
-          insertTextIntoFsInput(out);
-          if (fsKbLang === "en" && fsKbShift) {
-            fsKbShift = false;
-            renderCustomKeyboard();
-          }
-        })
-      );
-    });
-    if (rowIdx === 2) {
-      row.appendChild(makeKbKey("⌫", "kb-fn", backspaceFsInput));
-    }
-    host.appendChild(row);
-  });
-
-  // Bottom utility row: language switch, space, clear, send
-  const bottom = el("div", "kb-row");
-  if (fsKbLang === "en") {
-    bottom.appendChild(makeKbKey("AR", "kb-fn", () => { fsKbLang = "ar"; renderCustomKeyboard(); }));
-    bottom.appendChild(makeKbKey("123", "kb-fn", () => { fsKbLang = "num"; renderCustomKeyboard(); }));
-  } else if (fsKbLang === "ar") {
-    bottom.appendChild(makeKbKey("EN", "kb-fn", () => { fsKbLang = "en"; renderCustomKeyboard(); }));
-    bottom.appendChild(makeKbKey("123", "kb-fn", () => { fsKbLang = "num"; renderCustomKeyboard(); }));
+  let leftRows;
+  let rightRows;
+  if (fsKbLang === "ar") {
+    leftRows = [
+      ["ض", "ص", "ث", "ق", "ف", "غ"],
+      ["ش", "س", "ي", "ب", "ل", "ا"],
+      ["ئ", "ء", "ؤ", "ر", "لا"],
+    ];
+    rightRows = [
+      ["ع", "ه", "خ", "ح", "ج", "د"],
+      ["ت", "ن", "م", "ك", "ط"],
+      ["ى", "ة", "و", "ز", "ظ"],
+    ];
+  } else if (fsKbLang === "num") {
+    leftRows = [
+      ["1", "2", "3", "4", "5"],
+      ["-", "/", ":", ";", "("],
+      [".", ",", "?", "!", "'"],
+    ];
+    rightRows = [
+      ["6", "7", "8", "9", "0"],
+      [")", "$", "&", "@", "\""],
+      ["[", "]", "{", "}"],
+    ];
   } else {
-    bottom.appendChild(makeKbKey("EN", "kb-fn", () => { fsKbLang = "en"; renderCustomKeyboard(); }));
-    bottom.appendChild(makeKbKey("AR", "kb-fn", () => { fsKbLang = "ar"; renderCustomKeyboard(); }));
+    leftRows = [
+      ["q", "w", "e", "r", "t"],
+      ["a", "s", "d", "f", "g"],
+      ["z", "x", "c"],
+    ];
+    rightRows = [
+      ["y", "u", "i", "o", "p"],
+      ["h", "j", "k", "l"],
+      ["v", "b", "n", "m"],
+    ];
   }
-  bottom.appendChild(
+
+  const leftWing = el("div", "kb-wing kb-wing-left");
+  const rightWing = el("div", "kb-wing kb-wing-right");
+
+  const appendCharRows = (wing, rows, isLeft) => {
+    rows.forEach((chars, rowIdx) => {
+      const row = el("div", "kb-row");
+      if (isLeft && fsKbLang === "en" && rowIdx === 2) {
+        row.appendChild(
+          makeKbKey("⇧", `kb-fn ${fsKbShift ? "active" : ""}`, () => {
+            fsKbShift = !fsKbShift;
+            renderCustomKeyboard();
+          })
+        );
+      }
+      chars.forEach((ch) => {
+        const out = fsKbLang === "en" && fsKbShift ? ch.toUpperCase() : ch;
+        row.appendChild(
+          makeKbKey(out, "", () => {
+            insertTextIntoFsInput(out);
+            if (fsKbLang === "en" && fsKbShift) {
+              fsKbShift = false;
+              renderCustomKeyboard();
+            }
+          })
+        );
+      });
+      if (!isLeft && rowIdx === 2) {
+        row.appendChild(makeKbKey("⌫", "kb-fn", backspaceFsInput));
+      }
+      wing.appendChild(row);
+    });
+  };
+
+  appendCharRows(leftWing, leftRows, true);
+  appendCharRows(rightWing, rightRows, false);
+
+  const leftBottom = el("div", "kb-row");
+  if (fsKbLang === "en") {
+    leftBottom.appendChild(makeKbKey("AR", "kb-fn", () => { fsKbLang = "ar"; renderCustomKeyboard(); }));
+    leftBottom.appendChild(makeKbKey("123", "kb-fn", () => { fsKbLang = "num"; renderCustomKeyboard(); }));
+  } else if (fsKbLang === "ar") {
+    leftBottom.appendChild(makeKbKey("EN", "kb-fn", () => { fsKbLang = "en"; renderCustomKeyboard(); }));
+    leftBottom.appendChild(makeKbKey("123", "kb-fn", () => { fsKbLang = "num"; renderCustomKeyboard(); }));
+  } else {
+    leftBottom.appendChild(makeKbKey("EN", "kb-fn", () => { fsKbLang = "en"; renderCustomKeyboard(); }));
+    leftBottom.appendChild(makeKbKey("AR", "kb-fn", () => { fsKbLang = "ar"; renderCustomKeyboard(); }));
+  }
+  leftBottom.appendChild(
     makeKbKey(fsKbLang === "ar" ? "مسافة" : "Space", "kb-space", () => insertTextIntoFsInput(" "))
   );
-  bottom.appendChild(
+  leftWing.appendChild(leftBottom);
+
+  const rightBottom = el("div", "kb-row");
+  rightBottom.appendChild(
+    makeKbKey(fsKbLang === "ar" ? "مسافة" : "Space", "kb-space", () => insertTextIntoFsInput(" "))
+  );
+  rightBottom.appendChild(
     makeKbKey("Clear", "kb-fn", () => {
       $("fs-chat-input").value = "";
       syncComposerButtons(true);
     })
   );
-  bottom.appendChild(
+  rightBottom.appendChild(
     makeKbKey(fsKbLang === "ar" ? "إرسال" : "Send", "kb-send", () => sendChat(true))
   );
-  host.appendChild(bottom);
+  rightWing.appendChild(rightBottom);
+
+  host.appendChild(leftWing);
+  host.appendChild(rightWing);
   updateFsDockHeight();
 }
 
@@ -2010,13 +2048,19 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "m" || e.key === "M") {
     e.preventDefault();
     toggleMediaMute();
-  } else if (e.key === "ArrowLeft") {
+  } else if (e.key === "ArrowLeft" || e.key === "MediaRewind") {
     e.preventDefault();
     seekRelative(-10000);
     bumpFsHudActivity();
-  } else if (e.key === "ArrowRight") {
+  } else if (e.key === "ArrowRight" || e.key === "MediaFastForward") {
     e.preventDefault();
     seekRelative(10000);
+    bumpFsHudActivity();
+  } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && isFullscreenActive) {
+    bumpFsHudActivity();
+  } else if (e.key === "MediaPlayPause" || e.key === "MediaPlay" || e.key === "MediaPause") {
+    e.preventDefault();
+    togglePlayPause();
     bumpFsHudActivity();
   } else if (isFullscreenActive && (e.key === "k" || e.key === "K" || e.key === "Enter")) {
     e.preventDefault();
@@ -2454,36 +2498,81 @@ function seekRelative(deltaMs) {
   updateTelemetryUi();
 }
 
+function updateAudioDuckPill() {
+  const ducking = audioDuckFactor < 0.99 && !mediaMuted && mediaVolume > 0;
+  $("audio-duck-pill")?.classList.toggle("hidden", !ducking);
+  $("fs-duck-pill")?.classList.toggle("hidden", !ducking);
+}
+
+function recomputeAudioDucking() {
+  let target = 1.0;
+  const remoteFirestoreSpeaking = currentParticipants.some(
+    (p) => p.inVoice && p.userId !== currentUser?.uid && p.speaking && !p.micMuted
+  );
+  if (isRecordingVoiceNote || Boolean(playingVoiceMsgId)) {
+    target = 0.18;
+  } else if (
+    voiceIntercom.isConnected() &&
+    !voiceIntercom.isDeafened() &&
+    (voiceIntercom.isRemoteSpeaking() || remoteFirestoreSpeaking)
+  ) {
+    target = 0.28;
+  }
+
+  if (target < audioDuckFactor - 0.01) {
+    clearTimeout(audioDuckRestoreTimer);
+    audioDuckRestoreTimer = null;
+    audioDuckFactor = target;
+    applyMediaVolume();
+    updateAudioDuckPill();
+  } else if (target > audioDuckFactor + 0.01) {
+    if (!audioDuckRestoreTimer) {
+      audioDuckRestoreTimer = setTimeout(() => {
+        audioDuckRestoreTimer = null;
+        audioDuckFactor = target;
+        applyMediaVolume();
+        updateAudioDuckPill();
+      }, 650);
+    }
+  } else {
+    updateAudioDuckPill();
+  }
+}
+
 function applyMediaVolume() {
-  const vol = Math.max(0, Math.min(100, Math.round(mediaVolume)));
-  const iconSvg = mediaMuted || vol === 0 ? SVG_ICONS.volMute : vol < 50 ? SVG_ICONS.volLow : SVG_ICONS.volHigh;
+  const userVol = Math.max(0, Math.min(100, Math.round(mediaVolume)));
+  const effectiveVol = mediaMuted || userVol === 0
+    ? 0
+    : Math.max(2, Math.min(100, Math.round(userVol * audioDuckFactor)));
+  const iconSvg = mediaMuted || userVol === 0 ? SVG_ICONS.volMute : userVol < 50 ? SVG_ICONS.volLow : SVG_ICONS.volHigh;
   setBtnSvg($("mute-media-btn"), iconSvg);
   setBtnSvg($("fs-mute-btn"), iconSvg);
   const inlineVol = $("inline-vol-slider");
   const fsVol = $("fs-vol-slider");
   if (inlineVol) {
-    inlineVol.value = String(mediaMuted ? 0 : vol);
+    inlineVol.value = String(mediaMuted ? 0 : userVol);
     setSliderPct(inlineVol);
   }
   if (fsVol) {
-    fsVol.value = String(mediaMuted ? 0 : vol);
+    fsVol.value = String(mediaMuted ? 0 : userVol);
     setSliderPct(fsVol);
   }
 
   const vid = $("native-video");
   if (vid) {
-    vid.volume = vol / 100;
-    vid.muted = mediaMuted || vol === 0;
+    vid.volume = effectiveVol / 100;
+    vid.muted = mediaMuted || userVol === 0;
   }
   if (ytPlayer) {
     try {
-      if (mediaMuted || vol === 0) ytPlayer.mute?.();
+      if (mediaMuted || userVol === 0) ytPlayer.mute?.();
       else {
         ytPlayer.unMute?.();
-        ytPlayer.setVolume?.(vol);
+        ytPlayer.setVolume?.(effectiveVol);
       }
     } catch {}
   }
+  updateAudioDuckPill();
 }
 
 function seekToPositionMs(targetMs) {
@@ -3035,6 +3124,7 @@ function setRecordingUi(active, elapsedMs = 0) {
   $("fs-voice-rec-bar").classList.toggle("hidden", !active);
   $("fs-composer-row").classList.toggle("hidden", active);
   $("fs-rec-timer").textContent = text;
+  recomputeAudioDucking();
   updateFsDockHeight();
   if (active) bumpFsHudActivity();
 }
@@ -3178,6 +3268,7 @@ function stopVoiceNotePlayback() {
   }
   playingVoiceMsgId = null;
   playingVoiceProgress = 0;
+  recomputeAudioDucking();
   syncVoiceBubbleStates();
 }
 
@@ -3198,6 +3289,7 @@ function toggleVoiceNotePlayback(msg) {
   activeVoiceAudio = audio;
   playingVoiceMsgId = msg.id;
   playingVoiceProgress = 0;
+  recomputeAudioDucking();
   audio.addEventListener("timeupdate", () => {
     if (audio.duration > 0 && Number.isFinite(audio.duration)) {
       playingVoiceProgress = Math.min(1, audio.currentTime / audio.duration);
@@ -3654,6 +3746,7 @@ const voiceIntercom = createVoiceIntercom({
   showToast,
   showErrorBox,
   safeHttpUrl,
+  onRemoteSpeakingChange: () => recomputeAudioDucking(),
   getServices: () =>
     backendReady
       ? {

@@ -202,4 +202,8 @@
     <string name="offline_banner_sub">La sincronización y la voz se reanudarán al volver la red.</string>
     <string name="action_retry">Reintentar</string>
     <string name="voice_reconnect">Reconectar voz</string>
+    <string name="audio_ducking">Atenuando</string>
+    <string name="voice_connected_bar">Voz conectada</string>
+    <string name="voice_channel_active">Voz activa</string>
+    <string name="cd_os_keyboard">Teclado del sistema</string>
 </resources>
