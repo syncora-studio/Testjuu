@@ -13,6 +13,7 @@
     rel="stylesheet"
   />
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./landing.css" />
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
   <script src="https://www.youtube.com/iframe_api" defer></script>
 </head>
@@ -40,87 +41,35 @@
       </div>
     </nav>
 
-    <!-- HERO WITH LIVE CINEMATIC MOTION -->
-    <section id="top" class="hero-stage">
-      <div class="hero-badge-pill hero-in">
-        <span class="live-dot pulse-dot" aria-hidden="true"></span>
-        <span>Web &amp; Android · Live Sync Engine</span>
-      </div>
-      <h1 class="hero-title hero-in hero-in-d1">Watch together.<br /><em>Effortlessly in sync.</em></h1>
-      <p class="hero-desc hero-in hero-in-d2">
-        Private screening rooms crafted for calm, distraction-free viewing. Millisecond drift correction, auto-fading live chat, voice notes, built-in Ad Shield, and a floating EN/AR keyboard.
-      </p>
-      <div id="auth-error" class="error-box hero-error hidden"></div>
-      <div class="hero-cta-row hero-in hero-in-d3">
-        <button id="google-signin-btn" class="cta-primary" type="button">
-          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
-            <path fill="#4285F4" d="M21.35 11.1H12v2.9h5.35c-.25 1.35-1.05 2.5-2.25 3.25v2.7h3.6c2.1-1.95 3.3-4.8 3.3-8.15 0-.25 0-.5-.05-.7z"/>
-            <path fill="#34A853" d="M12 22c3.05 0 5.6-1 7.45-2.7l-3.6-2.7c-1 .7-2.3 1.1-3.85 1.1-2.95 0-5.45-2-6.35-4.7H1.95v2.8C3.8 19.5 7.6 22 12 22z"/>
-            <path fill="#FBBC05" d="M5.65 13c-.25-.7-.35-1.45-.35-2.2s.1-1.5.35-2.2V5.8H1.95C1.2 7.3.75 9 .75 10.8s.45 3.5 1.2 5l3.7-2.8z"/>
-            <path fill="#EA4335" d="M12 4.3c1.65 0 3.15.55 4.3 1.7l3.25-3.25C17.6 1 15.05 0 12 0 7.6 0 3.8 2.5 1.95 6.2l3.7 2.8C6.55 6.3 9.05 4.3 12 4.3z"/>
-          </svg>
-          <span>Continue with Google</span>
-        </button>
-        <a href="https://github.com/vedir12/Testjuu/releases/latest/download/PhaseSync-debug.apk" class="cta-secondary" data-apk-download>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-          <span>Download Android APK</span>
-        </a>
-      </div>
-
-      <!-- Studio Hero Frame with Living Animated Screening Room Overlay -->
-      <figure class="hero-device-frame hero-in hero-in-d4" aria-label="PhaseSync screening room animated preview">
-        <div class="hero-frame-sheen" aria-hidden="true"></div>
-        <div class="hero-image-wrap">
-          <img src="./assets/hero-cinema.jpg" alt="Minimalist dark screening display" class="hero-studio-img" />
-          <div class="hero-ui-overlay" aria-hidden="true">
-            <div class="preview-top-chip">
-              <span class="live-dot pulse-dot"></span>
-              <span id="hero-sync-readout">Synced · +12ms</span>
-            </div>
-            <div class="preview-shield-chip">
-              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-              <span>Shield On · 4 blocked</span>
-            </div>
-
-            <!-- Live Animated Reaction Pops -->
-            <div class="hero-reaction-stream">
-              <span class="float-react r1">🔥</span>
-              <span class="float-react r2">👏</span>
-              <span class="float-react r3">🍿</span>
-            </div>
-
-            <!-- Animated Chat Stack -->
-            <div class="preview-chat-stack">
-              <div class="preview-bubble pb-1"><strong>Noor</strong> That transition was unreal</div>
-              <div class="preview-bubble pb-2"><strong>Karim</strong> Wait for the next scene</div>
-              <div class="preview-voice-pill pb-3">
-                <span class="preview-play-tri">
-                  <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor"><path d="M6 4l15 8-15 8z"/></svg>
-                </span>
-                <span class="preview-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-                <span class="preview-dur">0:08</span>
-              </div>
-            </div>
-
-            <!-- Smooth Auto-Progressing Playback Scrubber -->
-            <div class="preview-bar">
-              <span class="preview-bar-fill"></span>
-            </div>
-          </div>
+    <section id="top" class="ps-hero">
+      <div class="ps-hero-copy">
+        <p class="ps-eyebrow"><span class="ps-indicator"></span> A shared screening space</p>
+        <h1>One screen.<br /><span>One moment.</span></h1>
+        <p class="ps-intro">Watch your favorite films together, wherever you are. Private rooms, synchronized playback, and conversation in one beautifully simple space.</p>
+        <div class="hero-cta-row ps-actions">
+          <button id="google-signin-btn" class="ps-primary" type="button">Get started <span aria-hidden="true">↗</span></button>
+          <a href="#features" class="ps-text-link">Explore the experience <span aria-hidden="true">↓</span></a>
         </div>
-      </figure>
-
-      <!-- Clean Trust/Capability Strip -->
-      <div class="hero-metrics hero-in hero-in-d4">
-        <div class="metric-item"><span class="metric-val">&lt;350ms</span><span class="metric-lbl">Cross-device lock</span></div>
-        <div class="metric-sep" aria-hidden="true"></div>
-        <div class="metric-item"><span class="metric-val">EN / AR</span><span class="metric-lbl">Floating keyboard</span></div>
-        <div class="metric-sep" aria-hidden="true"></div>
-        <div class="metric-item"><span class="metric-val">320px–4K</span><span class="metric-lbl">Responsive stage</span></div>
-        <div class="metric-sep" aria-hidden="true"></div>
-        <div class="metric-item"><span class="metric-val">WebRTC</span><span class="metric-lbl">Live voice rooms</span></div>
+        <div class="ps-platforms"><span>Available on</span><strong>Web</strong><i></i><strong>Android</strong></div>
+      </div>
+      <div class="ps-hero-art">
+        <div class="ps-art-halo" aria-hidden="true"></div>
+        <figure class="ps-player" aria-label="Illustration of a PhaseSync screening room">
+          <div class="ps-player-bar"><span class="ps-window-dots"><i></i><i></i><i></i></span><span>Screening room</span><span class="ps-room-live"><b></b> Live</span></div>
+          <div class="ps-scene">
+            <img src="./assets/afterlight.svg" alt="Illustrated sunset over a mountain lake" fetchpriority="high" />
+            <div class="ps-scene-shade"></div>
+            <div class="ps-scene-title"><small>NOW SCREENING</small><strong>Afterlight</strong></div>
+            <div class="ps-scene-reaction" aria-hidden="true">✦ <span>3</span></div>
+          </div>
+          <div class="ps-player-controls" aria-hidden="true"><div class="ps-timeline"><i></i></div><div class="ps-control-row"><span class="ps-play">▶</span><span>12:48 / 1:42:06</span><span class="ps-synced"><b></b> <span id="hero-sync-readout">Synced</span></span></div></div>
+        </figure>
+        <div class="ps-presence" aria-hidden="true"><span class="ps-avatars"><i>N</i><i>K</i><i>M</i></span><span><strong>Watching together</strong><small>3 people in the room</small></span></div>
       </div>
     </section>
+    <div class="ps-strip" aria-label="Product highlights">
+      <span><i>01</i> Private rooms</span><span><i>02</i> Synchronized video</span><span><i>03</i> Live conversation</span>
+    </div>
 
     <!-- INTERACTIVE ANIMATED FEATURE STAGE -->
     <section id="features" class="showcase-section" data-reveal>
