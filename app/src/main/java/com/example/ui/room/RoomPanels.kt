@@ -135,7 +135,7 @@ fun ChatPanel(
         if (granted) onStartRecordVoice() else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
-    LaunchedEffect(messages.size) {
+    LaunchedEffect(messages.lastOrNull()?.id, messages.size) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.lastIndex)
         }

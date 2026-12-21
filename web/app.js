@@ -120,7 +120,9 @@ let attachTimestamp = false;
 let fsAttachTimestamp = false;
 let isSendingChat = false;
 let isSendingSticker = false;
+let isSendingReaction = false;
 let isSendingVoiceNote = false;
+let isJoiningVoice = false;
 const MAX_PROCESSED_SIGNALS = 500;
 let localPosMs = 0;
 let localDurMs = 0;
@@ -853,6 +855,12 @@ async function allocateRoomCode() {
 $("join-code-input").addEventListener("input", (e) => {
   e.target.value = normalizeCode(e.target.value);
 });
+$("join-code-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    $("join-room-btn").click();
+  }
+});
 
 $("join-room-btn").addEventListener("click", () => {
   const code = normalizeCode($("join-code-input").value);
@@ -1343,7 +1351,8 @@ function renderQuickReactions() {
     const chip = el("button", "quick-chip", label);
     chip.type = "button";
     chip.addEventListener("click", async () => {
-      if (!activeRoomCode || !currentUser) return;
+      if (!activeRoomCode || !currentUser || isSendingReaction) return;
+      isSendingReaction = true;
       try {
         await addDoc(collection(db, "rooms", activeRoomCode, "messages"), {
           senderUid: currentUser.uid,
@@ -1357,6 +1366,8 @@ function renderQuickReactions() {
         });
       } catch (err) {
         showToast(err?.message || "Failed to send reaction.");
+      } finally {
+        isSendingReaction = false;
       }
       bumpFsHudActivity();
     });
@@ -1664,6 +1675,13 @@ function ensureMediaLoaded(room) {
     }
     $("yt-player-host").classList.add("hidden");
 
+    const safeUrl = safeHttpUrl(room.mediaUrl);
+    if (!safeUrl) {
+      loadedMediaKey = "";
+      showToast("Unsupported or invalid media URL.");
+      return;
+    }
+
     const vid = $("native-video");
     vid.classList.remove("hidden");
     if (hlsInstance) {
@@ -1671,8 +1689,6 @@ function ensureMediaLoaded(room) {
       hlsInstance = null;
     }
     suppressEventsUntilMs = Date.now() + 1800;
-    const safeUrl = safeHttpUrl(room.mediaUrl);
-    if (!safeUrl) return;
 
     if (type === "HLS" && window.Hls?.isSupported()) {
       hlsInstance = new window.Hls();
@@ -2307,7 +2323,17 @@ async function stopAndSendVoiceNote() {
     const elapsedMs = Math.max(400, Math.min(MAX_VOICE_NOTE_MS, Date.now() - voiceNoteStartMs));
     const mime = recorder.mimeType || "audio/webm";
     const blobPromise = new Promise((resolve) => {
-      recorder.onstop = () => resolve(new Blob(voiceNoteChunks, { type: mime }));
+      if (recorder.state === "inactive") {
+        resolve(new Blob(voiceNoteChunks, { type: mime }));
+        return;
+      }
+      const fallbackTimer = setTimeout(() => {
+        resolve(new Blob(voiceNoteChunks, { type: mime }));
+      }, 1500);
+      recorder.onstop = () => {
+        clearTimeout(fallbackTimer);
+        resolve(new Blob(voiceNoteChunks, { type: mime }));
+      };
     });
     try {
       if (recorder.state !== "inactive") recorder.stop();
@@ -2477,9 +2503,14 @@ function renderFullscreenMessages(messages) {
   const list = $("fs-messages-list");
   if (!list) return;
   const now = Date.now();
+  const activeKeys = new Set();
   for (const msg of messages) {
     const k = msg.id || `${msg.senderUid}:${msg.text}`;
+    activeKeys.add(k);
     if (!fsSeenTimes.has(k)) fsSeenTimes.set(k, now);
+  }
+  for (const k of fsSeenTimes.keys()) {
+    if (!activeKeys.has(k)) fsSeenTimes.delete(k);
   }
   const visible = fsHistoryMode
     ? messages.slice(-50)
@@ -2792,6 +2823,8 @@ function updateVoiceUi(statusText) {
 }
 
 $("join-voice-btn").addEventListener("click", async () => {
+  if (voiceConnected || isJoiningVoice) return;
+  isJoiningVoice = true;
   showErrorBox("voice-error", "");
   try {
     localStream = await navigator.mediaDevices.getUserMedia({
@@ -2808,6 +2841,8 @@ $("join-voice-btn").addEventListener("click", async () => {
     syncVoicePeers(currentParticipants);
   } catch (err) {
     showErrorBox("voice-error", err.message || "Microphone access denied.");
+  } finally {
+    isJoiningVoice = false;
   }
 });
 
@@ -3064,6 +3099,9 @@ window.addEventListener("pagehide", () => {
 function startVoiceMeter() {
   if (!localStream) return;
   audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume().catch(() => {});
+  }
   const source = audioCtx.createMediaStreamSource(localStream);
   analyser = audioCtx.createAnalyser();
   analyser.fftSize = 256;

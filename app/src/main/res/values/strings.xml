@@ -6,7 +6,7 @@
     <string name="create_room">New Watch Party</string>
     <string name="join_room">Join</string>
     <string name="room_code_hint">6-CHAR CODE</string>
-    <string name="paste_link_hint">https://youtube.com/watch?v=... or .mp4 / .m3u8</string>
+    <string name="paste_link_hint">https://youtube.com/watch?v=&#8230; or .mp4 / .m3u8</string>
     <string name="share_invite_subject">Join my PhaseSync Watch Party</string>
     <string name="mic_permission_rationale">Microphone access is required for voice chat and voice messages.</string>
     <string name="grant_mic_permission">Enable Microphone</string>

@@ -2,6 +2,7 @@ package com.example.ui.room
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -61,6 +62,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -134,7 +136,8 @@ fun FullscreenStageWithLiveChat(
     onStopSendVoice: () -> Unit,
     onCancelRecordVoice: () -> Unit,
     onTogglePlayVoice: (RoomMessage) -> Unit,
-    onOpenLoadSheet: () -> Unit
+    onOpenLoadSheet: () -> Unit,
+    videoContent: (@Composable (Modifier) -> Unit)? = null
 ) {
     val context = LocalContext.current
     var showHud by remember { mutableStateOf(true) }
@@ -145,6 +148,11 @@ fun FullscreenStageWithLiveChat(
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // Track local arrival time so every message fades smoothly ~8s after appearing
     val seenTimes = remember { mutableMapOf<String, Long>() }
+
+    BackHandler(enabled = showStickerTray || showFullHistory) {
+        if (showStickerTray) showStickerTray = false
+        else showFullHistory = false
+    }
 
     val wakeHud = {
         showHud = true
@@ -164,12 +172,15 @@ fun FullscreenStageWithLiveChat(
     }
 
     // Track message arrivals & tick auto-fade + true 2.5s HUD auto-hide clock
-    LaunchedEffect(messages.size) {
+    LaunchedEffect(messages.lastOrNull()?.id, messages.size) {
         val t = System.currentTimeMillis()
+        val activeKeys = HashSet<String>(messages.size)
         messages.forEach { msg ->
             val key = msg.id.ifBlank { msg.hashCode().toString() }
+            activeKeys.add(key)
             if (key !in seenTimes) seenTimes[key] = t
         }
+        seenTimes.keys.retainAll(activeKeys)
         nowMs = t
     }
     LaunchedEffect(Unit) {
@@ -209,33 +220,41 @@ fun FullscreenStageWithLiveChat(
             .background(Color.Black)
     ) {
         // FULL-BLEED VIDEO — zero imePadding() so typing never shrinks or disturbs playback
-        VideoStage(
-            room = room,
-            command = command,
-            telemetry = telemetry,
-            onTelemetry = onTelemetry,
-            onUserPlayStateChanged = onUserPlayStateChanged,
-            onUserSeeked = onUserSeeked,
-            onOpenLoadSheet = onOpenLoadSheet,
-            onEnterFullscreen = onExitFullscreen,
-            isFullscreen = true,
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) {
-                    showHud = !showHud
-                    lastInteractMs = System.currentTimeMillis()
+        val stageModifier = Modifier
+            .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                if (showStickerTray) {
+                    showStickerTray = false
                 }
-        )
+                showHud = !showHud
+                lastInteractMs = System.currentTimeMillis()
+            }
+        if (videoContent != null) {
+            videoContent(stageModifier)
+        } else {
+            VideoStage(
+                room = room,
+                command = command,
+                telemetry = telemetry,
+                onTelemetry = onTelemetry,
+                onUserPlayStateChanged = onUserPlayStateChanged,
+                onUserSeeked = onUserSeeked,
+                onOpenLoadSheet = onOpenLoadSheet,
+                onEnterFullscreen = onExitFullscreen,
+                isFullscreen = true,
+                modifier = stageModifier
+            )
+        }
 
         // Transparent edge wake strips so tapping top/bottom wakes controls even over YouTube WebView
         if (!showHud && !showFullHistory && !showQuickComposerDialog) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(28.dp)
+                    .height(36.dp)
                     .align(Alignment.TopCenter)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -246,7 +265,7 @@ fun FullscreenStageWithLiveChat(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(28.dp)
+                    .height(36.dp)
                     .align(Alignment.BottomCenter)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -435,7 +454,9 @@ fun FullscreenStageWithLiveChat(
                         shape = CircleShape,
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .clickable {
+                                showStickerTray = false
                                 showQuickComposerDialog = true
                                 wakeHud()
                             }

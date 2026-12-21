@@ -306,6 +306,7 @@ class RoomViewModel(
         val pos = _localTelemetry.value.positionMs
         val rate = currentRoom.playbackRate
         isNudgingRate = false
+        _localTelemetry.value = _localTelemetry.value.copy(playing = nextPlaying)
         _playerCommand.value = if (nextPlaying) {
             PlayerCommand.PlayAt(commandCounter.incrementAndGet(), pos, rate)
         } else {

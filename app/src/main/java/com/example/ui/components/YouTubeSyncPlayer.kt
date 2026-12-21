@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,9 +22,38 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.toColorInt
 import com.example.data.LocalPlayerTelemetry
 
 private val safeYoutubeIdRegex = Regex("^[a-zA-Z0-9_-]{11}$")
+
+private class YouTubeJsBridge(
+    private val mainHandler: Handler,
+    private val onReadyCallback: (Double) -> Unit,
+    private val onStateCallback: (Int, Double, Double, Double) -> Unit,
+    private val onTickCallback: (Double, Double, Int, Double) -> Unit,
+    private val onErrorCallback: (Int) -> Unit
+) {
+    @JavascriptInterface
+    fun onReady(durationSec: Double) {
+        mainHandler.post { onReadyCallback(durationSec) }
+    }
+
+    @JavascriptInterface
+    fun onState(stateCode: Int, posSec: Double, durationSec: Double, rate: Double) {
+        mainHandler.post { onStateCallback(stateCode, posSec, durationSec, rate) }
+    }
+
+    @JavascriptInterface
+    fun onTick(posSec: Double, durationSec: Double, stateCode: Int, rate: Double) {
+        mainHandler.post { onTickCallback(posSec, durationSec, stateCode, rate) }
+    }
+
+    @JavascriptInterface
+    fun onError(code: Int) {
+        mainHandler.post { onErrorCallback(code) }
+    }
+}
 
 /**
  * Synchronized YouTube player powered by the official YouTube IFrame Player API
@@ -48,110 +78,11 @@ fun YouTubeSyncPlayer(
     var suppressEventsUntilMs by remember { mutableLongStateOf(0L) }
     var lastObservedPosMs by remember { mutableLongStateOf(0L) }
     var lastObservedPlaying by remember { mutableStateOf(false) }
-    var lastObservedRate by remember { mutableStateOf(1.0) }
+    var lastObservedRate by remember { mutableDoubleStateOf(1.0) }
 
     val currentOnTelemetry by rememberUpdatedState(onTelemetry)
     val currentOnUserPlay by rememberUpdatedState(onUserPlayStateChanged)
     val currentOnUserSeek by rememberUpdatedState(onUserSeeked)
-
-    val bridge = remember {
-        object {
-            @JavascriptInterface
-            fun onReady(durationSec: Double) {
-                mainHandler.post {
-                    playerReady = true
-                    currentOnTelemetry(
-                        LocalPlayerTelemetry(
-                            positionMs = 0L,
-                            durationMs = (durationSec * 1000.0).toLong().coerceAtLeast(0L),
-                            ready = true
-                        )
-                    )
-                }
-            }
-
-            @JavascriptInterface
-            fun onState(stateCode: Int, posSec: Double, durationSec: Double, rate: Double) {
-                mainHandler.post {
-                    val posMs = (posSec * 1000.0).toLong().coerceAtLeast(0L)
-                    val durMs = (durationSec * 1000.0).toLong().coerceAtLeast(0L)
-                    val playing = stateCode == 1
-                    val buffering = stateCode == 3
-                    val prevPlaying = lastObservedPlaying
-                    lastObservedPosMs = posMs
-                    lastObservedPlaying = playing
-                    lastObservedRate = rate.coerceIn(0.25, 4.0)
-
-                    currentOnTelemetry(
-                        LocalPlayerTelemetry(
-                            positionMs = posMs,
-                            durationMs = durMs,
-                            playing = playing,
-                            buffering = buffering,
-                            ready = true,
-                            playbackRate = lastObservedRate
-                        )
-                    )
-
-                    val now = System.currentTimeMillis()
-                    if (now > suppressEventsUntilMs && (stateCode == 1 || stateCode == 2)) {
-                        if (playing != prevPlaying) {
-                            currentOnUserPlay(playing, posMs, lastObservedRate)
-                        }
-                    }
-                }
-            }
-
-            @JavascriptInterface
-            fun onTick(posSec: Double, durationSec: Double, stateCode: Int, rate: Double) {
-                mainHandler.post {
-                    val posMs = (posSec * 1000.0).toLong().coerceAtLeast(0L)
-                    val durMs = (durationSec * 1000.0).toLong().coerceAtLeast(0L)
-                    val playing = stateCode == 1
-                    val buffering = stateCode == 3
-                    val jumpDelta = kotlin.math.abs(posMs - lastObservedPosMs)
-                    val now = System.currentTimeMillis()
-                    if (now > suppressEventsUntilMs && jumpDelta > 3000L && lastObservedPosMs > 0L) {
-                        currentOnUserSeek(posMs)
-                    }
-                    lastObservedPosMs = posMs
-                    lastObservedPlaying = playing
-                    lastObservedRate = rate.coerceIn(0.25, 4.0)
-
-                    currentOnTelemetry(
-                        LocalPlayerTelemetry(
-                            positionMs = posMs,
-                            durationMs = durMs,
-                            playing = playing,
-                            buffering = buffering,
-                            ready = true,
-                            playbackRate = lastObservedRate
-                        )
-                    )
-                }
-            }
-
-            @JavascriptInterface
-            fun onError(code: Int) {
-                mainHandler.post {
-                    val message = when (code) {
-                        2 -> "Invalid YouTube video ID."
-                        5 -> "HTML5 playback error for this video."
-                        100 -> "YouTube video not found or private."
-                        101, 150 -> "Video owner disabled embedded playback."
-                        else -> "YouTube playback error ($code)."
-                    }
-                    currentOnTelemetry(
-                        LocalPlayerTelemetry(
-                            positionMs = lastObservedPosMs,
-                            ready = playerReady,
-                            errorMessage = message
-                        )
-                    )
-                }
-            }
-        }
-    }
 
     // Load new video ID if changed after player is ready
     LaunchedEffect(sanitizedId, playerReady) {
@@ -205,8 +136,11 @@ fun YouTubeSyncPlayer(
 
     DisposableEffect(Unit) {
         onDispose {
+            mainHandler.removeCallbacksAndMessages(null)
             webViewRef?.apply {
+                evaluateJavascript("if (window.ticker) clearInterval(window.ticker);", null)
                 stopLoading()
+                loadUrl("about:blank")
                 removeJavascriptInterface("PhaseSyncBridge")
                 destroy()
             }
@@ -222,7 +156,7 @@ fun YouTubeSyncPlayer(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
-                setBackgroundColor(android.graphics.Color.parseColor("#0A0D12"))
+                setBackgroundColor("#0A0D12".toColorInt())
                 settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
@@ -241,7 +175,91 @@ fun YouTubeSyncPlayer(
                         return !(host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com") || host.endsWith("googlevideo.com") || host.endsWith("ytimg.com"))
                     }
                 }
-                addJavascriptInterface(bridge, "PhaseSyncBridge")
+                addJavascriptInterface(
+                    YouTubeJsBridge(
+                        mainHandler = mainHandler,
+                        onReadyCallback = { durationSec ->
+                            playerReady = true
+                            currentOnTelemetry(
+                                LocalPlayerTelemetry(
+                                    positionMs = 0L,
+                                    durationMs = (durationSec * 1000.0).toLong().coerceAtLeast(0L),
+                                    ready = true
+                                )
+                            )
+                        },
+                        onStateCallback = { stateCode, posSec, durationSec, rate ->
+                            val posMs = (posSec * 1000.0).toLong().coerceAtLeast(0L)
+                            val durMs = (durationSec * 1000.0).toLong().coerceAtLeast(0L)
+                            val playing = stateCode == 1
+                            val buffering = stateCode == 3
+                            val prevPlaying = lastObservedPlaying
+                            lastObservedPosMs = posMs
+                            lastObservedPlaying = playing
+                            lastObservedRate = rate.coerceIn(0.25, 4.0)
+
+                            currentOnTelemetry(
+                                LocalPlayerTelemetry(
+                                    positionMs = posMs,
+                                    durationMs = durMs,
+                                    playing = playing,
+                                    buffering = buffering,
+                                    ready = true,
+                                    playbackRate = lastObservedRate
+                                )
+                            )
+
+                            val now = System.currentTimeMillis()
+                            if (now > suppressEventsUntilMs && (stateCode == 1 || stateCode == 2)) {
+                                if (playing != prevPlaying) {
+                                    currentOnUserPlay(playing, posMs, lastObservedRate)
+                                }
+                            }
+                        },
+                        onTickCallback = { posSec, durationSec, stateCode, rate ->
+                            val posMs = (posSec * 1000.0).toLong().coerceAtLeast(0L)
+                            val durMs = (durationSec * 1000.0).toLong().coerceAtLeast(0L)
+                            val playing = stateCode == 1
+                            val buffering = stateCode == 3
+                            val jumpDelta = kotlin.math.abs(posMs - lastObservedPosMs)
+                            val now = System.currentTimeMillis()
+                            if (now > suppressEventsUntilMs && jumpDelta > 3000L && lastObservedPosMs > 0L) {
+                                currentOnUserSeek(posMs)
+                            }
+                            lastObservedPosMs = posMs
+                            lastObservedPlaying = playing
+                            lastObservedRate = rate.coerceIn(0.25, 4.0)
+
+                            currentOnTelemetry(
+                                LocalPlayerTelemetry(
+                                    positionMs = posMs,
+                                    durationMs = durMs,
+                                    playing = playing,
+                                    buffering = buffering,
+                                    ready = true,
+                                    playbackRate = lastObservedRate
+                                )
+                            )
+                        },
+                        onErrorCallback = { code ->
+                            val message = when (code) {
+                                2 -> "Invalid YouTube video ID."
+                                5 -> "HTML5 playback error for this video."
+                                100 -> "YouTube video not found or private."
+                                101, 150 -> "Video owner disabled embedded playback."
+                                else -> "YouTube playback error ($code)."
+                            }
+                            currentOnTelemetry(
+                                LocalPlayerTelemetry(
+                                    positionMs = lastObservedPosMs,
+                                    ready = playerReady,
+                                    errorMessage = message
+                                )
+                            )
+                        }
+                    ),
+                    "PhaseSyncBridge"
+                )
                 lastLoadedId = sanitizedId
                 loadDataWithBaseURL(
                     "https://www.youtube-nocookie.com",

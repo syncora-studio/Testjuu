@@ -5,6 +5,7 @@ import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
 import android.util.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 data class RecordedVoiceNote(
@@ -46,6 +48,8 @@ class VoiceNoteManager(
     private var player: MediaPlayer? = null
     private var playerTempFile: File? = null
     private var playbackJob: Job? = null
+    @Volatile
+    private var playbackToken: Long = 0L
 
     private val _isRecording = MutableStateFlow(false)
     val isRecording: StateFlow<Boolean> = _isRecording.asStateFlow()
@@ -174,73 +178,82 @@ class VoiceNoteManager(
             onError("Audio format unavailable.")
             return
         }
-        scope.launch(Dispatchers.IO) {
+        val token = ++playbackToken
+        scope.launch(Dispatchers.Main) {
+            var tempFile: File? = null
             try {
-                val commaIdx = audioData.indexOf(',')
-                if (commaIdx <= 0) return@launch
-                val header = audioData.substring(0, commaIdx)
-                val ext = when {
-                    header.contains("webm") -> "webm"
-                    header.contains("ogg") -> "ogg"
-                    else -> "m4a"
-                }
-                val b64 = audioData.substring(commaIdx + 1)
-                val bytes = Base64.decode(b64, Base64.DEFAULT)
-                val temp = File(appContext.cacheDir, "vn_play_${System.currentTimeMillis()}.$ext")
-                temp.writeBytes(bytes)
-
-                launch(Dispatchers.Main) {
-                    try {
-                        playerTempFile = temp
-                        val mp = MediaPlayer().apply {
-                            setDataSource(temp.absolutePath)
-                            setOnCompletionListener {
-                                stopPlayback()
-                            }
-                            setOnErrorListener { _, _, _ ->
-                                stopPlayback()
-                                onError("Could not play voice message.")
-                                true
-                            }
-                            prepare()
-                            start()
-                        }
-                        player = mp
-                        _playback.value = VoiceNotePlaybackState(
-                            playingMessageId = messageId,
-                            progress = 0f,
-                            currentMs = 0L,
-                            isPlaying = true
-                        )
-                        playbackJob?.cancel()
-                        playbackJob = scope.launch {
-                            while (isActive && player != null) {
-                                val p = player ?: break
-                                val dur = p.duration.coerceAtLeast(1)
-                                val pos = p.currentPosition.coerceAtLeast(0)
-                                _playback.value = VoiceNotePlaybackState(
-                                    playingMessageId = messageId,
-                                    progress = (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f),
-                                    currentMs = pos.toLong(),
-                                    isPlaying = p.isPlaying
-                                )
-                                delay(80L)
-                            }
-                        }
-                    } catch (e: Exception) {
-                        stopPlayback()
-                        onError(e.localizedMessage ?: "Audio playback failed.")
+                tempFile = withContext(Dispatchers.IO) {
+                    val commaIdx = audioData.indexOf(',')
+                    if (commaIdx <= 0) throw IllegalArgumentException("Invalid voice message header.")
+                    val header = audioData.substring(0, commaIdx)
+                    val ext = when {
+                        header.contains("webm") -> "webm"
+                        header.contains("ogg") -> "ogg"
+                        else -> "m4a"
+                    }
+                    val b64 = audioData.substring(commaIdx + 1)
+                    val bytes = Base64.decode(b64, Base64.DEFAULT)
+                    File(appContext.cacheDir, "vn_play_${System.currentTimeMillis()}_$token.$ext").apply {
+                        writeBytes(bytes)
                     }
                 }
-            } catch (e: Exception) {
-                launch(Dispatchers.Main) {
-                    onError(e.localizedMessage ?: "Failed to decode voice message.")
+                if (token != playbackToken) {
+                    tempFile.delete()
+                    return@launch
                 }
+                playerTempFile = tempFile
+                val mp = MediaPlayer().apply {
+                    setDataSource(tempFile.absolutePath)
+                    setOnCompletionListener {
+                        stopPlayback()
+                    }
+                    setOnErrorListener { _, _, _ ->
+                        stopPlayback()
+                        onError("Could not play voice message.")
+                        true
+                    }
+                    prepare()
+                    start()
+                }
+                player = mp
+                _playback.value = VoiceNotePlaybackState(
+                    playingMessageId = messageId,
+                    progress = 0f,
+                    currentMs = 0L,
+                    isPlaying = true
+                )
+                playbackJob?.cancel()
+                playbackJob = scope.launch {
+                    while (isActive && player != null && token == playbackToken) {
+                        val p = player ?: break
+                        val state = runCatching {
+                            val dur = p.duration.coerceAtLeast(1)
+                            val pos = p.currentPosition.coerceAtLeast(0)
+                            val playing = p.isPlaying
+                            Triple(dur, pos, playing)
+                        }.getOrNull() ?: break
+                        _playback.value = VoiceNotePlaybackState(
+                            playingMessageId = messageId,
+                            progress = (state.second.toFloat() / state.first.toFloat()).coerceIn(0f, 1f),
+                            currentMs = state.second.toLong(),
+                            isPlaying = state.third
+                        )
+                        delay(80L)
+                    }
+                }
+            } catch (e: CancellationException) {
+                if (playerTempFile !== tempFile) tempFile?.delete()
+                throw e
+            } catch (e: Exception) {
+                if (playerTempFile !== tempFile) tempFile?.delete()
+                stopPlayback()
+                onError(e.localizedMessage ?: "Audio playback failed.")
             }
         }
     }
 
     fun stopPlayback() {
+        playbackToken++
         playbackJob?.cancel()
         playbackJob = null
         try {

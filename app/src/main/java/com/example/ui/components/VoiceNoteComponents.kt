@@ -30,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -62,7 +63,9 @@ fun VoiceNoteBubble(
         color = bgColor,
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, if (isPlaying) accent.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.12f)),
-        modifier = modifier.clickable(onClick = onTogglePlay)
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clickable(onClick = onTogglePlay)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 5.dp else 7.dp),

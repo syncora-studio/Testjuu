@@ -71,6 +71,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -183,6 +184,23 @@ fun RoomScreen(
     val shareSubject = stringResource(R.string.share_invite_subject)
     val voiceCount = participants.count { it.inVoice }
 
+    val sharedVideoStage = remember(viewModel.roomCode) {
+        movableContentOf<VideoStageSlotState> { slot ->
+            VideoStage(
+                room = slot.room,
+                command = slot.command,
+                telemetry = slot.telemetry,
+                onTelemetry = viewModel::onLocalTelemetry,
+                onUserPlayStateChanged = viewModel::onUserPlayStateChanged,
+                onUserSeeked = viewModel::onUserSeeked,
+                onOpenLoadSheet = { showLoadSheet = true },
+                onEnterFullscreen = { isFullscreen = !slot.isFullscreen },
+                isFullscreen = slot.isFullscreen,
+                modifier = slot.modifier
+            )
+        }
+    }
+
     // --- IMMERSIVE FULLSCREEN WITH AUTO-FADING LIVE CHAT & POPUP REPLY ---
     if (isFullscreen) {
         FullscreenStageWithLiveChat(
@@ -211,7 +229,10 @@ fun RoomScreen(
             onStopSendVoice = viewModel::stopAndSendVoiceNote,
             onCancelRecordVoice = viewModel::cancelVoiceNoteRecording,
             onTogglePlayVoice = viewModel::toggleVoiceNotePlayback,
-            onOpenLoadSheet = { showLoadSheet = true }
+            onOpenLoadSheet = { showLoadSheet = true },
+            videoContent = { stageMod ->
+                sharedVideoStage(VideoStageSlotState(true, room, playerCommand, telemetry, stageMod))
+            }
         )
         if (showLoadSheet) {
             LoadMediaBottomSheet(
@@ -220,10 +241,8 @@ fun RoomScreen(
                 onAddToQueue = { url, title -> viewModel.enqueueMediaLink(url, title) }
             )
         }
-        return
-    }
-
-    Scaffold(
+    } else {
+        Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -353,16 +372,7 @@ fun RoomScreen(
 
             val playerSection: @Composable (Modifier) -> Unit = { mod ->
                 Column(modifier = mod) {
-                    VideoStage(
-                        room = room,
-                        command = playerCommand,
-                        telemetry = telemetry,
-                        onTelemetry = viewModel::onLocalTelemetry,
-                        onUserPlayStateChanged = viewModel::onUserPlayStateChanged,
-                        onUserSeeked = viewModel::onUserSeeked,
-                        onOpenLoadSheet = { showLoadSheet = true },
-                        onEnterFullscreen = { isFullscreen = true }
-                    )
+                    sharedVideoStage(VideoStageSlotState(false, room, playerCommand, telemetry, Modifier))
 
                     TelemetryStrip(
                         room = room,
@@ -556,7 +566,16 @@ fun RoomScreen(
             onSave = viewModel::addLibraryItem
         )
     }
+    }
 }
+
+private data class VideoStageSlotState(
+    val isFullscreen: Boolean,
+    val room: WatchRoom?,
+    val command: PlayerCommand?,
+    val telemetry: LocalPlayerTelemetry,
+    val modifier: Modifier
+)
 
 @Composable
 internal fun VideoStage(
