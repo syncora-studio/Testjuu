@@ -92,8 +92,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.LocalPlayerTelemetry
-import com.example.data.SyncoraSticker
-import com.example.data.SyncoraStickers
+import com.example.data.PhaseSyncSticker
+import com.example.data.PhaseSyncStickers
 import com.example.data.RoomMessage
 import com.example.data.SyncLockStatus
 import com.example.data.VoiceNotePlaybackState
@@ -136,7 +136,7 @@ fun FullscreenStageWithLiveChat(
     onSeekRelative: (Long) -> Unit,
     onForceSync: () -> Unit,
     onSendMessage: (String, Boolean) -> Unit,
-    onSendSticker: (SyncoraSticker) -> Unit,
+    onSendSticker: (PhaseSyncSticker) -> Unit,
     onStartRecordVoice: () -> Unit,
     onStopSendVoice: () -> Unit,
     onCancelRecordVoice: () -> Unit,
@@ -669,7 +669,7 @@ private fun LiveBroadcastBubble(
             color = authorColor,
             fontWeight = FontWeight.Bold
         )
-        val sticker = if (msg.kind == "STICKER") SyncoraStickers.find(msg.stickerId) else null
+        val sticker = if (msg.kind == "STICKER") PhaseSyncStickers.find(msg.stickerId) else null
         when {
             sticker != null -> StickerBubble(sticker = sticker, compact = true)
             msg.kind == "VOICE" && msg.audioData.isNotBlank() -> {
@@ -699,7 +699,7 @@ private fun PopupQuickComposerDialog(
     defaultKbLangCode: String = "en",
     onDismiss: () -> Unit,
     onSendText: (String) -> Unit,
-    onSendSticker: (SyncoraSticker) -> Unit
+    onSendSticker: (PhaseSyncSticker) -> Unit
 ) {
     var draft by remember { mutableStateOf("") }
     var showCustomKb by remember { mutableStateOf(true) }
@@ -752,7 +752,7 @@ private fun PopupQuickComposerDialog(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            items(SyncoraStickers.all.take(5)) { stk ->
+                            items(PhaseSyncStickers.all.take(5)) { stk ->
                                 Surface(
                                     color = Color.White.copy(alpha = 0.06f),
                                     shape = CircleShape,
