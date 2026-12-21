@@ -1,6 +1,6 @@
 // Resilient, lazy-loaded Firebase bridge so offline or blocked CDN states
 // never prevent the PhaseSync web shell from booting and showing recovery UI.
-import { FIREBASE_CONFIG } from "./config.js";
+import { FIREBASE_CONFIG } from "../config.js";
 
 const FIREBASE_SDK_VERSION = "11.6.1";
 const SDK_BASE = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}`;
