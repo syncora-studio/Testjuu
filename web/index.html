@@ -14,6 +14,7 @@
   />
   <link rel="stylesheet" href="./styles.css" />
   <link rel="stylesheet" href="./landing.css" />
+  <link rel="stylesheet" href="./motion.css" />
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
   <script src="https://www.youtube.com/iframe_api" defer></script>
 </head>
@@ -41,35 +42,24 @@
       </div>
     </nav>
 
-    <section id="top" class="ps-hero">
-      <div class="ps-hero-copy">
-        <p class="ps-eyebrow"><span class="ps-indicator"></span> A shared screening space</p>
-        <h1>One screen.<br /><span>One moment.</span></h1>
-        <p class="ps-intro">Watch your favorite films together, wherever you are. Private rooms, synchronized playback, and conversation in one beautifully simple space.</p>
-        <div class="hero-cta-row ps-actions">
-          <button id="google-signin-btn" class="ps-primary" type="button">Get started <span aria-hidden="true">↗</span></button>
-          <a href="#features" class="ps-text-link">Explore the experience <span aria-hidden="true">↓</span></a>
+    <section id="top" class="motion-hero">
+      <div class="motion-atmosphere" aria-hidden="true"></div>
+      <canvas id="phase-art" aria-hidden="true"></canvas>
+      <div class="motion-copy">
+        <p class="motion-kicker"><span></span> PHASESYNC / SCREENING CLUB</p>
+        <h1>Watch in sync.<br /><em>Feel together.</em></h1>
+        <p class="motion-description">Your private cinema for watching together, from anywhere.</p>
+        <div id="auth-error" class="error-box hidden" role="alert"></div>
+        <div class="motion-actions">
+          <button id="google-signin-btn" class="motion-start" type="button">Get started <span aria-hidden="true">↗</span></button>
+          <a class="motion-explore" href="#features">Discover PhaseSync <span aria-hidden="true">↓</span></a>
         </div>
-        <div class="ps-platforms"><span>Available on</span><strong>Web</strong><i></i><strong>Android</strong></div>
       </div>
-      <div class="ps-hero-art">
-        <div class="ps-art-halo" aria-hidden="true"></div>
-        <figure class="ps-player" aria-label="Illustration of a PhaseSync screening room">
-          <div class="ps-player-bar"><span class="ps-window-dots"><i></i><i></i><i></i></span><span>Screening room</span><span class="ps-room-live"><b></b> Live</span></div>
-          <div class="ps-scene">
-            <img src="./assets/afterlight.svg" alt="Illustrated sunset over a mountain lake" fetchpriority="high" />
-            <div class="ps-scene-shade"></div>
-            <div class="ps-scene-title"><small>NOW SCREENING</small><strong>Afterlight</strong></div>
-            <div class="ps-scene-reaction" aria-hidden="true">✦ <span>3</span></div>
-          </div>
-          <div class="ps-player-controls" aria-hidden="true"><div class="ps-timeline"><i></i></div><div class="ps-control-row"><span class="ps-play">▶</span><span>12:48 / 1:42:06</span><span class="ps-synced"><b></b> <span id="hero-sync-readout">Synced</span></span></div></div>
-        </figure>
-        <div class="ps-presence" aria-hidden="true"><span class="ps-avatars"><i>N</i><i>K</i><i>M</i></span><span><strong>Watching together</strong><small>3 people in the room</small></span></div>
-      </div>
+      <div class="motion-caption" aria-hidden="true"><span class="motion-cross">✳</span><span>PHASE STUDY<br /><b>001 / Synchrony</b></span></div>
+      <button id="motion-toggle" class="motion-toggle" type="button" aria-pressed="false" aria-label="Pause animation"><span aria-hidden="true">Ⅱ</span> Motion</button>
+      <span class="motion-coordinate" aria-hidden="true">WEB / ANDROID</span>
     </section>
-    <div class="ps-strip" aria-label="Product highlights">
-      <span><i>01</i> Private rooms</span><span><i>02</i> Synchronized video</span><span><i>03</i> Live conversation</span>
-    </div>
+    <div class="motion-strip"><span><i>01</i> Private rooms</span><span><i>02</i> Synchronized video</span><span><i>03</i> Live conversation</span></div>
 
     <!-- INTERACTIVE ANIMATED FEATURE STAGE -->
     <section id="features" class="showcase-section" data-reveal>
@@ -662,6 +652,7 @@
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
+  <script src="./motion.js" defer></script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>
