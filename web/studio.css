@@ -1,6 +1,6 @@
 /* PhaseSync identity and original animated product studies. */
 .brand-mark { display: inline-flex; width: 31px; height: 31px; flex: 0 0 31px; }
-.brand-mark svg { width: 100%; height: 100%; }
+.brand-mark svg, .brand-mark img { width: 100%; height: 100%; }
 #auth-view .brand-lockup, .brand-btn { gap: 8px; }
 #auth-view .brand-word { letter-spacing: -.055em; }
 .studio-stage {

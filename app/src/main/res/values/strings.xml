@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">PhaseSync</string>
+    <string name="app_name">Syncora</string>
     <string name="tagline">Watch together · Live chat &amp; voice</string>
     <string name="sign_in_google">Sign in with Google</string>
     <string name="sign_out">Sign out</string>
@@ -7,13 +7,13 @@
     <string name="join_room">Join</string>
     <string name="room_code_hint">6-CHAR CODE</string>
     <string name="paste_link_hint">https://youtube.com/watch?v=&#8230; or .mp4 / .m3u8</string>
-    <string name="share_invite_subject">Join my PhaseSync Watch Party</string>
-    <string name="share_invite_body">Join my PhaseSync watch party using code: %1$s</string>
+    <string name="share_invite_subject">Join my Syncora Watch Party</string>
+    <string name="share_invite_body">Join my Syncora watch party using code: %1$s</string>
     <string name="mic_permission_rationale">Microphone access is required for voice chat and voice messages.</string>
     <string name="grant_mic_permission">Enable Microphone</string>
 
     <!-- Accessibility / Content descriptions -->
-    <string name="cd_app_logo">PhaseSync emblem</string>
+    <string name="cd_app_logo">Syncora emblem</string>
     <string name="cd_copy_code">Copy room code</string>
     <string name="cd_share_room">Share room invite</string>
     <string name="cd_back">Navigate back</string>

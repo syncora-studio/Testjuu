@@ -12,7 +12,7 @@ data class IncomingMediaIntent(
 
 /**
  * Parses incoming Android Share (ACTION_SEND) and Open-With / External Player (ACTION_VIEW)
- * intents into validated media links suitable for PhaseSync watch rooms.
+ * intents into validated media links suitable for Syncora watch rooms.
  */
 object SharedMediaIntentParser {
 
@@ -44,14 +44,14 @@ object SharedMediaIntentParser {
                     ?: return IncomingMediaIntent(
                         url = "",
                         title = "Shared link",
-                        sourceLabel = "Shared to PhaseSync",
+                        sourceLabel = "Shared to Syncora",
                         errorMessage = "No valid video URL found in the shared text."
                     )
                 val cleanTitle = cleanSubjectOrTextTitle(extraSubject, rawText, extractedUrl)
                 buildFromCandidate(
                     candidateUrl = extractedUrl,
                     preferredTitle = cleanTitle,
-                    sourceLabel = "Shared to PhaseSync"
+                    sourceLabel = "Shared to Syncora"
                 )
             }
 
@@ -64,7 +64,7 @@ object SharedMediaIntentParser {
                     return IncomingMediaIntent(
                         url = "",
                         title = extraSubject?.trim().ifNullOrBlank("Local video"),
-                        sourceLabel = "Opened in PhaseSync",
+                        sourceLabel = "Opened in Syncora",
                         isLocalContentOnly = true,
                         errorMessage = "Synced rooms require a web stream link (http/https) so everyone can watch together."
                     )
@@ -75,7 +75,7 @@ object SharedMediaIntentParser {
                     sourceLabel = if (mimeType?.startsWith("video/", ignoreCase = true) == true) {
                         "External video stream"
                     } else {
-                        "Opened in PhaseSync"
+                        "Opened in Syncora"
                     }
                 )
             }
