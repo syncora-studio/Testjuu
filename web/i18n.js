@@ -1,4 +1,4 @@
-// PhaseSync Web i18n — English (en), Arabic (ar, RTL), French (fr), Spanish (es)
+// Syncora Web i18n — English (en), Arabic (ar, RTL), French (fr), Spanish (es)
 
 export const SUPPORTED_LANGS = ["en", "ar", "fr", "es"];
 
@@ -16,7 +16,7 @@ export function isRtlLang(lang) {
 
 export const TRANSLATIONS = {
   en: {
-    "page.title": "PhaseSync — Synchronized Screening Rooms",
+    "page.title": "Syncora — Synchronized Screening Rooms",
     "nav.features": "Features",
     "nav.experience": "Experience",
     "nav.download": "Download",
@@ -96,12 +96,12 @@ export const TRANSLATIONS = {
     "dl.title": "One account. Every screen.",
     "dl.desc": "Your rooms, saved library posters, and messages sync automatically between web and Android.",
     "dl.androidTag": "Android",
-    "dl.androidTitle": "PhaseSync for Android",
+    "dl.androidTitle": "Syncora for Android",
     "dl.androidDesc": "Native APK with YouTube Share target, Open-with player picker, ExoPlayer, HLS, WebRTC voice, and clean fullscreen chat.",
     "dl.btnApk": "Download APK",
     "dl.allBuilds": "All builds →",
     "dl.webTag": "Desktop & Mobile Web",
-    "dl.webTitle": "PhaseSync Web",
+    "dl.webTitle": "Syncora Web",
     "dl.webDesc": "Launch instantly in any modern browser — responsive from 320px phones to 4K displays.",
     "dl.btnWeb": "Open Web App",
     "footer.sub": "Private synchronized screenings · Web & Android",
@@ -298,7 +298,7 @@ export const TRANSLATIONS = {
     "common.rec": "REC {e} / 0:25",
   },
   ar: {
-    "page.title": "PhaseSync — غرف مشاهدة متزامنة",
+    "page.title": "Syncora — غرف مشاهدة متزامنة",
     "nav.features": "المزايا",
     "nav.experience": "التجربة",
     "nav.download": "التحميل",
@@ -378,12 +378,12 @@ export const TRANSLATIONS = {
     "dl.title": "حساب واحد. كل شاشاتك.",
     "dl.desc": "غرفك ومكتبتك ورسائلك تتزامن تلقائياً بين الموقع وتطبيق أندرويد.",
     "dl.androidTag": "أندرويد",
-    "dl.androidTitle": "PhaseSync لأندرويد",
+    "dl.androidTitle": "Syncora لأندرويد",
     "dl.androidDesc": "تطبيق APK يدعم المشاركة من يوتيوب وخيار فتح الروابط وExoPlayer وHLS وصوت WebRTC وشات ملء الشاشة النظيف.",
     "dl.btnApk": "تحميل APK",
     "dl.allBuilds": "كل الإصدارات ←",
     "dl.webTag": "ويب للكمبيوتر والجوال",
-    "dl.webTitle": "PhaseSync ويب",
+    "dl.webTitle": "Syncora ويب",
     "dl.webDesc": "ابدأ فوراً من أي متصفح حديث — متجاوب من شاشات 320px حتى 4K.",
     "dl.btnWeb": "افتح نسخة الويب",
     "footer.sub": "غرف مشاهدة خاصة متزامنة · ويب وأندرويد",
@@ -580,7 +580,7 @@ export const TRANSLATIONS = {
     "common.rec": "تسجيل {e} / 0:25",
   },
   fr: {
-    "page.title": "PhaseSync — Salles de projection synchronisées",
+    "page.title": "Syncora — Salles de projection synchronisées",
     "nav.features": "Fonctionnalités",
     "nav.experience": "Expérience",
     "nav.download": "Télécharger",
@@ -660,12 +660,12 @@ export const TRANSLATIONS = {
     "dl.title": "Un compte. Tous vos écrans.",
     "dl.desc": "Vos salles, affiches et messages se synchronisent automatiquement entre le web et Android.",
     "dl.androidTag": "Android",
-    "dl.androidTitle": "PhaseSync pour Android",
+    "dl.androidTitle": "Syncora pour Android",
     "dl.androidDesc": "APK natif avec partage YouTube, lecteur ExoPlayer, HLS, voix WebRTC et plein écran épuré.",
     "dl.btnApk": "Télécharger l’APK",
     "dl.allBuilds": "Toutes les versions →",
     "dl.webTag": "Web Bureau & Mobile",
-    "dl.webTitle": "PhaseSync Web",
+    "dl.webTitle": "Syncora Web",
     "dl.webDesc": "Lancez instantanément dans tout navigateur moderne — de 320px jusqu’à 4K.",
     "dl.btnWeb": "Ouvrir l’app Web",
     "footer.sub": "Projections privées synchronisées · Web & Android",
@@ -862,7 +862,7 @@ export const TRANSLATIONS = {
     "common.rec": "REC {e} / 0:25",
   },
   es: {
-    "page.title": "PhaseSync — Salas de proyección sincronizadas",
+    "page.title": "Syncora — Salas de proyección sincronizadas",
     "nav.features": "Funciones",
     "nav.experience": "Experiencia",
     "nav.download": "Descargar",
@@ -942,12 +942,12 @@ export const TRANSLATIONS = {
     "dl.title": "Una cuenta. Cada pantalla.",
     "dl.desc": "Tus salas, biblioteca y mensajes se sincronizan automáticamente entre web y Android.",
     "dl.androidTag": "Android",
-    "dl.androidTitle": "PhaseSync para Android",
+    "dl.androidTitle": "Syncora para Android",
     "dl.androidDesc": "APK nativo con compartir desde YouTube, ExoPlayer, HLS, voz WebRTC y pantalla completa limpia.",
     "dl.btnApk": "Descargar APK",
     "dl.allBuilds": "Todas las versiones →",
     "dl.webTag": "Web Escritorio y Móvil",
-    "dl.webTitle": "PhaseSync Web",
+    "dl.webTitle": "Syncora Web",
     "dl.webDesc": "Ábrelo al instante en cualquier navegador moderno — desde 320px hasta 4K.",
     "dl.btnWeb": "Abrir Web App",
     "footer.sub": "Proyecciones privadas sincronizadas · Web y Android",

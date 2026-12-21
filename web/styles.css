@@ -4189,12 +4189,39 @@ select:focus {
   .tab-btn { font-size: 11px; padding: 12px 2px; }
 }
 
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 560px) and (min-width: 620px) and (orientation: landscape) {
+  #room-view {
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .room-layout {
+    grid-template-columns: minmax(0, 1.35fr) minmax(260px, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .stage-pane {
+    border-right: 1px solid var(--line);
+    border-bottom: none;
+  }
+  [dir="rtl"] .stage-pane {
+    border-right: none;
+    border-left: 1px solid var(--line);
+    border-bottom: none;
+  }
+  .video-wrapper {
+    flex: 1;
+    aspect-ratio: auto;
+    min-height: 0;
+    max-height: none;
+  }
+  .comms-pane {
+    min-height: 0;
+  }
   .stage-pane.is-fullscreen .fs-hud-top { padding: 8px 14px 20px; }
   .stage-pane.is-fullscreen .fs-hud-bottom { padding: 18px 14px 10px; gap: 4px; }
   .stage-pane.is-fullscreen .fs-chat-overlay { max-height: 36vh; bottom: 72px; }
   .kb-key { height: 30px; font-size: 12px; }
-  .video-wrapper { max-height: 78dvh; }
+  .stage-pane.is-fullscreen .video-wrapper { max-height: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

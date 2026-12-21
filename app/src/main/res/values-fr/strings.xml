@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">PhaseSync</string>
+    <string name="app_name">Syncora</string>
     <string name="tagline">Regarder ensemble · Chat &amp; voix en direct</string>
     <string name="sign_in_google">Se connecter avec Google</string>
     <string name="sign_out">Se déconnecter</string>
@@ -7,12 +7,12 @@
     <string name="join_room">Rejoindre</string>
     <string name="room_code_hint">CODE 6 CAR.</string>
     <string name="paste_link_hint">https://youtube.com/watch?v=&#8230; ou .mp4 / .m3u8</string>
-    <string name="share_invite_subject">Rejoins mon salon PhaseSync</string>
-    <string name="share_invite_body">Rejoins mon salon PhaseSync avec le code : %1$s</string>
+    <string name="share_invite_subject">Rejoins mon salon Syncora</string>
+    <string name="share_invite_body">Rejoins mon salon Syncora avec le code : %1$s</string>
     <string name="mic_permission_rationale">L\'accès au micro est requis pour le chat vocal et les messages vocaux.</string>
     <string name="grant_mic_permission">Activer le micro</string>
 
-    <string name="cd_app_logo">Logo PhaseSync</string>
+    <string name="cd_app_logo">Logo Syncora</string>
     <string name="cd_copy_code">Copier le code du salon</string>
     <string name="cd_share_room">Partager l\'invitation</string>
     <string name="cd_back">Retour</string>

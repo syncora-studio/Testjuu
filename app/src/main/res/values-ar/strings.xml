@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">PhaseSync</string>
+    <string name="app_name">Syncora</string>
     <string name="tagline">شاهد معاً · دردشة حية وصوت</string>
     <string name="sign_in_google">تسجيل الدخول عبر Google</string>
     <string name="sign_out">تسجيل الخروج</string>
@@ -7,12 +7,12 @@
     <string name="join_room">انضمام</string>
     <string name="room_code_hint">رمز 6 أحرف</string>
     <string name="paste_link_hint">https://youtube.com/watch?v=&#8230; أو .mp4 / .m3u8</string>
-    <string name="share_invite_subject">انضم إلى غرفة المشاهدة في PhaseSync</string>
-    <string name="share_invite_body">انضم إلى غرفة المشاهدة الخاصة بي في PhaseSync عبر الرمز: %1$s</string>
+    <string name="share_invite_subject">انضم إلى غرفة المشاهدة في Syncora</string>
+    <string name="share_invite_body">انضم إلى غرفة المشاهدة الخاصة بي في Syncora عبر الرمز: %1$s</string>
     <string name="mic_permission_rationale">مطلوب إذن الميكروفون للمكالمات الصوتية والرسائل الصوتية.</string>
     <string name="grant_mic_permission">تفعيل الميكروفون</string>
 
-    <string name="cd_app_logo">شعار PhaseSync</string>
+    <string name="cd_app_logo">شعار Syncora</string>
     <string name="cd_copy_code">نسخ رمز الغرفة</string>
     <string name="cd_share_room">مشاركة دعوة الغرفة</string>
     <string name="cd_back">رجوع</string>

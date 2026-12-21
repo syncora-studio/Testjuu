@@ -137,15 +137,20 @@
 .mini-timeline i { display: block; width: 43%; height: 100%; background: #f5ac80; border-radius: inherit; }
 .mini-screen-small { top: 48%; left: 55%; width: 36%; padding: 5px; border-radius: 11px; transform: rotate(4deg); }
 .visual-badge { position: absolute; top: 8%; right: 8%; padding: 7px 11px; background: #fff5e7; color: #6e3c42; border-radius: 18px; font-size: 11px; font-weight: 700; }
-.studio-label { color: #603b43; font-size: 9px; }
+.cinema-stage .studio-label {
+  position: absolute; bottom: 12px; left: 14px; z-index: 2;
+  color: #603b43; font: 700 9.5px var(--font-mono); letter-spacing: .12em;
+  background: rgba(255, 249, 241, 0.88); border: 1px solid #dfcfc2;
+  padding: 4px 10px; border-radius: 999px;
+}
 .cinema-visual-voice { background: radial-gradient(ellipse at 70% 20%,#ecd5d4,#d7a9ad); }
 .chat-bubble, .chat-wave { position: absolute; border-radius: 17px; box-shadow: 0 12px 24px #653f4930; font-weight: 600; font-size: clamp(12px,1.1vw,16px); }
 .chat-bubble { padding: 13px 17px; background: #fff4e6; color: #49303c; }
 .chat-bubble small { display: block; font: 700 9px var(--font-mono); color: #985344; margin-bottom: 4px; }
-.chat-one { top: 17%; left: 12%; }
-.chat-two { top: 42%; right: 12%; background: #593448; color: #fff1e6; }
+.chat-one { top: 15%; left: 12%; }
+.chat-two { top: 39%; right: 12%; background: #593448; color: #fff1e6; }
 .chat-two small { color: #ffc098; }
-.chat-wave { top: 67%; left: 15%; display: flex; gap: 9px; align-items: center; background: #fff4e6; color: #8d4e47; padding: 10px 14px; }
+.chat-wave { top: 62%; left: 15%; display: flex; gap: 9px; align-items: center; background: #fff4e6; color: #8d4e47; padding: 10px 14px; }
 .cinema-visual-mobile { background: radial-gradient(ellipse,#e8c1a7,#c99283); }
 .mini-phone { position: absolute; top: 6%; left: 35%; width: 30%; height: 88%; background: #fff3e6; color: #50303f; border: 5px solid #503443; border-radius: 23px; padding: 7% 6px 6px; transform: rotate(-7deg); box-shadow: 0 15px 26px #59374755; display: flex; flex-direction: column; gap: 5px; }
 .phone-notch { position: absolute; top: 5px; left: 34%; width: 32%; height: 5px; border-radius: 8px; background: #503443; }
@@ -154,6 +159,7 @@
 .mini-phone b, .mini-phone span { font-size: clamp(6px,.7vw,11px); }
 #auth-view .cinema-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px; }
 #auth-view .cinema-card, #auth-view .dl-card { background: #fff9f1; border: 1px solid #dfcfc2; box-shadow: 0 8px 22px #573c3512; }
+#auth-view .cinema-card:hover, #auth-view .dl-card:hover { border-color: #c5a89a; box-shadow: 0 14px 32px #573c3522; }
 .cinema-card-art { height: clamp(150px,16vw,240px); position: relative; overflow: hidden; }
 .art-screen { background: #eac4ac; }
 .art-chat { background: #e4c3c0; }
@@ -171,13 +177,20 @@
 #auth-view .bento-copy h3 { font-size: 24px; }
 #auth-view .bento-copy p { font-size: 15px; line-height: 1.55; }
 #auth-view .dl-card .cta-primary, #auth-view .dl-card .cta-secondary { background: #30232e; color: #fff8ef; border-color: #30232e; }
+#auth-view .dl-link { color: #5f4750; }
+#auth-view .dl-link:hover { color: #a5493c; }
 #auth-view .showcase-footer { max-width: 1320px; color: #6b565d; margin: 0 auto; padding: 25px clamp(22px,5.5vw,84px) 36px; }
 #auth-view :focus-visible { outline: 2px solid #a5493c; outline-offset: 4px; }
 .mobile-nav summary { border-color: #46303630; }
 .mobile-nav summary span { background: #513746; }
-.mobile-nav-panel { background: #fff8ef; border-color: #dfcfc2; }
+.mobile-nav-panel { background: #fff8ef; border-color: #dfcfc2; box-shadow: 0 18px 42px #4a2e3824; }
 .mobile-nav-panel a { color: #49313e; }
+.mobile-nav-panel a:hover, .mobile-nav-panel a:focus-visible { background: #46303610; }
 .mobile-nav-panel a span { color: #a5493c; }
+[dir="rtl"] .mobile-nav-panel { right: auto; left: 0; }
+[dir="rtl"] .poster-invite { right: auto; left: -10px; }
+[dir="rtl"] .poster-motion { left: auto; right: 12px; }
+[dir="rtl"] .cinema-stage .studio-label { left: auto; right: 14px; }
 .motion-paused .cinema-poster-art, .motion-paused .poster-progress i { animation-play-state: paused; }
 @media (max-width: 900px) {
   .cinema-hero { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 25px; }
