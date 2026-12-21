@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import android.media.AudioManager
 import android.util.Log
+import com.example.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,6 +68,7 @@ class VoiceCallManager(
     private val remoteAudioTracks = ConcurrentHashMap<String, AudioTrack>()
     private val pendingIce = ConcurrentHashMap<String, MutableList<IceCandidate>>()
     private val remoteDescSet = ConcurrentHashMap<String, Boolean>()
+    private val iceRestartInFlight = ConcurrentHashMap<String, Boolean>()
     private val processedSignalIds = LinkedHashSet<String>()
     private val signalIdLock = Any()
 
@@ -76,15 +78,14 @@ class VoiceCallManager(
     private var previousAudioMode = AudioManager.MODE_NORMAL
     private var previousSpeakerOn = false
 
-    // Default public STUN servers. Production deployments behind symmetric NATs should
-    // inject ephemeral TURN credentials via extraIceServers fetched from a trusted backend.
+    // Default public STUN servers plus optional TURN relay servers from BuildConfig / caller.
     private val iceServers: List<PeerConnection.IceServer> = listOf(
         PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
         PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer(),
         PeerConnection.IceServer.builder("stun:stun2.l.google.com:19302").createIceServer(),
         PeerConnection.IceServer.builder("stun:stun3.l.google.com:19302").createIceServer(),
         PeerConnection.IceServer.builder("stun:stun4.l.google.com:19302").createIceServer()
-    ) + extraIceServers
+    ) + configuredTurnIceServers() + extraIceServers
 
     fun joinVoice() {
         if (_state.value.connected || _state.value.connecting) return
@@ -129,6 +130,8 @@ class VoiceCallManager(
             startAudioLevelPolling()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to initialize WebRTC voice intercom", e)
+            teardownConnections()
+            restoreAudioMode()
             _state.value = _state.value.copy(
                 connected = false,
                 connecting = false,
@@ -360,6 +363,7 @@ class VoiceCallManager(
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
         }
 
+        var factoryPcRef: PeerConnection? = null
         val pc = factory?.createPeerConnection(rtcConfig, object : PeerConnection.Observer {
             override fun onIceCandidate(candidate: IceCandidate?) {
                 if (candidate == null) return
@@ -376,17 +380,24 @@ class VoiceCallManager(
             }
 
             override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
+                val selfPc = factoryPcRef
+                val activePc = peerConnections[remoteUid]
+                if (selfPc != null && activePc !== selfPc) return
                 val updated = _state.value.connectedPeerUids.toMutableSet()
                 when (newState) {
-                    PeerConnection.PeerConnectionState.CONNECTED -> updated.add(remoteUid)
+                    PeerConnection.PeerConnectionState.CONNECTED -> {
+                        updated.add(remoteUid)
+                        iceRestartInFlight.remove(remoteUid)
+                    }
                     PeerConnection.PeerConnectionState.FAILED -> {
                         updated.remove(remoteUid)
-                        if (selfUid < remoteUid) {
+                        if (selfUid < remoteUid && iceRestartInFlight.putIfAbsent(remoteUid, true) == null) {
                             scope.launch {
                                 delay(1200L)
-                                if (peerConnections.containsKey(remoteUid) && _state.value.connected) {
+                                if (selfPc != null && peerConnections[remoteUid] === selfPc && _state.value.connected) {
                                     createAndSendOffer(remoteUid, iceRestart = true)
                                 }
+                                iceRestartInFlight.remove(remoteUid)
                             }
                         }
                     }
@@ -432,6 +443,7 @@ class VoiceCallManager(
             override fun onRenegotiationNeeded() {}
             override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent?) {}
         }) ?: return null
+        factoryPcRef = pc
 
         localAudioTrack?.let { track ->
             pc.addTrack(track, listOf("phasesync_audio_stream"))
@@ -455,9 +467,10 @@ class VoiceCallManager(
         }
         pc.createOffer(object : SimpleSdpObserver("createOffer") {
             override fun onCreateSuccess(sdp: SessionDescription?) {
-                if (sdp == null) return
+                if (sdp == null || peerConnections[remoteUid] !== pc || !_state.value.connected) return
                 pc.setLocalDescription(object : SimpleSdpObserver("setLocalOffer") {
                     override fun onSetSuccess() {
+                        if (peerConnections[remoteUid] !== pc || !_state.value.connected) return
                         val localSdp = pc.localDescription?.description ?: sdp.description
                         scope.launch {
                             repository.sendSignal(
@@ -489,6 +502,7 @@ class VoiceCallManager(
                     val desc = SessionDescription(SessionDescription.Type.OFFER, sig.sdp)
                     pc.setRemoteDescription(object : SimpleSdpObserver("setRemoteOffer") {
                         override fun onSetSuccess() {
+                            if (peerConnections[remoteUid] !== pc || !_state.value.connected) return
                             remoteDescSet[remoteUid] = true
                             flushPendingIce(remoteUid, pc)
                             val constraints = MediaConstraints().apply {
@@ -497,9 +511,10 @@ class VoiceCallManager(
                             }
                             pc.createAnswer(object : SimpleSdpObserver("createAnswer") {
                                 override fun onCreateSuccess(answerSdp: SessionDescription?) {
-                                    if (answerSdp == null) return
+                                    if (answerSdp == null || peerConnections[remoteUid] !== pc || !_state.value.connected) return
                                     pc.setLocalDescription(object : SimpleSdpObserver("setLocalAnswer") {
                                         override fun onSetSuccess() {
+                                            if (peerConnections[remoteUid] !== pc || !_state.value.connected) return
                                             val localSdp = pc.localDescription?.description ?: answerSdp.description
                                             scope.launch {
                                                 repository.sendSignal(
@@ -519,6 +534,7 @@ class VoiceCallManager(
                 if (collision) {
                     pc.setLocalDescription(object : SimpleSdpObserver("rollbackOffer") {
                         override fun onSetSuccess() {
+                            if (peerConnections[remoteUid] !== pc || !_state.value.connected) return
                             applyRemoteOffer()
                         }
                     }, SessionDescription(SessionDescription.Type.ROLLBACK, ""))
@@ -535,6 +551,7 @@ class VoiceCallManager(
                 val desc = SessionDescription(SessionDescription.Type.ANSWER, sig.sdp)
                 pc.setRemoteDescription(object : SimpleSdpObserver("setRemoteAnswer") {
                     override fun onSetSuccess() {
+                        if (peerConnections[remoteUid] !== pc || !_state.value.connected) return
                         remoteDescSet[remoteUid] = true
                         flushPendingIce(remoteUid, pc)
                     }
@@ -548,7 +565,10 @@ class VoiceCallManager(
                 if (pc != null && remoteDescSet[remoteUid] == true) {
                     pc.addIceCandidate(ice)
                 } else {
-                    pendingIce.getOrPut(remoteUid) { mutableListOf() }.add(ice)
+                    val queue = pendingIce.getOrPut(remoteUid) { mutableListOf() }
+                    if (queue.size < MAX_PENDING_ICE) {
+                        queue.add(ice)
+                    }
                 }
             }
 
@@ -572,6 +592,7 @@ class VoiceCallManager(
         }
         remoteDescSet.remove(remoteUid)
         pendingIce.remove(remoteUid)
+        iceRestartInFlight.remove(remoteUid)
         val updated = _state.value.connectedPeerUids - remoteUid
         _state.value = _state.value.copy(
             connectedPeerUids = updated,
@@ -602,6 +623,7 @@ class VoiceCallManager(
         remoteAudioTracks.clear()
         remoteDescSet.clear()
         pendingIce.clear()
+        iceRestartInFlight.clear()
         synchronized(signalIdLock) {
             processedSignalIds.clear()
         }
@@ -625,8 +647,31 @@ class VoiceCallManager(
         }
     }
 
-    private companion object {
-        const val TAG = "VoiceCallManager"
-        const val MAX_PROCESSED_SIGNALS = 500
+    companion object {
+        private const val TAG = "VoiceCallManager"
+        private const val MAX_PROCESSED_SIGNALS = 500
+        private const val MAX_PENDING_ICE = 64
+
+        fun parseTurnUrls(rawCsv: String): List<String> =
+            rawCsv.split(',')
+                .map { it.trim() }
+                .filter { url ->
+                    url.startsWith("turn:", ignoreCase = true) ||
+                        url.startsWith("turns:", ignoreCase = true)
+                }
+                .distinct()
+
+        fun configuredTurnIceServers(
+            rawUrls: String = BuildConfig.TURN_URLS,
+            username: String = BuildConfig.TURN_USERNAME,
+            credential: String = BuildConfig.TURN_CREDENTIAL
+        ): List<PeerConnection.IceServer> {
+            val urls = parseTurnUrls(rawUrls)
+            if (urls.isEmpty()) return emptyList()
+            val builder = PeerConnection.IceServer.builder(urls)
+            if (username.isNotBlank()) builder.setUsername(username)
+            if (credential.isNotBlank()) builder.setPassword(credential)
+            return listOf(builder.createIceServer())
+        }
     }
 }

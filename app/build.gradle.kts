@@ -20,6 +20,19 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    fun envQuoted(name: String): String {
+      val escaped = (System.getenv(name) ?: "").trim()
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+      return "\"$escaped\""
+    }
+    buildConfigField("String", "TURN_URLS", envQuoted("TURN_URLS"))
+    buildConfigField("String", "TURN_USERNAME", envQuoted("TURN_USERNAME"))
+    buildConfigField("String", "TURN_CREDENTIAL", envQuoted("TURN_CREDENTIAL"))
+
+    val ciBuildNumber = (System.getenv("APP_BUILD_NUMBER") ?: "0").trim().toIntOrNull()?.coerceAtLeast(0) ?: 0
+    buildConfigField("int", "APP_BUILD_NUMBER", ciBuildNumber.toString())
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

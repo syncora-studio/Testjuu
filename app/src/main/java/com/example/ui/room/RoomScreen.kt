@@ -102,6 +102,8 @@ import com.example.ui.components.CoordinateGridOverlay
 import com.example.ui.components.ExoSyncPlayer
 import com.example.ui.components.LibraryGridPanel
 import com.example.ui.components.PhaseLockWaveCanvas
+import com.example.data.IncomingMediaIntent
+import com.example.ui.components.IncomingMediaBanner
 import com.example.ui.components.PlayerCommand
 import com.example.ui.components.StatusPill
 import com.example.ui.components.YouTubeSyncPlayer
@@ -121,6 +123,8 @@ private fun Context.findActivity(): Activity? {
 @Composable
 fun RoomScreen(
     viewModel: RoomViewModel,
+    incomingMedia: IncomingMediaIntent? = null,
+    onConsumeIncomingMedia: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -387,6 +391,24 @@ fun RoomScreen(
                         onSeekRelative = viewModel::seekRelative,
                         onEnterFullscreen = { isFullscreen = true }
                     )
+
+                    if (incomingMedia != null) {
+                        IncomingMediaBanner(
+                            incoming = incomingMedia,
+                            primaryLabel = stringResource(R.string.incoming_load_now),
+                            secondaryLabel = stringResource(R.string.incoming_queue),
+                            onPrimaryAction = { media ->
+                                viewModel.loadMediaLink(media.url, media.title)
+                                onConsumeIncomingMedia()
+                            },
+                            onSecondaryAction = { media ->
+                                viewModel.enqueueMediaLink(media.url, media.title)
+                                onConsumeIncomingMedia()
+                            },
+                            onDismiss = onConsumeIncomingMedia,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
                 }
             }
 

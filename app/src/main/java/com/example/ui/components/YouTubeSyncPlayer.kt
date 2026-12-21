@@ -27,31 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.toColorInt
 import com.example.data.LocalPlayerTelemetry
+import com.example.data.MediaUrlParser
 
 private val safeYoutubeIdRegex = Regex("^[a-zA-Z0-9_-]{11}$")
-
-private val blockedAdHosts = listOf(
-    "doubleclick.net",
-    "googlesyndication.com",
-    "googleadservices.com",
-    "adservice.google.com",
-    "google-analytics.com",
-    "googletagmanager.com",
-    "imasdk.googleapis.com",
-    "ads.youtube.com",
-    "popads.net",
-    "popcash.net",
-    "propellerads.com",
-    "exoclick.com",
-    "adsterra.com",
-    "outbrain.com",
-    "taboola.com"
-)
-
-private fun isBlockedAdHost(host: String): Boolean {
-    val lower = host.lowercase(Locale.ROOT)
-    return blockedAdHosts.any { lower == it || lower.endsWith(".$it") }
-}
 
 private class YouTubeJsBridge(
     private val mainHandler: Handler,
@@ -198,8 +176,9 @@ fun YouTubeSyncPlayer(
                         view: WebView?,
                         request: WebResourceRequest?
                     ): Boolean {
-                        val host = request?.url?.host.orEmpty()
-                        return !(host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com") || host.endsWith("googlevideo.com") || host.endsWith("ytimg.com"))
+                        val host = request?.url?.host?.lowercase(Locale.ROOT).orEmpty()
+                        val allowed = listOf("youtube.com", "youtube-nocookie.com", "googlevideo.com", "ytimg.com")
+                        return allowed.none { domain -> host == domain || host.endsWith(".$domain") }
                     }
 
                     override fun shouldInterceptRequest(
@@ -207,7 +186,7 @@ fun YouTubeSyncPlayer(
                         request: WebResourceRequest?
                     ): WebResourceResponse? {
                         val host = request?.url?.host.orEmpty()
-                        if (host.isNotEmpty() && isBlockedAdHost(host)) {
+                        if (host.isNotEmpty() && MediaUrlParser.isBlockedAdHost(host)) {
                             return WebResourceResponse(
                                 "text/plain",
                                 "utf-8",
@@ -327,14 +306,22 @@ private fun buildYouTubeHtml(initialVideoId: String): String = """
 <style>
   html, body {
     margin: 0; padding: 0; width: 100%; height: 100%;
-    background: #111113; overflow: hidden;
+    background: #09090b; overflow: hidden;
+    position: relative;
   }
   #player {
+    position: absolute; left: 0; top: 0;
     width: 100%; height: 100%; border: 0;
+    pointer-events: none;
+    transition: top 0.25s ease, height 0.25s ease;
+  }
+  body.yt-paused #player {
+    top: -64px;
+    height: calc(100% + 128px);
   }
 </style>
 </head>
-<body>
+<body class="yt-paused">
 <div id="player"></div>
 <script>
   var tag = document.createElement('script');
@@ -344,13 +331,25 @@ private fun buildYouTubeHtml(initialVideoId: String): String = """
 
   var player = null;
   var ticker = null;
+  var cropTimer = null;
+
+  function setPausedChromeHidden(hidden) {
+    if (cropTimer) { clearTimeout(cropTimer); cropTimer = null; }
+    if (hidden) {
+      document.body.classList.add('yt-paused');
+    } else {
+      cropTimer = setTimeout(function() {
+        document.body.classList.remove('yt-paused');
+      }, 260);
+    }
+  }
 
   function onYouTubeIframeAPIReady() {
     player = new YT.Player('player', {
       videoId: '$initialVideoId',
       playerVars: {
         autoplay: 0,
-        controls: 1,
+        controls: 0,
         playsinline: 1,
         rel: 0,
         modestbranding: 1,
@@ -379,6 +378,8 @@ private fun buildYouTubeHtml(initialVideoId: String): String = """
           }, 300);
         },
         onStateChange: function(ev) {
+          if (ev.data === 1) setPausedChromeHidden(false);
+          else if (ev.data === 0 || ev.data === 2 || ev.data === 5 || ev.data === -1) setPausedChromeHidden(true);
           try {
             PhaseSyncBridge.onState(
               ev.data,

@@ -23,7 +23,7 @@ import {
   updateDoc,
   where,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { FIREBASE_CONFIG } from "./config.js";
+import { FIREBASE_CONFIG, ICE_CONFIG } from "./config.js";
 
 // Initialize Firebase targeting the EXACT same named database as the Android app
 const app = initializeApp({
@@ -96,6 +96,17 @@ const ICE_SERVERS = [
   { urls: "stun:stun3.l.google.com:19302" },
   { urls: "stun:stun4.l.google.com:19302" },
 ];
+if (ICE_CONFIG && Array.isArray(ICE_CONFIG.turnUrls)) {
+  const validTurnUrls = ICE_CONFIG.turnUrls
+    .map((u) => String(u || "").trim())
+    .filter((u) => /^turns?:/i.test(u));
+  if (validTurnUrls.length > 0) {
+    const entry = { urls: validTurnUrls };
+    if (ICE_CONFIG.turnUsername) entry.username = String(ICE_CONFIG.turnUsername);
+    if (ICE_CONFIG.turnCredential) entry.credential = String(ICE_CONFIG.turnCredential);
+    ICE_SERVERS.push(entry);
+  }
+}
 
 const LIVE_MSG_TTL_MS = 8000;
 const MAX_VOICE_NOTE_MS = 25000;
@@ -237,6 +248,7 @@ let voiceNoteChunks = [];
 let voiceNoteStartMs = 0;
 let voiceNoteTickTimer = null;
 let isRecordingVoiceNote = false;
+let isStartingVoiceNote = false;
 let activeVoiceAudio = null;
 let playingVoiceMsgId = null;
 let playingVoiceProgress = 0;
@@ -274,6 +286,34 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined && text !== null) node.textContent = String(text);
   return node;
+}
+
+// Static hardcoded inline SVG icons only — never pass untrusted/user input here.
+const SVG_ICONS = {
+  play: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2"/></svg>',
+  playSm: '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>',
+  pauseSm: '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2"/></svg>',
+  volHigh: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+  volLow: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>',
+  volMute: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>',
+  close: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+};
+
+function setBtnSvg(btn, svgMarkup) {
+  if (!btn || btn.dataset.svgMarkup === svgMarkup) return;
+  btn.innerHTML = svgMarkup;
+  btn.dataset.svgMarkup = svgMarkup;
+}
+
+function setSliderPct(slider) {
+  if (!slider) return;
+  const min = Number(slider.min || 0);
+  const max = Number(slider.max || 100);
+  const val = Number(slider.value || 0);
+  const pct = max > min ? Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100)) : 0;
+  slider.style.setProperty("--pct", `${pct.toFixed(1)}%`);
 }
 
 function safeHttpUrl(raw) {
@@ -515,7 +555,123 @@ function showView(view) {
   $("room-view").classList.toggle("hidden", view !== "room");
 }
 
-// --- Apple-style Showcase Tabs & Shield Toggle ---
+// --- Apple-style Animated Showcase Stage, Scroll Reveals & Shield Toggle ---
+let showcaseDemoTimer = null;
+let showcaseDemoSec = 6138; // 01:42:18
+let heroReadoutTimer = null;
+let activeShowcaseKey = "sync";
+
+function formatDemoClock(totalSec) {
+  const s = Math.max(0, totalSec % 86400);
+  const hh = String(Math.floor(s / 3600)).padStart(2, "0");
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return `${hh}:${mm}:${ss}`;
+}
+
+function replaySwapAnim(node) {
+  if (!node) return;
+  node.classList.remove("showcase-swap-in");
+  void node.offsetWidth;
+  node.classList.add("showcase-swap-in");
+}
+
+function renderShowcaseLiveDemo(key) {
+  activeShowcaseKey = key;
+  const host = $("showcase-live-layer");
+  if (!host) return;
+  if (showcaseDemoTimer) {
+    clearInterval(showcaseDemoTimer);
+    showcaseDemoTimer = null;
+  }
+  host.replaceChildren();
+
+  if (key === "sync") {
+    const pair = el("div", "demo-sync-pair");
+    const desk = el("div", "demo-node");
+    desk.appendChild(el("span", "demo-node-label", "Desktop"));
+    const deskTime = el("span", "demo-node-time", formatDemoClock(showcaseDemoSec));
+    desk.appendChild(deskTime);
+    desk.appendChild(el("span", "demo-node-state", "Locked · +4ms"));
+
+    const beam = el("div", "demo-sync-beam");
+
+    const mob = el("div", "demo-node");
+    mob.appendChild(el("span", "demo-node-label", "Android"));
+    const mobTime = el("span", "demo-node-time", formatDemoClock(showcaseDemoSec));
+    mob.appendChild(mobTime);
+    mob.appendChild(el("span", "demo-node-state", "Locked · +6ms"));
+
+    pair.appendChild(desk);
+    pair.appendChild(beam);
+    pair.appendChild(mob);
+    host.appendChild(pair);
+
+    showcaseDemoTimer = setInterval(() => {
+      if ($("auth-view")?.classList.contains("hidden") || activeShowcaseKey !== "sync") return;
+      showcaseDemoSec += 1;
+      const t = formatDemoClock(showcaseDemoSec);
+      deskTime.textContent = t;
+      mobTime.textContent = t;
+    }, 1000);
+  } else if (key === "voice") {
+    const card = el("div", "demo-voice-card");
+    const row = el("div", "demo-voice-row");
+    const playTri = el("span", "preview-play-tri");
+    setBtnSvg(playTri, SVG_ICONS.playSm);
+    const eq = el("div", "demo-voice-eq");
+    for (let i = 0; i < 10; i++) eq.appendChild(document.createElement("i"));
+    const dur = el("span", "meta-mono", "0:08");
+    row.appendChild(playTri);
+    row.appendChild(eq);
+    row.appendChild(dur);
+    card.appendChild(row);
+    const cap = el("div", "meta-mono", "Noor · Opus voice note · Auto-fade chat");
+    cap.style.color = "var(--ink-secondary)";
+    card.appendChild(cap);
+    host.appendChild(card);
+  } else if (key === "mobile") {
+    const stack = el("div", "demo-mobile-stack");
+    stack.appendChild(el("div", "demo-phone-pill", "ExoPlayer · HLS Adaptive"));
+    stack.appendChild(el("div", "demo-phone-pill", "EN / AR Floating Keyboard"));
+    stack.appendChild(el("div", "demo-phone-pill", "Clean Shield Active"));
+    host.appendChild(stack);
+  }
+  replaySwapAnim(host);
+}
+
+function initShowcaseMotion() {
+  const revealNodes = document.querySelectorAll("[data-reveal]");
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.14 }
+    );
+    revealNodes.forEach((n) => observer.observe(n));
+  } else {
+    revealNodes.forEach((n) => n.classList.add("is-visible"));
+  }
+
+  const readoutEl = $("hero-sync-readout");
+  const samples = ["Synced · +12ms", "Synced · +6ms", "Synced · +9ms", "Locked · +3ms", "Synced · +7ms"];
+  let idx = 0;
+  if (readoutEl) {
+    if (heroReadoutTimer) clearInterval(heroReadoutTimer);
+    heroReadoutTimer = setInterval(() => {
+      if ($("auth-view")?.classList.contains("hidden")) return;
+      idx = (idx + 1) % samples.length;
+      readoutEl.textContent = samples[idx];
+    }, 2600);
+  }
+}
+
 document.querySelectorAll(".showcase-tab").forEach((btn) => {
   btn.addEventListener("click", () => {
     const key = btn.dataset.showcase;
@@ -540,8 +696,13 @@ document.querySelectorAll(".showcase-tab").forEach((btn) => {
         stats.appendChild(box);
       }
     }
+    renderShowcaseLiveDemo(key);
+    replaySwapAnim($("showcase-copy-col"));
   });
 });
+
+renderShowcaseLiveDemo("sync");
+initShowcaseMotion();
 
 $("shield-toggle-btn")?.addEventListener("click", () => {
   shieldEnabled = !shieldEnabled;
@@ -588,7 +749,12 @@ onAuthStateChanged(auth, async (user) => {
   const navBtn = $("nav-signin-btn");
   if (navBtn) navBtn.textContent = user ? "Open app" : "Sign in";
   const heroBtn = $("google-signin-btn");
-  if (heroBtn) heroBtn.textContent = user ? "Open rooms" : "Continue with Google";
+  if (heroBtn) {
+    const label = user ? "Open rooms" : "Continue with Google";
+    const span = heroBtn.querySelector("span");
+    if (span) span.textContent = label;
+    else heroBtn.textContent = label;
+  }
   if (!user) {
     cleanupLobby();
     cleanupLibrary();
@@ -684,7 +850,7 @@ function updateLibraryBadges() {
   } else {
     badge.classList.add("hidden");
   }
-  $("lib-tab-btn").textContent = libraryItems.length > 0 ? `LIB (${libraryItems.length})` : "LIB";
+  $("lib-tab-btn").textContent = libraryItems.length > 0 ? `Library (${libraryItems.length})` : "Library";
 }
 
 function renderFilterChips(containerId, activeFilter, onSelect) {
@@ -722,8 +888,11 @@ function buildPosterCard(item, { mode }) {
   }
 
   art.appendChild(el("span", "poster-badge", item.category || "VIDEO"));
-  const delBtn = el("button", "poster-delete-btn", "✕");
+  const delBtn = el("button", "poster-delete-btn");
+  delBtn.type = "button";
+  delBtn.setAttribute("aria-label", "Remove from library");
   delBtn.title = "Remove from library";
+  setBtnSvg(delBtn, SVG_ICONS.close);
   delBtn.addEventListener("click", async (e) => {
     e.stopPropagation();
     await deleteLibraryItem(item.id);
@@ -977,7 +1146,7 @@ function openLobby() {
 }
 
 function renderRoomsGrid(rooms) {
-  $("rooms-count").textContent = `N = ${rooms.length}`;
+  $("rooms-count").textContent = String(rooms.length);
   const grid = $("rooms-grid");
   grid.replaceChildren();
   if (rooms.length === 0) {
@@ -1232,7 +1401,7 @@ function enterRoom(roomCode) {
           .sort((a, b) => Number(b.inVoice) - Number(a.inVoice));
         renderParticipants(currentParticipants);
         const voiceCount = currentParticipants.filter((p) => p.inVoice).length;
-        $("voice-tab-btn").textContent = voiceCount > 0 ? `VOICE (${voiceCount})` : "VOICE";
+        $("voice-tab-btn").textContent = voiceCount > 0 ? `Voice (${voiceCount})` : "Voice";
         syncVoicePeers(currentParticipants);
       },
       (err) => {
@@ -1268,7 +1437,7 @@ function enterRoom(roomCode) {
       queueQ,
       (snap) => {
         const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        $("queue-tab-btn").textContent = items.length > 0 ? `QUEUE (${items.length})` : "QUEUE";
+        $("queue-tab-btn").textContent = items.length > 0 ? `Queue (${items.length})` : "Queue";
         renderQueue(items);
       },
       (err) => {
@@ -1761,6 +1930,17 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     if (isFullscreenActive) exitFullscreenMode();
     else enterFullscreenMode();
+  } else if (e.key === "m" || e.key === "M") {
+    e.preventDefault();
+    toggleMediaMute();
+  } else if (e.key === "ArrowLeft") {
+    e.preventDefault();
+    seekRelative(-10000);
+    bumpFsHudActivity();
+  } else if (e.key === "ArrowRight") {
+    e.preventDefault();
+    seekRelative(10000);
+    bumpFsHudActivity();
   } else if (isFullscreenActive && (e.key === "k" || e.key === "K" || e.key === "Enter")) {
     e.preventDefault();
     openFsComposer(true);
@@ -1770,7 +1950,7 @@ document.addEventListener("keydown", (e) => {
   } else if (isFullscreenActive && (e.key === "h" || e.key === "H")) {
     e.preventDefault();
     setFsHistoryMode(!fsHistoryMode);
-  } else if (isFullscreenActive && e.key === " ") {
+  } else if (e.key === " ") {
     e.preventDefault();
     togglePlayPause();
     bumpFsHudActivity();
@@ -1832,7 +2012,63 @@ function destroyPlayers() {
   $("yt-player-host").replaceChildren();
   $("yt-player-host").classList.add("hidden");
   $("stage-hit-layer")?.classList.add("hidden");
+  $("stage-pause-overlay")?.classList.add("hidden");
+  $("stage-pane")?.classList.remove("is-yt-paused");
+  $("quality-select")?.classList.add("hidden");
+  clearTimeout(ytOverlayHideTimer);
   $("empty-stage").classList.remove("hidden");
+}
+
+let ytOverlayHideTimer = null;
+let ytCleanCropEnabled = false;
+let nativeFitCoverEnabled = false;
+let ytDesiredQuality = "default";
+
+function updatePauseOverlayUi(show, titleOverride) {
+  const overlay = $("stage-pause-overlay");
+  const pane = $("stage-pane");
+  if (!overlay || !pane) return;
+  if (show) {
+    clearTimeout(ytOverlayHideTimer);
+    pane.classList.add("is-yt-paused");
+    overlay.classList.remove("hidden");
+    const titleEl = $("stage-pause-title");
+    const subEl = $("stage-pause-sub");
+    if (titleEl) titleEl.textContent = titleOverride || activeRoom?.mediaTitle || "Paused";
+    if (subEl) subEl.textContent = "Click to play in sync";
+  } else {
+    overlay.classList.add("hidden");
+    clearTimeout(ytOverlayHideTimer);
+    ytOverlayHideTimer = setTimeout(() => {
+      if (localPlaying) pane.classList.remove("is-yt-paused");
+    }, 260);
+  }
+}
+
+function applyPreferredYtQuality() {
+  if (!ytPlayer) return;
+  try {
+    if (ytDesiredQuality === "default") {
+      ytPlayer.setPlaybackQualityRange?.("default");
+    } else {
+      ytPlayer.setPlaybackQualityRange?.(ytDesiredQuality);
+      ytPlayer.setPlaybackQuality?.(ytDesiredQuality);
+    }
+  } catch {}
+}
+
+function applyFitModeUi() {
+  const pane = $("stage-pane");
+  const vid = $("native-video");
+  const btn = $("fit-mode-btn");
+  const isYt = activeRoom?.mediaType === "YOUTUBE";
+  pane?.classList.toggle("is-yt-clean-crop", Boolean(isYt && ytCleanCropEnabled));
+  vid?.classList.toggle("video-fit-cover", Boolean(!isYt && nativeFitCoverEnabled));
+  if (btn) {
+    const active = isYt ? ytCleanCropEnabled : nativeFitCoverEnabled;
+    btn.textContent = active ? "Crop" : "Fit";
+    btn.classList.toggle("active-accent", active);
+  }
 }
 
 function ensureMediaLoaded(room) {
@@ -1859,6 +2095,9 @@ function ensureMediaLoaded(room) {
 
     const host = $("yt-player-host");
     host.classList.remove("hidden");
+    $("quality-select")?.classList.remove("hidden");
+    applyFitModeUi();
+    updatePauseOverlayUi(true, room.mediaTitle || "Ready to play");
     host.replaceChildren();
     const mount = el("div");
     mount.id = "yt-inner-frame";
@@ -1879,14 +2118,26 @@ function ensureMediaLoaded(room) {
           iv_load_policy: 3,
           disablekb: 1,
           cc_load_policy: 0,
+          enablejsapi: 1,
           origin: location.origin,
         },
         events: {
           onReady: () => {
             applyMediaVolume();
-            if (activeRoom) applyTargetState(activeRoom);
+            applyPreferredYtQuality();
+            if (activeRoom) {
+              applyTargetState(activeRoom);
+              updatePauseOverlayUi(!activeRoom.playing, activeRoom.mediaTitle);
+            }
           },
           onStateChange: (ev) => {
+            // Suppress YouTube's forced title/More-videos overlay while paused, ended, cued, or unstarted
+            if (ev.data === 1) {
+              applyPreferredYtQuality();
+              updatePauseOverlayUi(false);
+            } else if (ev.data === 0 || ev.data === 2 || ev.data === 5 || ev.data === -1) {
+              updatePauseOverlayUi(true, activeRoom?.mediaTitle);
+            }
             if (Date.now() < suppressEventsUntilMs || !activeRoom || !syncLockEnabled) return;
             if (ev.data === 1 || ev.data === 2) {
               const playing = ev.data === 1;
@@ -1918,6 +2169,10 @@ function ensureMediaLoaded(room) {
       ytPlayer = null;
     }
     $("yt-player-host").classList.add("hidden");
+    $("stage-pause-overlay")?.classList.add("hidden");
+    $("stage-pane")?.classList.remove("is-yt-paused", "is-yt-clean-crop");
+    $("quality-select")?.classList.add("hidden");
+    applyFitModeUi();
 
     const safeUrl = safeHttpUrl(room.mediaUrl);
     if (!safeUrl) {
@@ -2094,6 +2349,9 @@ function togglePlayPause() {
     else vid.pause();
   }
   localPlaying = targetPlaying;
+  if (activeRoom.mediaType === "YOUTUBE") {
+    updatePauseOverlayUi(!targetPlaying, activeRoom.mediaTitle);
+  }
   if (syncLockEnabled) {
     pushPlaybackState(targetPlaying, localPosMs, Number(activeRoom.playbackRate) || 1.0);
   }
@@ -2121,11 +2379,19 @@ function seekRelative(deltaMs) {
 
 function applyMediaVolume() {
   const vol = Math.max(0, Math.min(100, Math.round(mediaVolume)));
-  const icon = mediaMuted || vol === 0 ? "🔇" : vol < 50 ? "🔉" : "🔊";
-  if ($("mute-media-btn")) $("mute-media-btn").textContent = icon;
-  if ($("fs-mute-btn")) $("fs-mute-btn").textContent = icon;
-  if ($("inline-vol-slider")) $("inline-vol-slider").value = String(mediaMuted ? 0 : vol);
-  if ($("fs-vol-slider")) $("fs-vol-slider").value = String(mediaMuted ? 0 : vol);
+  const iconSvg = mediaMuted || vol === 0 ? SVG_ICONS.volMute : vol < 50 ? SVG_ICONS.volLow : SVG_ICONS.volHigh;
+  setBtnSvg($("mute-media-btn"), iconSvg);
+  setBtnSvg($("fs-mute-btn"), iconSvg);
+  const inlineVol = $("inline-vol-slider");
+  const fsVol = $("fs-vol-slider");
+  if (inlineVol) {
+    inlineVol.value = String(mediaMuted ? 0 : vol);
+    setSliderPct(inlineVol);
+  }
+  if (fsVol) {
+    fsVol.value = String(mediaMuted ? 0 : vol);
+    setSliderPct(fsVol);
+  }
 
   const vid = $("native-video");
   if (vid) {
@@ -2169,7 +2435,9 @@ function wireSeekSlider(id, setDragging) {
     setDragging(true);
     bumpFsHudActivity();
   });
+  setSliderPct(slider);
   slider.addEventListener("input", () => {
+    setSliderPct(slider);
     if (localDurMs > 0) {
       const previewMs = Math.round((Number(slider.value) / 1000) * localDurMs);
       if ($("fs-time-cur")) $("fs-time-cur").textContent = formatTimecode(previewMs);
@@ -2193,9 +2461,11 @@ wireSeekSlider("fs-seek-slider", (v) => { isSeekingFs = v; });
 function wireVolumeSlider(id) {
   const slider = $(id);
   if (!slider) return;
+  setSliderPct(slider);
   slider.addEventListener("input", () => {
     mediaVolume = Number(slider.value) || 0;
     mediaMuted = mediaVolume === 0;
+    setSliderPct(slider);
     applyMediaVolume();
     bumpFsHudActivity();
   });
@@ -2214,6 +2484,27 @@ $("fs-mute-btn")?.addEventListener("click", toggleMediaMute);
 
 $("play-pause-btn").addEventListener("click", togglePlayPause);
 $("fs-play-btn").addEventListener("click", togglePlayPause);
+$("stage-pause-overlay")?.addEventListener("click", (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  togglePlayPause();
+  bumpFsHudActivity();
+});
+$("quality-select")?.addEventListener("change", (e) => {
+  ytDesiredQuality = e.target.value || "default";
+  applyPreferredYtQuality();
+  showToast(ytDesiredQuality === "default" ? "Quality set to Auto" : `Requested ${e.target.selectedOptions?.[0]?.textContent || ytDesiredQuality}`);
+});
+$("fit-mode-btn")?.addEventListener("click", () => {
+  if (activeRoom?.mediaType === "YOUTUBE") {
+    ytCleanCropEnabled = !ytCleanCropEnabled;
+    showToast(ytCleanCropEnabled ? "Clean Crop enabled (bars hidden)" : "Full Frame enabled");
+  } else {
+    nativeFitCoverEnabled = !nativeFitCoverEnabled;
+    showToast(nativeFitCoverEnabled ? "Fill screen enabled" : "Fit frame enabled");
+  }
+  applyFitModeUi();
+});
 $("rew-btn").addEventListener("click", () => seekRelative(-10000));
 $("fs-rew-btn").addEventListener("click", () => seekRelative(-10000));
 $("fwd-btn").addEventListener("click", () => seekRelative(10000));
@@ -2332,11 +2623,23 @@ function updateTelemetryUi() {
   if ($("fs-time-cur")) $("fs-time-cur").textContent = formatTimecode(localPosMs);
   if ($("fs-time-dur")) $("fs-time-dur").textContent = formatTimecode(localDurMs);
   const progress = localDurMs > 0 ? Math.max(0, Math.min(1000, Math.round((localPosMs / localDurMs) * 1000))) : 0;
-  if (!isSeekingInline && $("inline-seek-slider")) $("inline-seek-slider").value = String(progress);
-  if (!isSeekingFs && $("fs-seek-slider")) $("fs-seek-slider").value = String(progress);
-  $("play-pause-btn").textContent = localPlaying ? "⏸" : "▶";
-  $("fs-play-btn").textContent = localPlaying ? "⏸" : "▶";
+  const inlineSeek = $("inline-seek-slider");
+  const fsSeek = $("fs-seek-slider");
+  if (!isSeekingInline && inlineSeek) {
+    inlineSeek.value = String(progress);
+    setSliderPct(inlineSeek);
+  }
+  if (!isSeekingFs && fsSeek) {
+    fsSeek.value = String(progress);
+    setSliderPct(fsSeek);
+  }
+  const playSvg = localPlaying ? SVG_ICONS.pause : SVG_ICONS.play;
+  setBtnSvg($("play-pause-btn"), playSvg);
+  setBtnSvg($("fs-play-btn"), playSvg);
 }
+
+applyMediaVolume();
+updateTelemetryUi();
 
 // Animated dual-wave phase lock oscilloscope
 function drawPhaseWave() {
@@ -2655,13 +2958,19 @@ function setRecordingUi(active, elapsedMs = 0) {
 }
 
 async function startVoiceNoteRecording() {
-  if (isRecordingVoiceNote || !activeRoomCode || !currentUser) return;
+  if (isRecordingVoiceNote || isStartingVoiceNote || !activeRoomCode || !currentUser) return;
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
     showToast("Voice recording is not supported in this browser.");
     return;
   }
+  isStartingVoiceNote = true;
   try {
-    voiceNoteStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    if (!activeRoomCode || !currentUser) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    voiceNoteStream = stream;
     const mimeType = pickSupportedAudioMime();
     const opts = { audioBitsPerSecond: 16000 };
     if (mimeType) opts.mimeType = mimeType;
@@ -2689,6 +2998,8 @@ async function startVoiceNoteRecording() {
   } catch (err) {
     showToast(err?.message || "Microphone access denied.");
     cancelVoiceNoteRecording();
+  } finally {
+    isStartingVoiceNote = false;
   }
 }
 
@@ -2830,7 +3141,7 @@ function syncVoiceBubbleStates() {
     const active = node.dataset.msgId === playingVoiceMsgId;
     const btn = node.querySelector(".voice-play-btn");
     if (btn) {
-      btn.textContent = active ? "⏸" : "▶";
+      setBtnSvg(btn, active ? SVG_ICONS.pauseSm : SVG_ICONS.playSm);
       btn.title = active ? "Pause voice message" : "Play voice message";
     }
     const bars = node.querySelectorAll(".voice-bar");
@@ -2852,9 +3163,11 @@ function createVoiceNoteBubble(msg, compact = false) {
   const isPlaying = playingVoiceMsgId === msg.id;
   const bubble = el("div", `voice-note-bubble ${compact ? "compact" : ""}`);
   bubble.dataset.msgId = msg.id || "";
-  const playBtn = el("button", "voice-play-btn", isPlaying ? "⏸" : "▶");
+  const playBtn = el("button", "voice-play-btn");
   playBtn.type = "button";
+  playBtn.setAttribute("aria-label", isPlaying ? "Pause voice message" : "Play voice message");
   playBtn.title = isPlaying ? "Pause voice message" : "Play voice message";
+  setBtnSvg(playBtn, isPlaying ? SVG_ICONS.pauseSm : SVG_ICONS.playSm);
   playBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     const latest = currentMessages.find((m) => m.id === msg.id) || msg;
@@ -2911,8 +3224,13 @@ function buildChatRow(msg) {
   }
 
   if (msg.hasTimestamp) {
-    const chip = el("button", "ts-chip", `⏱ JUMP ${formatTimecode(msg.videoPositionMs)}`);
+    const chip = el("button", "ts-chip");
     chip.type = "button";
+    const ico = el("span", "");
+    ico.style.display = "inline-flex";
+    setBtnSvg(ico, SVG_ICONS.clock);
+    chip.appendChild(ico);
+    chip.appendChild(document.createTextNode(` ${formatTimecode(msg.videoPositionMs)}`));
     chip.addEventListener("click", () => jumpToTimestamp(msg.videoPositionMs));
     box.appendChild(chip);
   }
@@ -2986,9 +3304,14 @@ function buildFsChatRow(msg) {
     row.appendChild(document.createTextNode(msg.text || ""));
   }
   if (msg.hasTimestamp) {
-    const chip = el("button", "ts-chip", `⏱ ${formatTimecode(msg.videoPositionMs)}`);
+    const chip = el("button", "ts-chip");
     chip.type = "button";
     chip.style.marginLeft = "6px";
+    const ico = el("span", "");
+    ico.style.display = "inline-flex";
+    setBtnSvg(ico, SVG_ICONS.clock);
+    chip.appendChild(ico);
+    chip.appendChild(document.createTextNode(` ${formatTimecode(msg.videoPositionMs)}`));
     chip.addEventListener("click", () => jumpToTimestamp(msg.videoPositionMs));
     row.appendChild(chip);
   }
@@ -3224,7 +3547,11 @@ function renderQueue(items) {
     });
     row.appendChild(playBtn);
     if (canRemove) {
-      const rmBtn = el("button", "btn-icon", "✕");
+      const rmBtn = el("button", "btn-icon");
+      rmBtn.type = "button";
+      rmBtn.setAttribute("aria-label", "Remove from queue");
+      rmBtn.title = "Remove from queue";
+      setBtnSvg(rmBtn, SVG_ICONS.close);
       rmBtn.addEventListener("click", async () => {
         try {
           await deleteDoc(doc(db, "rooms", activeRoomCode, "queue", item.id));
@@ -3258,7 +3585,7 @@ async function upsertParticipant(inVoice, muted, deaf, speaking) {
 }
 
 function renderParticipants(list) {
-  $("observers-label").textContent = `OBSERVERS IN LAB (${list.length})`;
+  $("observers-label").textContent = `People (${list.length})`;
   const host = $("participants-list");
   host.replaceChildren();
   for (const peer of list) {
@@ -3322,7 +3649,7 @@ $("join-voice-btn").addEventListener("click", async () => {
     voiceConnected = true;
     micMuted = false;
     deafened = false;
-    updateVoiceUi("CHANNEL OPEN · AWAITING PEERS");
+    updateVoiceUi("Waiting for peers");
     await upsertParticipant(true, false, false, false);
     startSignalListener();
     startVoiceMeter();
@@ -3349,9 +3676,9 @@ $("deafen-btn").addEventListener("click", () => {
 });
 
 function connectedPeersLabel() {
-  if (!voiceConnected) return "STANDBY";
+  if (!voiceConnected) return "Off";
   const count = Array.from(peerConnections.values()).filter((pc) => pc.connectionState === "connected").length;
-  return count > 0 ? `LINKED · ${count} PEER${count === 1 ? "" : "S"}` : "CHANNEL OPEN · AWAITING PEERS";
+  return count > 0 ? `Connected · ${count}` : "Waiting for peers";
 }
 
 function startSignalListener() {
@@ -3485,15 +3812,20 @@ async function handleSignal(sig) {
       if (offerCollision) {
         await pc.setLocalDescription({ type: "rollback" }).catch(() => {});
       }
+      if (peerConnections.get(remoteUid) !== pc || !voiceConnected) return;
       await pc.setRemoteDescription({ type: "offer", sdp: sig.sdp });
+      if (peerConnections.get(remoteUid) !== pc || !voiceConnected) return;
       const ans = await pc.createAnswer();
+      if (peerConnections.get(remoteUid) !== pc || !voiceConnected) return;
       await pc.setLocalDescription(ans);
+      if (peerConnections.get(remoteUid) !== pc || !voiceConnected) return;
       await sendSignal(remoteUid, "answer", pc.localDescription?.sdp || ans.sdp || "");
       flushIce(remoteUid, pc);
     } else if (sig.signalType === "answer") {
       const pc = peerConnections.get(remoteUid);
       if (pc && pc.signalingState === "have-local-offer") {
         await pc.setRemoteDescription({ type: "answer", sdp: sig.sdp });
+        if (peerConnections.get(remoteUid) !== pc || !voiceConnected) return;
         flushIce(remoteUid, pc);
       }
     } else if (sig.signalType === "ice" && sig.candidate) {
@@ -3507,8 +3839,10 @@ async function handleSignal(sig) {
         await pc.addIceCandidate(candidateObj).catch(() => {});
       } else {
         const q = pendingIce.get(remoteUid) || [];
-        q.push(candidateObj);
-        pendingIce.set(remoteUid, q);
+        if (q.length < 64) {
+          q.push(candidateObj);
+          pendingIce.set(remoteUid, q);
+        }
       }
     } else if (sig.signalType === "bye") {
       closePeer(remoteUid);
@@ -3575,7 +3909,7 @@ async function leaveVoice() {
   localLevel = 0;
   lastSyncedSpeaking = false;
   await upsertParticipant(false, false, false, false);
-  updateVoiceUi("STANDBY");
+  updateVoiceUi("Off");
 }
 
 window.addEventListener("pagehide", () => {
@@ -3640,3 +3974,84 @@ function startVoiceMeter() {
   };
   voiceMeterRaf = requestAnimationFrame(tick);
 }
+
+// --- Live Release Sync (updates APK links, version badge & prompts open tabs to reload on new deploys) ---
+let loadedWebBuildKey = null;
+let latestSeenBuildKey = null;
+let dismissedWebBuildKey = null;
+
+function isSafeReleaseUrl(raw) {
+  try {
+    const u = new URL(String(raw || ""));
+    return (
+      u.protocol === "https:" &&
+      (u.hostname === "github.com" || u.hostname === "vedir12.github.io") &&
+      u.pathname.toLowerCase().startsWith("/vedir12/testjuu")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function applyVersionMetadata(meta, isInitial) {
+  if (!meta || typeof meta !== "object") return;
+  const buildNum = Number(meta.buildNumber) || 0;
+  const versionLabel = String(meta.version || "1.0").trim();
+  const buildKey = buildNum > 0 ? `${versionLabel}#${buildNum}` : String(meta.commit || versionLabel);
+  latestSeenBuildKey = buildKey;
+
+  const chip = $("web-version-chip");
+  if (chip) {
+    chip.textContent = buildNum > 0 ? `v${versionLabel} · #${buildNum}` : `v${versionLabel}`;
+  }
+
+  if (isSafeReleaseUrl(meta.apkUrl)) {
+    document.querySelectorAll("[data-apk-download]").forEach((link) => {
+      link.setAttribute("href", meta.apkUrl);
+    });
+  }
+
+  if (isInitial || loadedWebBuildKey === null) {
+    loadedWebBuildKey = buildKey;
+    return;
+  }
+
+  if (buildKey && buildKey !== loadedWebBuildKey && buildKey !== dismissedWebBuildKey) {
+    const banner = $("update-banner");
+    const text = $("update-banner-text");
+    if (text) {
+      text.textContent = buildNum > 0
+        ? `New update v${versionLabel} (#${buildNum}) is live`
+        : `New update v${versionLabel} is live`;
+    }
+    banner?.classList.remove("hidden");
+  }
+}
+
+async function pollVersionFeed(isInitial = false) {
+  try {
+    const resp = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!resp.ok) return;
+    const meta = await resp.json();
+    applyVersionMetadata(meta, isInitial);
+  } catch {
+    // Offline or local preview without version.json; fail silently.
+  }
+}
+
+$("update-reload-btn")?.addEventListener("click", () => {
+  location.reload();
+});
+$("update-dismiss-btn")?.addEventListener("click", () => {
+  dismissedWebBuildKey = latestSeenBuildKey;
+  $("update-banner")?.classList.add("hidden");
+});
+
+pollVersionFeed(true);
+setInterval(() => {
+  if (!document.hidden) pollVersionFeed(false);
+}, 5 * 60 * 1000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) pollVersionFeed(false);
+});
+

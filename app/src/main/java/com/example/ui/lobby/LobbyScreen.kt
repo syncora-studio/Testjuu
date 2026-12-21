@@ -1,5 +1,7 @@
 package com.example.ui.lobby
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -54,6 +56,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +82,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.auth.signOut
+import com.example.data.AppUpdateChecker
+import com.example.data.AppUpdateInfo
+import com.example.data.IncomingMediaIntent
 import com.example.data.MediaSourceType
 import com.example.data.MediaUrlParser
 import com.example.data.UiState
@@ -87,7 +93,9 @@ import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
 import com.example.ui.components.AddLibraryItemSheet
+import com.example.ui.components.AppUpdateBanner
 import com.example.ui.components.CoordinateGridOverlay
+import com.example.ui.components.IncomingMediaBanner
 import com.example.ui.components.LibraryGridPanel
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.MonoMicroLabel
@@ -100,6 +108,8 @@ import com.google.firebase.auth.auth
 @Composable
 fun LobbyScreen(
     viewModel: LobbyViewModel,
+    incomingMedia: IncomingMediaIntent? = null,
+    onConsumeIncomingMedia: () -> Unit = {},
     onOpenRoom: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -115,6 +125,11 @@ fun LobbyScreen(
     var activeTab by remember { mutableStateOf(0) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showAddLibrarySheet by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+
+    LaunchedEffect(Unit) {
+        availableUpdate = AppUpdateChecker.checkForUpdate()
+    }
 
     val currentUser = Firebase.auth.currentUser
     val userName = currentUser?.displayName?.ifBlank { null }
@@ -223,6 +238,42 @@ fun LobbyScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                if (availableUpdate != null) {
+                    val updateInfo = availableUpdate!!
+                    item {
+                        AppUpdateBanner(
+                            update = updateInfo,
+                            onOpenDownload = { info ->
+                                runCatching {
+                                    val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl))
+                                    context.startActivity(viewIntent)
+                                }
+                            },
+                            onDismiss = { availableUpdate = null }
+                        )
+                    }
+                }
+
+                if (incomingMedia != null) {
+                    item {
+                        IncomingMediaBanner(
+                            incoming = incomingMedia,
+                            primaryLabel = stringResource(R.string.incoming_create_room),
+                            onPrimaryAction = { media ->
+                                viewModel.createRoom(
+                                    title = media.title.take(80).ifBlank { "Shared Watch Party" },
+                                    initialMediaUrl = media.url,
+                                    onCreated = { code ->
+                                        onConsumeIncomingMedia()
+                                        onOpenRoom(code)
+                                    }
+                                )
+                            },
+                            onDismiss = onConsumeIncomingMedia
+                        )
                     }
                 }
 

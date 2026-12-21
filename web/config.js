@@ -9,3 +9,12 @@ export const FIREBASE_CONFIG = {
   messagingSenderId: "239109554008",
   databaseId: "ai-studio-android-phasesyn-2c6335be-3af4-4c7d-b19b-0047fd5cd66c",
 };
+
+// Optional WebRTC TURN relay settings for calls across strict NATs / cellular networks.
+// Leave turnUrls empty to use the default public Google STUN servers.
+export const ICE_CONFIG = {
+  turnUrls: [],
+  turnUsername: "",
+  turnCredential: "",
+};
+

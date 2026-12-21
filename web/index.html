@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#09090b" />
+  <meta name="theme-color" content="#070709" />
   <meta name="referrer" content="no-referrer" />
   <title>PhaseSync — Synchronized Screening Rooms</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
   <link rel="stylesheet" href="./styles.css" />
@@ -17,7 +17,7 @@
   <script src="https://www.youtube.com/iframe_api" defer></script>
 </head>
 <body>
-  <!-- AUTH / APPLE-STYLE PRODUCT SHOWCASE VIEW -->
+  <!-- AUTH / APPLE-STYLE ANIMATED PRODUCT SHOWCASE VIEW -->
   <main id="auth-view" class="showcase-shell">
     <nav class="apple-nav" aria-label="Primary">
       <div class="apple-nav-inner">
@@ -31,58 +31,99 @@
           <a href="#download">Download</a>
         </div>
         <div class="apple-nav-actions">
-          <a href="https://github.com/vedir12/Testjuu/releases/latest/download/PhaseSync-debug.apk" class="nav-pill-ghost">Get APK</a>
+          <a href="https://github.com/vedir12/Testjuu/releases/latest/download/PhaseSync-debug.apk" class="nav-pill-ghost" data-apk-download>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+            <span>APK</span>
+          </a>
           <button id="nav-signin-btn" class="nav-pill-solid" type="button">Sign in</button>
         </div>
       </div>
     </nav>
 
-    <!-- HERO -->
+    <!-- HERO WITH LIVE CINEMATIC MOTION -->
     <section id="top" class="hero-stage">
-      <p class="hero-kicker">Web &amp; Android</p>
-      <h1 class="hero-title">Watch together.<br /><em>Effortlessly in sync.</em></h1>
-      <p class="hero-desc">
-        Private screening rooms engineered for calm, distraction-free viewing. Millisecond drift correction, auto-fading live chat, voice notes, built-in Ad Shield, and a floating EN/AR keyboard.
+      <div class="hero-badge-pill hero-in">
+        <span class="live-dot pulse-dot" aria-hidden="true"></span>
+        <span>Web &amp; Android · Live Sync Engine</span>
+      </div>
+      <h1 class="hero-title hero-in hero-in-d1">Watch together.<br /><em>Effortlessly in sync.</em></h1>
+      <p class="hero-desc hero-in hero-in-d2">
+        Private screening rooms crafted for calm, distraction-free viewing. Millisecond drift correction, auto-fading live chat, voice notes, built-in Ad Shield, and a floating EN/AR keyboard.
       </p>
       <div id="auth-error" class="error-box hero-error hidden"></div>
-      <div class="hero-cta-row">
-        <button id="google-signin-btn" class="cta-primary" type="button">Continue with Google</button>
-        <a href="https://github.com/vedir12/Testjuu/releases/latest/download/PhaseSync-debug.apk" class="cta-secondary">
-          Download Android APK
+      <div class="hero-cta-row hero-in hero-in-d3">
+        <button id="google-signin-btn" class="cta-primary" type="button">
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+            <path fill="#4285F4" d="M21.35 11.1H12v2.9h5.35c-.25 1.35-1.05 2.5-2.25 3.25v2.7h3.6c2.1-1.95 3.3-4.8 3.3-8.15 0-.25 0-.5-.05-.7z"/>
+            <path fill="#34A853" d="M12 22c3.05 0 5.6-1 7.45-2.7l-3.6-2.7c-1 .7-2.3 1.1-3.85 1.1-2.95 0-5.45-2-6.35-4.7H1.95v2.8C3.8 19.5 7.6 22 12 22z"/>
+            <path fill="#FBBC05" d="M5.65 13c-.25-.7-.35-1.45-.35-2.2s.1-1.5.35-2.2V5.8H1.95C1.2 7.3.75 9 .75 10.8s.45 3.5 1.2 5l3.7-2.8z"/>
+            <path fill="#EA4335" d="M12 4.3c1.65 0 3.15.55 4.3 1.7l3.25-3.25C17.6 1 15.05 0 12 0 7.6 0 3.8 2.5 1.95 6.2l3.7 2.8C6.55 6.3 9.05 4.3 12 4.3z"/>
+          </svg>
+          <span>Continue with Google</span>
+        </button>
+        <a href="https://github.com/vedir12/Testjuu/releases/latest/download/PhaseSync-debug.apk" class="cta-secondary" data-apk-download>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          <span>Download Android APK</span>
         </a>
       </div>
 
-      <!-- Studio Hero Frame with Crisp Live HTML Preview Overlay -->
-      <figure class="hero-device-frame" aria-label="PhaseSync screening room preview">
+      <!-- Studio Hero Frame with Living Animated Screening Room Overlay -->
+      <figure class="hero-device-frame hero-in hero-in-d4" aria-label="PhaseSync screening room animated preview">
+        <div class="hero-frame-sheen" aria-hidden="true"></div>
         <div class="hero-image-wrap">
           <img src="./assets/hero-cinema.jpg" alt="Minimalist dark screening display" class="hero-studio-img" />
           <div class="hero-ui-overlay" aria-hidden="true">
             <div class="preview-top-chip">
-              <span class="live-dot"></span>
-              <span>Synced · +12ms</span>
+              <span class="live-dot pulse-dot"></span>
+              <span id="hero-sync-readout">Synced · +12ms</span>
             </div>
             <div class="preview-shield-chip">
-              <span>Shield On</span>
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+              <span>Shield On · 4 blocked</span>
             </div>
+
+            <!-- Live Animated Reaction Pops -->
+            <div class="hero-reaction-stream">
+              <span class="float-react r1">🔥</span>
+              <span class="float-react r2">👏</span>
+              <span class="float-react r3">🍿</span>
+            </div>
+
+            <!-- Animated Chat Stack -->
             <div class="preview-chat-stack">
-              <div class="preview-bubble"><strong>Noor</strong> That transition was unreal</div>
-              <div class="preview-bubble"><strong>Karim</strong> Wait for the next scene</div>
-              <div class="preview-voice-pill">
-                <span class="preview-play-tri">▶</span>
-                <span class="preview-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+              <div class="preview-bubble pb-1"><strong>Noor</strong> That transition was unreal</div>
+              <div class="preview-bubble pb-2"><strong>Karim</strong> Wait for the next scene</div>
+              <div class="preview-voice-pill pb-3">
+                <span class="preview-play-tri">
+                  <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor"><path d="M6 4l15 8-15 8z"/></svg>
+                </span>
+                <span class="preview-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
                 <span class="preview-dur">0:08</span>
               </div>
             </div>
+
+            <!-- Smooth Auto-Progressing Playback Scrubber -->
             <div class="preview-bar">
               <span class="preview-bar-fill"></span>
             </div>
           </div>
         </div>
       </figure>
+
+      <!-- Clean Trust/Capability Strip -->
+      <div class="hero-metrics hero-in hero-in-d4">
+        <div class="metric-item"><span class="metric-val">&lt;350ms</span><span class="metric-lbl">Cross-device lock</span></div>
+        <div class="metric-sep" aria-hidden="true"></div>
+        <div class="metric-item"><span class="metric-val">EN / AR</span><span class="metric-lbl">Floating keyboard</span></div>
+        <div class="metric-sep" aria-hidden="true"></div>
+        <div class="metric-item"><span class="metric-val">320px–4K</span><span class="metric-lbl">Responsive stage</span></div>
+        <div class="metric-sep" aria-hidden="true"></div>
+        <div class="metric-item"><span class="metric-val">WebRTC</span><span class="metric-lbl">Live voice rooms</span></div>
+      </div>
     </section>
 
-    <!-- INTERACTIVE FEATURE TABS -->
-    <section id="features" class="showcase-section">
+    <!-- INTERACTIVE ANIMATED FEATURE STAGE -->
+    <section id="features" class="showcase-section" data-reveal>
       <div class="section-center-head">
         <p class="hero-kicker">Precision by design</p>
         <h2 class="display-title">Nothing between you<br />and the picture.</h2>
@@ -94,11 +135,14 @@
         <button class="showcase-tab" data-showcase="mobile" type="button" role="tab">Android App</button>
       </div>
 
-      <div class="showcase-stage-card">
+      <div class="showcase-stage-card" id="showcase-stage-card">
         <div class="showcase-media-col">
           <img id="showcase-img" src="./assets/preview-sync.jpg" alt="Synchronized optical lenses" />
+          <div class="showcase-live-layer" id="showcase-live-layer" aria-hidden="true">
+            <!-- Dynamically animated feature preview injected by app.js per tab -->
+          </div>
         </div>
-        <div class="showcase-copy-col">
+        <div class="showcase-copy-col" id="showcase-copy-col">
           <p id="showcase-eyebrow" class="hero-kicker">Clock Calibration</p>
           <h3 id="showcase-heading" class="feature-heading">Frame-accurate sync across every network.</h3>
           <p id="showcase-body" class="feature-body">
@@ -113,60 +157,78 @@
       </div>
     </section>
 
-    <!-- BENTO EXPERIENCE GRID -->
+    <!-- BENTO EXPERIENCE GRID WITH MOTION -->
     <section id="experience" class="showcase-section">
       <div class="bento-grid">
-        <article class="bento-card bento-wide">
+        <article class="bento-card bento-wide" data-reveal>
           <div class="bento-copy">
             <span class="bento-tag">Clean Fullscreen</span>
             <h3>Zero clutter. Controls vanish completely.</h3>
             <p>Move your cursor to reveal a single minimal bar. Stop moving and everything — including the cursor — disappears so the film takes over the entire display.</p>
           </div>
-          <div class="bento-visual">
+          <div class="bento-visual bento-cinema-demo">
             <img src="./assets/hero-cinema.jpg" alt="Fullscreen cinema mode" />
+            <div class="demo-hud-preview" aria-hidden="true">
+              <div class="demo-hud-top">
+                <span class="demo-chip">Synced · +8ms</span>
+                <span class="demo-chip">Chat</span>
+                <span class="demo-chip danger">Exit</span>
+              </div>
+              <div class="demo-hud-bottom">
+                <span class="demo-mini-bar"><i></i></span>
+                <div class="demo-hud-pills">
+                  <span class="demo-chip">Reply</span>
+                  <span class="demo-chip">Mic</span>
+                </div>
+              </div>
+            </div>
           </div>
         </article>
 
-        <article class="bento-card bento-tall">
+        <article class="bento-card bento-tall" data-reveal>
           <div class="bento-copy">
             <span class="bento-tag">Android APK</span>
             <h3>Built native for your phone.</h3>
-            <p>Jetpack Compose, Media3 ExoPlayer, WebRTC voice calls, and a floating EN/AR reply keyboard that never shrinks your video.</p>
+            <p>Share directly from YouTube, open links from anime or video apps via &ldquo;Open with&rdquo;, and watch smoothly with Media3, WebRTC voice, and a floating EN/AR keyboard.</p>
           </div>
           <div class="bento-visual bento-phone">
-            <img src="./assets/preview-mobile.jpg" alt="PhaseSync Android smartphone render" />
+            <img src="./assets/preview-mobile.jpg" alt="PhaseSync Android smartphone render" class="float-slow" loading="lazy" decoding="async" />
           </div>
         </article>
 
-        <article class="bento-card">
+        <article class="bento-card" data-reveal>
           <div class="bento-copy">
             <span class="bento-tag">Voice Notes</span>
             <h3>Speak without pausing.</h3>
             <p>Send crisp 25-second audio messages or join a live WebRTC voice room straight from desktop or Android.</p>
           </div>
-          <div class="bento-visual">
+          <div class="bento-visual bento-voice-demo">
             <img src="./assets/preview-voice.jpg" alt="Acoustic waveform sculpture" />
+            <div class="live-eq-overlay" aria-hidden="true">
+              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+            </div>
           </div>
         </article>
 
-        <article class="bento-card bento-dark-accent">
+        <article class="bento-card bento-dark-accent" data-reveal>
           <div class="bento-copy">
             <span class="bento-tag">Ad &amp; Tracker Shield</span>
             <h3>Cleaner playback automatically.</h3>
             <p>Privacy-enhanced embeds, stripped tracking parameters, popup interception, and blocked ad domains keep pasted links clean and predictable.</p>
           </div>
           <div class="shield-demo">
-            <div class="shield-demo-row"><span>YouTube nocookie</span><span class="ok">Active</span></div>
-            <div class="shield-demo-row"><span>URL tracking params</span><span class="ok">Stripped</span></div>
-            <div class="shield-demo-row"><span>Popup redirects</span><span class="ok">Blocked</span></div>
-            <div class="shield-demo-row"><span>Annotation cards</span><span class="ok">Hidden</span></div>
+            <div class="shield-scan-line" aria-hidden="true"></div>
+            <div class="shield-demo-row sr-1"><span>YouTube nocookie</span><span class="ok">Active</span></div>
+            <div class="shield-demo-row sr-2"><span>URL tracking params</span><span class="ok">Stripped</span></div>
+            <div class="shield-demo-row sr-3"><span>Popup redirects</span><span class="ok">Blocked</span></div>
+            <div class="shield-demo-row sr-4"><span>Annotation cards</span><span class="ok">Hidden</span></div>
           </div>
         </article>
       </div>
     </section>
 
     <!-- DOWNLOAD & LAUNCH -->
-    <section id="download" class="showcase-section download-band">
+    <section id="download" class="showcase-section download-band" data-reveal>
       <div class="section-center-head">
         <p class="hero-kicker">Ready to watch</p>
         <h2 class="display-title">One account. Every screen.</h2>
@@ -174,11 +236,14 @@
       </div>
       <div class="download-grid">
         <div class="dl-card">
-          <span class="dl-platform">Android</span>
+          <span class="dl-platform">Android <span id="web-version-chip" class="dl-version-chip">v1.0</span></span>
           <h3>PhaseSync for Android</h3>
-          <p>Native APK with ExoPlayer, HLS, WebRTC intercom, and immersive landscape chat.</p>
+          <p>Native APK with YouTube Share target, Open-with player picker, ExoPlayer, HLS, WebRTC voice, and clean fullscreen chat.</p>
           <div class="dl-actions">
-            <a href="https://github.com/vedir12/Testjuu/releases/latest/download/PhaseSync-debug.apk" class="cta-primary">Download APK</a>
+            <a href="https://github.com/vedir12/Testjuu/releases/latest/download/PhaseSync-debug.apk" class="cta-primary" data-apk-download>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+              <span>Download APK</span>
+            </a>
             <a href="https://github.com/vedir12/Testjuu/actions" class="dl-link" target="_blank" rel="noopener noreferrer">All builds →</a>
           </div>
         </div>
@@ -187,7 +252,10 @@
           <h3>PhaseSync Web</h3>
           <p>Launch instantly in any modern browser — responsive from 320px phones to 4K displays.</p>
           <div class="dl-actions">
-            <button id="download-signin-btn" class="cta-secondary" type="button">Open Web App</button>
+            <button id="download-signin-btn" class="cta-secondary" type="button">
+              <span>Open Web App</span>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+            </button>
           </div>
         </div>
       </div>
@@ -213,9 +281,18 @@
         </nav>
       </div>
       <div class="topbar-right">
-        <a href="https://github.com/vedir12/Testjuu/releases/latest/download/PhaseSync-debug.apk" class="btn-ghost hide-xs">APK</a>
-        <button id="open-add-library-btn" class="btn-ghost hidden" type="button">+ Title</button>
-        <button id="open-create-btn" class="btn-solid btn-compact" type="button">New room</button>
+        <a href="https://github.com/vedir12/Testjuu/releases/latest/download/PhaseSync-debug.apk" class="btn-ghost hide-xs" data-apk-download>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          <span>APK</span>
+        </a>
+        <button id="open-add-library-btn" class="btn-ghost hidden" type="button">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>Title</span>
+        </button>
+        <button id="open-create-btn" class="btn-solid btn-compact" type="button">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>New room</span>
+        </button>
         <div class="user-chip">
           <img id="lobby-avatar" class="avatar hidden" alt="" />
           <div id="lobby-avatar-fallback" class="avatar">G</div>
@@ -266,7 +343,10 @@
   <div id="room-view" class="hidden">
     <header class="topbar room-topbar">
       <div class="brand-group">
-        <button id="room-back-btn" class="btn-ghost" aria-label="Back to rooms" type="button">← Rooms</button>
+        <button id="room-back-btn" class="btn-ghost" aria-label="Back to rooms" type="button">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg>
+          <span>Rooms</span>
+        </button>
         <span class="topbar-divider" aria-hidden="true"></span>
         <div class="room-title-block">
           <h1 id="room-title" class="room-head-title">Watch Party</h1>
@@ -275,12 +355,15 @@
       </div>
       <div class="topbar-right">
         <button id="shield-toggle-btn" class="btn-shield active" type="button" title="Toggle Ad & Tracker Shield">
-          <span class="shield-dot" aria-hidden="true"></span>
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span id="shield-label">Shield</span>
         </button>
         <button id="copy-code-btn" class="btn-ghost hide-xs" type="button">Copy code</button>
         <button id="copy-link-btn" class="btn-ghost" type="button">Invite</button>
-        <button id="open-load-btn" class="btn-solid btn-compact" type="button">Load video</button>
+        <button id="open-load-btn" class="btn-solid btn-compact" type="button">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span>Load video</span>
+        </button>
       </div>
     </header>
 
@@ -289,6 +372,9 @@
       <section id="stage-pane" class="stage-pane">
         <div class="video-wrapper">
           <div id="empty-stage" class="empty-stage">
+            <div class="empty-icon-ring" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            </div>
             <p class="empty-title">No video loaded</p>
             <p class="empty-sub">Paste a YouTube, HLS, or direct MP4 link to begin watching together cleanly.</p>
             <button id="empty-load-btn" class="btn-solid" type="button">Load video</button>
@@ -299,6 +385,17 @@
           <!-- Clean unified interaction layer: catches mouse move & play/pause clicks cleanly even over YouTube iframes -->
           <div id="stage-hit-layer" class="stage-hit-layer hidden" aria-hidden="true"></div>
 
+          <!-- Clean PhaseSync Pause Overlay: replaces YouTube's forced title/More videos/play chrome -->
+          <button id="stage-pause-overlay" class="stage-pause-overlay hidden" type="button" aria-label="Play video">
+            <span class="pause-play-disc" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M7.5 4.8v14.4L19.5 12z"/></svg>
+            </span>
+            <span class="pause-copy">
+              <strong id="stage-pause-title">Paused</strong>
+              <span id="stage-pause-sub">Click to resume in sync</span>
+            </span>
+          </button>
+
           <!-- Auto-hiding Fullscreen Top Bar (vanishes completely after 2.2s idle) -->
           <div id="fs-hud-top" class="fs-hud-top">
             <div class="fs-hud-left">
@@ -308,10 +405,16 @@
               <span id="fs-shield-pill" class="fs-shield-tag">Shield On</span>
             </div>
             <div class="fs-hud-controls">
-              <button id="fs-resync-btn" class="fs-btn" title="Re-sync playback" type="button">Sync</button>
+              <button id="fs-resync-btn" class="fs-btn" title="Re-sync playback" type="button">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+                <span>Sync</span>
+              </button>
               <button id="fs-history-toggle-btn" class="fs-btn" title="Toggle auto-fade vs full chat (H)" type="button">Live</button>
               <button id="fs-chat-toggle-btn" class="fs-btn active" title="Show/hide floating chat (C)" type="button">Chat</button>
-              <button id="fs-exit-btn" class="fs-btn fs-btn-exit" title="Exit fullscreen (Esc)" type="button">Exit</button>
+              <button id="fs-exit-btn" class="fs-btn fs-btn-exit" title="Exit fullscreen (Esc)" type="button">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>
+                <span>Exit</span>
+              </button>
             </div>
           </div>
 
@@ -333,19 +436,25 @@
             </div>
             <div class="fs-bottom-actions">
               <div class="fs-bottom-left">
-                <button id="fs-rew-btn" class="fs-icon-btn" title="Back 10s" type="button">−10</button>
-                <button id="fs-play-btn" class="fs-icon-btn fs-play-main" title="Play / Pause (Space)" type="button">▶</button>
-                <button id="fs-fwd-btn" class="fs-icon-btn" title="Forward 10s" type="button">+10</button>
-                <button id="fs-mute-btn" class="fs-icon-btn" title="Mute / Unmute" type="button">🔊</button>
+                <button id="fs-rew-btn" class="fs-icon-btn" title="Back 10s" type="button">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 17l-5-5 5-5"/><path d="M18 17l-5-5 5-5"/></svg>
+                  <span>10</span>
+                </button>
+                <button id="fs-play-btn" class="fs-icon-btn fs-play-main" title="Play / Pause (Space)" aria-label="Play or pause" type="button"></button>
+                <button id="fs-fwd-btn" class="fs-icon-btn" title="Forward 10s" type="button">
+                  <span>10</span>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17l5-5-5-5"/><path d="M13 17l5-5-5-5"/></svg>
+                </button>
+                <button id="fs-mute-btn" class="fs-icon-btn fs-icon-round" title="Mute / Unmute" aria-label="Mute or unmute" type="button"></button>
                 <input id="fs-vol-slider" class="vol-slider" type="range" min="0" max="100" value="100" aria-label="Volume" />
               </div>
               <div id="fs-wake-dock" class="fs-wake-dock">
                 <button id="fs-open-composer-btn" class="fs-trigger-pill" title="Open reply & custom keyboard (K or Enter)" type="button">
-                  <span aria-hidden="true">⌨</span>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></svg>
                   <span>Reply</span>
                 </button>
                 <button id="fs-quick-mic-btn" class="fs-trigger-circle" title="Record voice note (max 25s)" aria-label="Record voice note" type="button">
-                  <span aria-hidden="true">🎙</span>
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
                 </button>
               </div>
             </div>
@@ -356,8 +465,10 @@
             <div class="fs-popup-head">
               <div class="fs-quick-reactions" id="fs-quick-reactions"></div>
               <div class="fs-popup-head-actions">
-                <button id="fs-kb-toggle-btn" class="fs-mini-btn active" title="Toggle built-in on-screen keyboard" type="button">⌨ Keyboard</button>
-                <button id="fs-close-composer-btn" class="fs-mini-btn" title="Close (Esc)" aria-label="Close reply" type="button">✕</button>
+                <button id="fs-kb-toggle-btn" class="fs-mini-btn active" title="Toggle built-in on-screen keyboard" type="button">Keyboard</button>
+                <button id="fs-close-composer-btn" class="fs-mini-btn" title="Close (Esc)" aria-label="Close reply" type="button">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                </button>
               </div>
             </div>
 
@@ -372,10 +483,16 @@
             </div>
 
             <div id="fs-composer-row" class="fs-composer">
-              <button id="fs-sticker-btn" class="btn-icon" title="Stickers" aria-label="Stickers" type="button">☺</button>
-              <button id="fs-ts-btn" class="btn-icon" title="Attach video timestamp" aria-label="Attach timestamp" type="button">⏱</button>
+              <button id="fs-sticker-btn" class="btn-icon" title="Stickers" aria-label="Stickers" type="button">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+              </button>
+              <button id="fs-ts-btn" class="btn-icon" title="Attach video timestamp" aria-label="Attach timestamp" type="button">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/></svg>
+              </button>
               <input id="fs-chat-input" type="text" maxlength="500" placeholder="Write a message..." autocomplete="off" dir="auto" />
-              <button id="fs-voice-btn" class="btn-icon voice-mic-btn" title="Record voice note" aria-label="Record voice note" type="button">🎙</button>
+              <button id="fs-voice-btn" class="btn-icon voice-mic-btn" title="Record voice note" aria-label="Record voice note" type="button">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+              </button>
               <button id="fs-chat-send-btn" class="fs-send-btn hidden" type="button">Send</button>
             </div>
 
@@ -383,17 +500,21 @@
           </div>
         </div>
 
-        <!-- Unified Player Scrubber + Single-Row Control Strip (replaces competing link/iframe buttons) -->
+        <!-- Unified Player Scrubber + Single-Row Control Strip -->
         <div class="stage-controls-wrap">
           <div class="inline-scrub-row">
             <input id="inline-seek-slider" class="seek-slider" type="range" min="0" max="1000" value="0" aria-label="Seek video timeline" />
           </div>
           <div class="telemetry-bar">
             <div class="transport-group">
-              <button id="rew-btn" class="ctrl-btn" title="Back 10s" type="button">−10</button>
-              <button id="play-pause-btn" class="ctrl-btn ctrl-play" title="Play / Pause" type="button">▶</button>
-              <button id="fwd-btn" class="ctrl-btn" title="Forward 10s" type="button">+10</button>
-              <button id="mute-media-btn" class="ctrl-btn hide-xs" title="Mute / Unmute" type="button">🔊</button>
+              <button id="rew-btn" class="ctrl-btn" title="Back 10s" aria-label="Back 10 seconds" type="button">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 17l-5-5 5-5"/><path d="M18 17l-5-5 5-5"/></svg>
+              </button>
+              <button id="play-pause-btn" class="ctrl-btn ctrl-play" title="Play / Pause" aria-label="Play or pause" type="button"></button>
+              <button id="fwd-btn" class="ctrl-btn" title="Forward 10s" aria-label="Forward 10 seconds" type="button">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17l5-5-5-5"/><path d="M13 17l5-5-5-5"/></svg>
+              </button>
+              <button id="mute-media-btn" class="ctrl-btn hide-xs" title="Mute / Unmute" aria-label="Mute or unmute" type="button"></button>
               <input id="inline-vol-slider" class="vol-slider hide-sm" type="range" min="0" max="100" value="100" aria-label="Volume" />
             </div>
 
@@ -412,9 +533,20 @@
                 <option value="1.5">1.5×</option>
                 <option value="2">2×</option>
               </select>
+              <select id="quality-select" class="rate-select quality-select hidden" title="Video quality preference" aria-label="Video quality">
+                <option value="default" selected>Auto</option>
+                <option value="hd1080">1080p</option>
+                <option value="hd720">720p</option>
+                <option value="large">480p</option>
+                <option value="medium">360p</option>
+              </select>
+              <button id="fit-mode-btn" class="btn-ghost hide-xs" title="Toggle full frame vs clean crop" type="button">Fit</button>
               <button id="resync-btn" class="btn-ghost" title="Re-sync to room" type="button">Sync</button>
               <button id="synclock-btn" class="btn-ghost active-accent hide-xs" title="Toggle auto-sync" type="button">Auto</button>
-              <button id="fullscreen-btn" class="btn-outline" title="Clean Fullscreen (F)" type="button">Fullscreen</button>
+              <button id="fullscreen-btn" class="btn-outline btn-fs" title="Clean Fullscreen (F)" type="button">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+                <span>Fullscreen</span>
+              </button>
             </div>
           </div>
         </div>
@@ -441,10 +573,16 @@
             <button id="chat-rec-send-btn" class="rec-btn send" type="button">Send</button>
           </div>
           <div id="chat-composer-row" class="composer">
-            <button id="chat-sticker-btn" class="btn-icon" title="Stickers" aria-label="Stickers" type="button">☺</button>
-            <button id="attach-ts-btn" class="btn-icon" title="Attach timestamp" aria-label="Attach timestamp" type="button">⏱</button>
+            <button id="chat-sticker-btn" class="btn-icon" title="Stickers" aria-label="Stickers" type="button">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+            </button>
+            <button id="attach-ts-btn" class="btn-icon" title="Attach timestamp" aria-label="Attach timestamp" type="button">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/></svg>
+            </button>
             <input id="chat-input" type="text" maxlength="500" placeholder="Message room..." dir="auto" />
-            <button id="chat-voice-btn" class="btn-icon voice-mic-btn" title="Record voice note (max 25s)" aria-label="Record voice note" type="button">🎙</button>
+            <button id="chat-voice-btn" class="btn-icon voice-mic-btn" title="Record voice note (max 25s)" aria-label="Record voice note" type="button">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+            </button>
             <button id="chat-send-btn" class="btn-solid btn-compact hidden" type="button">Send</button>
           </div>
         </div>
@@ -565,6 +703,12 @@
         <button id="lib-save-btn" class="btn-solid btn-compact" type="button">Save</button>
       </div>
     </div>
+  </div>
+
+  <div id="update-banner" class="update-banner hidden" role="status" aria-live="polite">
+    <span id="update-banner-text">New version available</span>
+    <button id="update-reload-btn" class="btn-solid btn-compact" type="button">Reload</button>
+    <button id="update-dismiss-btn" class="btn-ghost" type="button" aria-label="Dismiss update notice">Later</button>
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>

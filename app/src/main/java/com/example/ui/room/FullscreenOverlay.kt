@@ -322,19 +322,6 @@ fun FullscreenStageWithLiveChat(
                     dotActive = syncStatus != SyncLockStatus.STANDBY
                 )
 
-                IconButton(onClick = { wakeHud(); onSeekRelative(-10_000L) }) {
-                    Icon(Icons.Outlined.Replay10, contentDescription = stringResource(R.string.cd_rewind_10), tint = Color.White)
-                }
-                IconButton(onClick = { wakeHud(); onTogglePlayPause() }) {
-                    Icon(
-                        imageVector = if (telemetry.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                        contentDescription = stringResource(R.string.cd_play_pause),
-                        tint = Color.White
-                    )
-                }
-                IconButton(onClick = { wakeHud(); onSeekRelative(10_000L) }) {
-                    Icon(Icons.Outlined.Forward10, contentDescription = stringResource(R.string.cd_forward_10), tint = Color.White)
-                }
                 IconButton(onClick = { wakeHud(); onForceSync() }) {
                     Icon(Icons.Outlined.Sync, contentDescription = stringResource(R.string.cd_sync_now), tint = MaterialTheme.colorScheme.secondary)
                 }
@@ -497,8 +484,9 @@ fun FullscreenStageWithLiveChat(
                 }
 
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (isRecordingVoice) {
                         VoiceRecordingBar(
@@ -509,6 +497,29 @@ fun FullscreenStageWithLiveChat(
                             modifier = Modifier.width(280.dp)
                         )
                     } else {
+                        IconButton(onClick = { wakeHud(); onSeekRelative(-10_000L) }) {
+                            Icon(Icons.Outlined.Replay10, contentDescription = stringResource(R.string.cd_rewind_10), tint = Color.White)
+                        }
+                        Surface(
+                            color = Color.White,
+                            shape = CircleShape,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            IconButton(
+                                onClick = { wakeHud(); onTogglePlayPause() },
+                                modifier = Modifier.testTag("fullscreen_play_pause_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (telemetry.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                                    contentDescription = stringResource(R.string.cd_play_pause),
+                                    tint = Color(0xFF09090B)
+                                )
+                            }
+                        }
+                        IconButton(onClick = { wakeHud(); onSeekRelative(10_000L) }) {
+                            Icon(Icons.Outlined.Forward10, contentDescription = stringResource(R.string.cd_forward_10), tint = Color.White)
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
                         Surface(
                             color = Color(0xCC18181B),
                             shape = CircleShape,

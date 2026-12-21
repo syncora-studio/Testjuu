@@ -111,6 +111,9 @@ object MediaUrlParser {
         if (host.isNullOrBlank()) {
             return Result.failure(IllegalArgumentException("Video URL must include a valid host."))
         }
+        if (isBlockedAdHost(host)) {
+            return Result.failure(IllegalArgumentException("Blocked known ad or redirect link by Clean Shield."))
+        }
 
         val pathLower = uri.path?.lowercase(Locale.ROOT).orEmpty()
         val type = if (pathLower.endsWith(".m3u8") || trimmed.contains(".m3u8?", ignoreCase = true)) {
@@ -137,6 +140,32 @@ object MediaUrlParser {
                 suggestedTitle = title
             )
         )
+    }
+
+    private val blockedAdHosts = listOf(
+        "doubleclick.net",
+        "googlesyndication.com",
+        "googleadservices.com",
+        "adservice.google.com",
+        "google-analytics.com",
+        "googletagmanager.com",
+        "imasdk.googleapis.com",
+        "ads.youtube.com",
+        "popads.net",
+        "popcash.net",
+        "propellerads.com",
+        "exoclick.com",
+        "adsterra.com",
+        "outbrain.com",
+        "taboola.com",
+        "clickadu.com",
+        "trafficjunky.com",
+        "juicyads.com"
+    )
+
+    fun isBlockedAdHost(host: String): Boolean {
+        val lower = host.lowercase(Locale.ROOT)
+        return blockedAdHosts.any { lower == it || lower.endsWith(".$it") }
     }
 
     private val trackingParams = setOf(

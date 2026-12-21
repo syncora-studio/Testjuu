@@ -36,4 +36,9 @@
     <string name="cd_play_voice_note">Play voice message</string>
     <string name="cd_pause_voice_note">Pause voice message</string>
     <string name="cd_quick_reply">Quick reply without shrinking video</string>
+    <string name="incoming_create_room">Create Room</string>
+    <string name="incoming_load_now">Load Now</string>
+    <string name="incoming_queue">Queue</string>
+    <string name="incoming_dismiss">Dismiss</string>
+    <string name="update_open_release">Download Update</string>
 </resources>
