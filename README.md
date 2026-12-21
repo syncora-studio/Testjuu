@@ -2,16 +2,16 @@
   <img src="./assets/brand/syncora-banner.svg" alt="Syncora — Watch together, in sync." width="100%" />
 
   <p>
-    <a href="https://syncora-studio.github.io/Testjuu/"><strong>Launch web app ↗</strong></a>
+    <a href="https://syncora-studio.github.io/syncora/"><strong>Launch web app ↗</strong></a>
     &nbsp; · &nbsp;
-    <a href="https://github.com/vedir12/Testjuu/releases/latest"><strong>Get Android</strong></a>
+    <a href="https://github.com/syncora-studio/syncora/releases/latest"><strong>Get Android</strong></a>
     &nbsp; · &nbsp;
     <a href="#getting-started"><strong>Getting started</strong></a>
   </p>
 
   <p>
-    <a href="https://github.com/vedir12/Testjuu/actions/workflows/build-and-deploy.yml"><img src="https://github.com/vedir12/Testjuu/actions/workflows/build-and-deploy.yml/badge.svg" alt="Build and deploy status" /></a>
-    <a href="https://github.com/vedir12/Testjuu/releases/latest"><img src="https://img.shields.io/github/v/release/vedir12/Testjuu?label=release&amp;color=9c9bff" alt="Latest release" /></a>
+    <a href="https://github.com/syncora-studio/syncora/actions/workflows/build-and-deploy.yml"><img src="https://github.com/syncora-studio/syncora/actions/workflows/build-and-deploy.yml/badge.svg" alt="Build and deploy status" /></a>
+    <a href="https://github.com/syncora-studio/syncora/releases/latest"><img src="https://img.shields.io/github/v/release/syncora-studio/syncora?label=release&amp;color=9c9bff" alt="Latest release" /></a>
   </p>
 </div>
 
@@ -103,7 +103,7 @@ find web -name "*.js" -type f -print0 | while IFS= read -r -d '' file; do
 done
 ```
 
-GitHub Actions builds Android artifacts and publishes the web companion from the main branch. The latest results are available in [Actions](https://github.com/vedir12/Testjuu/actions).
+GitHub Actions builds Android artifacts and publishes the web companion from the main branch. The latest results are available in [Actions](https://github.com/syncora-studio/syncora/actions).
 
 ## Brand assets
 

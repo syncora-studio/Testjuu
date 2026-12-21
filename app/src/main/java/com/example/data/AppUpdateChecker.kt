@@ -23,9 +23,9 @@ data class AppUpdateInfo(
  */
 object AppUpdateChecker {
 
-    const val VERSION_FEED_URL = "https://syncora-studio.github.io/Testjuu/version.json"
-    const val RELEASE_VERSION_FEED_URL = "https://github.com/vedir12/Testjuu/releases/latest/download/version.json"
-    const val RELEASES_PAGE_URL = "https://github.com/vedir12/Testjuu/releases/latest"
+    const val VERSION_FEED_URL = "https://syncora-studio.github.io/syncora/version.json"
+    const val RELEASE_VERSION_FEED_URL = "https://github.com/syncora-studio/syncora/releases/latest/download/version.json"
+    const val RELEASES_PAGE_URL = "https://github.com/syncora-studio/syncora/releases/latest"
     private const val ALLOWED_HOST_GITHUB = "github.com"
     private const val ALLOWED_HOST_PAGES = "vedir12.github.io"
     private const val ALLOWED_REPO_PREFIX = "/vedir12/Testjuu"
