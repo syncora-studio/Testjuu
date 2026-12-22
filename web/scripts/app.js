@@ -484,7 +484,10 @@ document.querySelectorAll(".showcase-tab").forEach((btn) => {
     const key = btn.dataset.showcase;
     const data = SHOWCASE_CONTENT[key];
     if (!data) return;
-    document.querySelectorAll(".showcase-tab").forEach((b) => b.classList.toggle("active", b === btn));
+    document.querySelectorAll(".showcase-tab").forEach((b) => {
+      b.classList.toggle("active", b === btn);
+      b.setAttribute("aria-selected", String(b === btn));
+    });
     if ($("showcase-eyebrow")) $("showcase-eyebrow").textContent = data.eyebrow;
     if ($("showcase-heading")) $("showcase-heading").textContent = data.heading;
     if ($("showcase-body")) $("showcase-body").textContent = data.body;

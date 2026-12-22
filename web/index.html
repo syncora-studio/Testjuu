@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="./styles/mobile.css" />
   <link rel="stylesheet" href="./styles/cinema.css" />
   <link rel="stylesheet" href="./styles/silver.css" />
+  <link rel="stylesheet" href="./styles/product-preview.css" />
   <link rel="icon" type="image/svg+xml" href="./assets/syncora-mark.svg" />
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
   <script src="https://www.youtube.com/iframe_api" defer></script>
@@ -79,27 +80,61 @@
       </div>
 
       <div class="showcase-tabs" role="tablist" aria-label="Product highlights">
-        <button class="showcase-tab active" data-showcase="sync" type="button" role="tab">Sync Engine</button>
-        <button class="showcase-tab" data-showcase="voice" type="button" role="tab">Voice &amp; Chat</button>
-        <button class="showcase-tab" data-showcase="mobile" type="button" role="tab">Android App</button>
+        <button class="showcase-tab active" data-showcase="sync" type="button" role="tab" aria-selected="true">Watch together</button>
+        <button class="showcase-tab" data-showcase="voice" type="button" role="tab" aria-selected="false">Voice &amp; Chat</button>
+        <button class="showcase-tab" data-showcase="mobile" type="button" role="tab" aria-selected="false">Android App</button>
       </div>
 
       <div class="showcase-stage-card" id="showcase-stage-card">
-        <div class="cinema-stage" id="showcase-art" data-mode="sync" aria-hidden="true">
-          <div class="cinema-visual cinema-visual-sync">
-            <div class="mini-screen"><div class="mini-screen-top"><i></i><i></i><i></i></div><div class="mini-film"></div><div class="mini-timeline"><i></i></div></div>
-            <div class="mini-screen mini-screen-small"><div class="mini-film"></div><div class="mini-timeline"><i></i></div></div>
-            <span class="visual-badge">● &nbsp; In sync</span>
+        <div class="product-preview" id="showcase-art" data-mode="sync" aria-hidden="true">
+          <div class="preview-desktop">
+            <div class="preview-window-bar">
+              <span class="preview-brand"><img src="./assets/syncora-mark.svg" alt="" /> Syncora</span>
+              <span class="preview-divider"></span><span class="preview-room-name">Friday movie night</span>
+              <span class="preview-live"><i></i> In sync</span>
+            </div>
+            <div class="preview-window-body">
+              <div class="preview-player">
+                <div class="preview-screen">
+                  <img src="./assets/alpine-lake.webp" alt="" loading="lazy" />
+                  <span class="preview-play">▶</span>
+                </div>
+                <div class="preview-controls">
+                  <div class="preview-timeline"><i></i></div>
+                  <div class="preview-control-row"><span>▶ &nbsp; ◖))</span><span>12:48 / 48:20</span><span class="preview-control-end">1× &nbsp; ⛶</span></div>
+                </div>
+              </div>
+              <div class="preview-sidebar">
+                <div class="preview-sidebar-tabs"><span class="preview-people-tab">People</span><span class="preview-chat-tab">Chat</span><span>Voice</span></div>
+                <div class="preview-sidebar-content preview-sync-content">
+                  <p class="preview-sidebar-label">IN THIS ROOM</p>
+                  <div class="preview-person"><i>N</i><span>Noor<small>Host · In sync</small></span></div>
+                  <div class="preview-person"><i>K</i><span>Karim<small>In sync</small></span></div>
+                  <div class="preview-person"><i>M</i><span>Maya<small>In sync</small></span></div>
+                </div>
+                <div class="preview-sidebar-content preview-chat-content">
+                  <div class="preview-call-status"><i></i> Voice connected <small>3 people</small></div>
+                  <p class="preview-sidebar-label">ROOM CHAT</p>
+                  <div class="preview-message"><small>Noor · 8:42</small>That landscape is beautiful.</div>
+                  <div class="preview-message"><small>Karim · 8:43</small>Agreed! Keep watching.</div>
+                  <div class="preview-voice-note"><b>▶</b><span>▂ ▅ ▃ ▇ ▄ ▆ ▃</span><small>0:08</small></div>
+                </div>
+                <div class="preview-input">Message room… <span>↗</span></div>
+              </div>
+            </div>
           </div>
-          <div class="cinema-visual cinema-visual-voice">
-            <div class="chat-bubble chat-one"><small>NOOR</small> That scene was incredible.</div>
-            <div class="chat-bubble chat-two"><small>KARIM</small> Wait for the next one!</div>
-            <div class="chat-wave"><b>▶</b><span>▂ ▅ ▃ ▇ ▄ ▆ ▃ ▅ ▂ ▆ ▄</span><small>0:08</small></div>
+          <div class="preview-mobile">
+            <div class="preview-phone">
+              <div class="preview-phone-camera"></div>
+              <div class="preview-phone-header"><img src="./assets/syncora-mark.svg" alt="" /> Syncora</div>
+              <div class="preview-phone-title">Friday movie night</div>
+              <div class="preview-phone-screen"><img src="./assets/alpine-lake.webp" alt="" loading="lazy" /><span>▶</span></div>
+              <div class="preview-phone-timeline"><i></i></div>
+              <div class="preview-phone-status"><i></i> In sync</div>
+              <div class="preview-phone-chat">Room chat <span>3 members</span></div>
+              <div class="preview-message"><small>Noor</small>Ready for movie night?</div>
+            </div>
           </div>
-          <div class="cinema-visual cinema-visual-mobile">
-            <div class="mini-phone"><div class="phone-notch"></div><small>SYNCORA</small><div class="phone-film"></div><b>Your screening room</b><span>● &nbsp; Ready to watch</span></div>
-          </div>
-          <div id="showcase-live-layer" class="studio-label" aria-hidden="true">01 / SHARED PLAYBACK</div>
         </div>
         <div class="showcase-copy-col" id="showcase-copy-col">
           <p id="showcase-eyebrow" class="hero-kicker">Shared playback</p>

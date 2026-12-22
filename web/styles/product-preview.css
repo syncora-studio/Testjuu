@@ -1,0 +1,189 @@
+/* A compact, illustrative view of the Syncora room interface. */
+#auth-view .showcase-stage-card {
+  grid-template-columns: minmax(0,1fr);
+  border-radius: 20px;
+}
+#auth-view .showcase-copy-col {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  gap: 8px 24px;
+  align-items: center;
+  padding: clamp(20px,3vw,36px);
+}
+#auth-view .showcase-copy-col .hero-kicker,
+#auth-view .showcase-copy-col .feature-heading,
+#auth-view .showcase-copy-col .feature-body { grid-column: 1; margin: 0; }
+#auth-view .showcase-copy-col .feature-stats {
+  grid-column: 2;
+  grid-row: 1 / 4;
+  border: 0;
+  padding: 0;
+}
+.product-preview {
+  background: radial-gradient(ellipse at 50% 10%,#39424e,#232a33 55%,#1b2027);
+  padding: clamp(16px,3.5vw,48px);
+  min-width: 0;
+  overflow: hidden;
+  border-bottom: 1px solid #ffffff18;
+}
+.preview-desktop {
+  max-width: 930px;
+  margin: auto;
+  background: #17191d;
+  border: 1px solid #ffffff30;
+  border-radius: 13px;
+  overflow: hidden;
+  box-shadow: 0 18px 38px #0005;
+  color: #e8ebf0;
+  font-size: clamp(10px,1.05vw,14px);
+}
+.preview-window-bar, .preview-brand, .preview-live, .preview-control-row,
+.preview-person, .preview-voice-note, .preview-phone-header, .preview-phone-status {
+  display: flex;
+  align-items: center;
+}
+.preview-window-bar {
+  min-height: 42px;
+  padding: 8px 13px;
+  gap: 11px;
+  border-bottom: 1px solid #ffffff16;
+}
+.preview-brand { gap: 5px; font-weight: 700; letter-spacing: -.04em; }
+.preview-brand img, .preview-phone-header img { width: 23px; height: 23px; }
+.preview-divider { height: 16px; width: 1px; background: #ffffff26; }
+.preview-room-name { color: #c1c7d0; }
+.preview-live {
+  margin-left: auto;
+  gap: 5px;
+  color: #b9e4ce;
+  background: #224136;
+  padding: 4px 8px;
+  border-radius: 20px;
+  font-size: .85em;
+  white-space: nowrap;
+}
+.preview-live i, .preview-phone-status i {
+  width: 6px;
+  height: 6px;
+  background: #63d99a;
+  border-radius: 50%;
+}
+.preview-window-body { display: grid; grid-template-columns: minmax(0,1fr) minmax(155px,27%); }
+.preview-player { min-width: 0; background: #111318; }
+.preview-screen, .preview-phone-screen { position: relative; overflow: hidden; }
+.preview-screen { aspect-ratio: 16 / 9; background: #252d38; }
+.preview-screen img, .preview-phone-screen img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.preview-play, .preview-phone-screen span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%,-50%);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #f3f5f9;
+  color: #1a1d23;
+}
+.preview-play { width: 42px; height: 42px; font-size: 15px; }
+.preview-controls { padding: 10px 13px; }
+.preview-timeline, .preview-phone-timeline { height: 3px; border-radius: 4px; background: #ffffff26; overflow: hidden; }
+.preview-timeline i, .preview-phone-timeline i { display: block; width: 36%; height: 100%; background: #d2dce9; border-radius: inherit; }
+.preview-control-row { gap: 10px; color: #aab1bc; font-size: .85em; margin-top: 8px; }
+.preview-control-end { margin-left: auto; }
+.preview-sidebar {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-left: 1px solid #ffffff16;
+  background: #1e2025;
+  padding: 9px;
+}
+.preview-sidebar-tabs { display: flex; gap: 2px; background: #15171b; padding: 3px; border-radius: 8px; }
+.preview-sidebar-tabs span { flex: 1; text-align: center; padding: 5px 2px; font-size: .85em; color: #a3a9b3; }
+[data-mode="sync"] .preview-people-tab,
+[data-mode="voice"] .preview-chat-tab { background: #363a42; color: #f4f5f7; border-radius: 5px; }
+.preview-sidebar-content { flex: 1; padding: 8px 1px; }
+.preview-sidebar-label { color: #9199a5; font-size: .7em; letter-spacing: .09em; font-weight: 650; margin: 6px 0 9px; }
+.preview-person { gap: 8px; padding: 5px 0; }
+.preview-person i {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: #475666;
+  color: #e6edf5;
+  font-style: normal;
+  font-size: .8em;
+}
+.preview-person:nth-of-type(2) i { background: #655547; }
+.preview-person:nth-of-type(3) i { background: #535565; }
+.preview-person small, .preview-message small { display: block; color: #a5adb8; font-size: .75em; }
+.preview-chat-content, .preview-mobile { display: none; }
+[data-mode="voice"] .preview-sync-content { display: none; }
+[data-mode="voice"] .preview-chat-content { display: block; }
+.preview-message, .preview-voice-note, .preview-input {
+  background: #2b2e34;
+  border: 1px solid #ffffff12;
+  border-radius: 8px;
+}
+.preview-message { padding: 6px 8px; font-size: .88em; margin-bottom: 5px; }
+.preview-message small { margin-bottom: 2px; }
+.preview-voice-note { gap: 5px; padding: 5px 6px; color: #bdc8d6; font-size: .8em; }
+.preview-voice-note small { margin-left: auto; }
+.preview-input { color: #939ca8; padding: 6px 8px; font-size: .8em; border-radius: 20px; }
+.preview-input span { float: right; }
+[data-mode="mobile"] .preview-desktop { display: none; }
+[data-mode="mobile"] .preview-mobile { display: block; }
+.preview-phone {
+  position: relative;
+  width: min(230px,100%);
+  margin: 0 auto;
+  padding: 19px 11px 14px;
+  background: #181a1e;
+  border: 5px solid #505964;
+  border-radius: 26px;
+  box-shadow: 0 16px 32px #0005, inset 0 0 0 1px #ffffff18;
+  color: #e6eaf0;
+  font-size: 11px;
+}
+.preview-phone-camera { position: absolute; top: 5px; left: 42%; width: 16%; height: 4px; background: #484e57; border-radius: 8px; }
+.preview-phone-header { gap: 5px; font-weight: 700; }
+.preview-phone-title { font-size: 15px; font-weight: 650; margin: 9px 0 6px; }
+.preview-phone-screen { aspect-ratio: 16 / 9; border-radius: 6px; }
+.preview-phone-screen span { width: 23px; height: 23px; font-size: 9px; }
+.preview-phone-timeline { margin: 8px 0; }
+.preview-phone-status { gap: 5px; color: #b9e4ce; }
+.preview-phone-chat { border-top: 1px solid #ffffff20; margin: 10px 0 6px; padding-top: 8px; font-weight: 650; }
+.preview-phone-chat span { float: right; color: #a1aab6; font-weight: 400; font-size: 9px; }
+@media (max-width: 700px) {
+  #auth-view .showcase-copy-col { display: flex; align-items: stretch; }
+  #auth-view .showcase-copy-col .feature-stats { margin-top: 8px; }
+  .product-preview { padding: 14px 10px; }
+  .preview-window-body { grid-template-columns: minmax(0,1fr); }
+  .preview-sidebar { border-left: 0; border-top: 1px solid #ffffff16; }
+  .preview-sync-content { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .preview-sync-content .preview-sidebar-label { width: 100%; margin: 0; }
+  .preview-person { padding: 0; }
+  .preview-person i { width: 19px; height: 19px; }
+  .preview-sidebar-content { padding: 6px 0; }
+  .preview-play { width: 30px; height: 30px; font-size: 11px; }
+}
+@media (max-width: 380px) {
+  .preview-room-name { font-size: 9px; }
+  .preview-window-bar { gap: 5px; padding-inline: 7px; }
+  .preview-person { gap: 3px; }
+}
+
+.preview-call-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  background: #233a31;
+  color: #c0e5d1;
+  border-radius: 7px;
+  font-size: .78em;
+}
+.preview-call-status i { width: 6px; height: 6px; border-radius: 50%; background: #63d99a; }
+.preview-call-status small { margin-left: auto; color: #a8c8b7; }
