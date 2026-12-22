@@ -25,26 +25,155 @@ val TRANSPARENT_GIF_BYTES: ByteArray = byteArrayOf(
  */
 const val ANTI_ADBLOCK_AND_REDIRECT_JS: String = """
 (function(){
-  if(window.__syncoraShieldV3)return;
-  window.__syncoraShieldV3=true;
+  if(window.__syncoraShieldV4)return;
+  window.__syncoraShieldV4=true;
 
+  function shieldOn(){
+    try{
+      if(window.SyncoraMediaBridge&&typeof window.SyncoraMediaBridge.isShieldEnabled==='function'){
+        return !!window.SyncoraMediaBridge.isShieldEnabled();
+      }
+    }catch(e){}
+    return true;
+  }
+
+  function isSameSite(targetUrl){
+    try{
+      var cur=new URL(location.href);
+      var dst=new URL(targetUrl,location.href);
+      var ch=cur.hostname.toLowerCase();
+      var dh=dst.hostname.toLowerCase();
+      if(dh===ch||dh.endsWith('.'+ch)||ch.endsWith('.'+dh))return true;
+      return false;
+    }catch(e){return false;}
+  }
+
+  function isSearchPage(){
+    var h=(location.hostname||'').toLowerCase();
+    return h.indexOf('google.')>=0||h.indexOf('bing.com')>=0||h.indexOf('duckduckgo.com')>=0||h.indexOf('archive.org')>=0;
+  }
+
+  function notifyBlocked(u){
+    try{
+      if(window.SyncoraMediaBridge&&window.SyncoraMediaBridge.onRedirectBlocked){
+        window.SyncoraMediaBridge.onRedirectBlocked(String(u||''));
+      }
+    }catch(e){}
+  }
+
+  var adPattern=/doubleclick|googlesyndication|popads|popcash|propeller|adsterra|exoclick|clickadu|juicyads|trafficjunky|hilltopads|monetag|alwingulla|onclick|oclasrv|magsrv|tsyndicate|realsrv|admaven|ad-maven|ouo\.io|ouo\.press|adf\.ly|bc\.vc|shorte\.st|linkvertise|highperformanceformat|effectivegatecpm|profitablecpmrate|topcreativeformat|bet365|1xbet|melbet|mostbet|22bet|stripchat|chaturbate|bongacams|acint\.net|bidgear|adcash|galaksion|trafficstars|plugrush|zeroredirect|dolohen|evadav|richpush|clickid=|zoneid=|popunder/i;
+
+  function makeStubWin(){
+    return {
+      closed:false,
+      name:'',
+      opener:null,
+      focus:function(){},
+      blur:function(){},
+      close:function(){this.closed=true;},
+      postMessage:function(){},
+      document:{write:function(){},writeln:function(){},close:function(){},open:function(){return this;}},
+      location:{href:'',replace:function(){},assign:function(){}}
+    };
+  }
+
+  // 1) Defuse anti-adblock probe globals
   try{
-    var fakeAdTrue=['canRunAds','__adblock_ok'];
-    var fakeAdFalse=['isAdBlockActive','adBlockEnabled','adblock','adsBlocked','hasAdblock','__adb'];
-    fakeAdTrue.forEach(function(k){
+    ['canRunAds','__adblock_ok'].forEach(function(k){
       try{Object.defineProperty(window,k,{get:function(){return true;},configurable:true});}catch(e){window[k]=true;}
     });
-    fakeAdFalse.forEach(function(k){
+    ['isAdBlockActive','adBlockEnabled','adblock','adsBlocked','hasAdblock','__adb'].forEach(function(k){
       try{Object.defineProperty(window,k,{get:function(){return false;},configurable:true});}catch(e){window[k]=false;}
     });
     if(!window.adsbygoogle){window.adsbygoogle={loaded:true,push:function(){}};}
   }catch(e){}
 
-  function applyCosmeticCss(){
+  // 2) Freeze window.open so popunder scripts cannot restore or bypass it
+  var origOpen=window.open;
+  var safeOpen=function(u){
+    if(!shieldOn())return origOpen?origOpen.apply(window,arguments):null;
+    var s=String(u||'');
+    if(!s||s==='about:blank'||adPattern.test(s)){
+      notifyBlocked(s);
+      return makeStubWin();
+    }
+    if(isSameSite(s)){
+      try{window.location.href=new URL(s,location.href).href;}catch(e){}
+      return window;
+    }
+    notifyBlocked(s);
+    return makeStubWin();
+  };
+  try{
+    Object.defineProperty(window,'open',{value:safeOpen,writable:false,configurable:false});
+  }catch(e){
+    window.open=safeOpen;
+  }
+
+  // 3) Block JS-created synthetic popunder anchor clicks (a.target='_blank'; a.click())
+  try{
+    var origAnchorClick=HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click=function(){
+      if(shieldOn()){
+        var href=this.getAttribute('href')||this.href||'';
+        var tgt=(this.getAttribute('target')||'').toLowerCase();
+        if(adPattern.test(href)||(tgt==='_blank'&&!isSameSite(href)&&!isSearchPage())){
+          notifyBlocked(href);
+          return;
+        }
+      }
+      return origAnchorClick.apply(this,arguments);
+    };
+  }catch(e){}
+
+  // 4) Block location.assign / location.replace jumps to known ad/redirect networks
+  try{
+    var origAssign=location.assign.bind(location);
+    var origReplace=location.replace.bind(location);
+    location.assign=function(u){
+      if(shieldOn()&&adPattern.test(String(u||''))){notifyBlocked(u);return;}
+      return origAssign(u);
+    };
+    location.replace=function(u){
+      if(shieldOn()&&adPattern.test(String(u||''))){notifyBlocked(u);return;}
+      return origReplace(u);
+    };
+  }catch(e){}
+
+  // 5) Capture real click/pointer taps on ad links or cross-origin _blank traps inside players
+  function guardLinkEvent(e){
+    if(!shieldOn())return;
     try{
-      if(document.getElementById('syncora-ad-shield-v3'))return;
+      var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;
+      if(!a)return;
+      var href=a.href||a.getAttribute('href')||'';
+      if(!href||href.indexOf('javascript:')===0||href.indexOf('#')===0)return;
+      var tgt=(a.getAttribute('target')||'').toLowerCase();
+      if(adPattern.test(href)){
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        notifyBlocked(href);
+        return;
+      }
+      if(tgt==='_blank'&&!isSameSite(href)&&!isSearchPage()){
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        notifyBlocked(href);
+      }
+    }catch(err){}
+  }
+  document.addEventListener('click',guardLinkEvent,true);
+  document.addEventListener('auxclick',guardLinkEvent,true);
+
+  // 6) Cosmetic CSS hiding for ad slots and banners
+  function applyCosmeticCss(){
+    if(!shieldOn())return;
+    try{
+      if(document.getElementById('syncora-ad-shield-v4'))return;
       var style=document.createElement('style');
-      style.id='syncora-ad-shield-v3';
+      style.id='syncora-ad-shield-v4';
       style.textContent=[
         'ins.adsbygoogle',
         '[id^="div-gpt-ad"]',
@@ -87,42 +216,10 @@ const val ANTI_ADBLOCK_AND_REDIRECT_JS: String = """
       (document.head||document.documentElement).appendChild(style);
     }catch(e){}
   }
-  if(document.head||document.documentElement)applyCosmeticCss();
-  document.addEventListener('DOMContentLoaded',applyCosmeticCss);
 
-  var adPattern=/doubleclick|googlesyndication|popads|popcash|propeller|adsterra|exoclick|clickadu|juicyads|trafficjunky|hilltopads|monetag|alwingulla|onclick|oclasrv|magsrv|tsyndicate|realsrv|admaven|ad-maven|ouo\.io|ouo\.press|adf\.ly|bc\.vc|shorte\.st|linkvertise|highperformanceformat|effectivegatecpm|profitablecpmrate|topcreativeformat|bet365|1xbet|melbet|mostbet|stripchat|chaturbate/i;
-  function makeStubWin(){
-    return {closed:false,focus:function(){},blur:function(){},close:function(){this.closed=true;},postMessage:function(){},document:{write:function(){},close:function(){}},location:{href:''}};
-  }
-  function notifyBlocked(u){
-    try{
-      if(window.SyncoraMediaBridge&&window.SyncoraMediaBridge.onRedirectBlocked){
-        window.SyncoraMediaBridge.onRedirectBlocked(String(u||''));
-      }
-    }catch(e){}
-  }
-  try{
-    window.open=function(u){
-      var s=String(u||'');
-      if(!s||s==='about:blank'||adPattern.test(s)){notifyBlocked(s);return makeStubWin();}
-      try{
-        var curHost=location.hostname.toLowerCase();
-        var targetUrl=new URL(s,location.href);
-        var targetHost=targetUrl.hostname.toLowerCase();
-        if(targetHost!==curHost&&!targetHost.endsWith('.'+curHost)&&!curHost.endsWith('.'+targetHost)){
-          notifyBlocked(targetUrl.href);
-          return makeStubWin();
-        }
-        window.location.href=targetUrl.href;
-        return window;
-      }catch(e){
-        notifyBlocked(s);
-        return makeStubWin();
-      }
-    };
-  }catch(e){}
-
+  // 7) Continuously remove invisible full-screen click-trap overlays stacked over video players
   function sweepClickTraps(){
+    if(!shieldOn())return;
     try{
       var vw=window.innerWidth||document.documentElement.clientWidth||360;
       var vh=window.innerHeight||document.documentElement.clientHeight||640;
@@ -133,33 +230,34 @@ const val ANTI_ADBLOCK_AND_REDIRECT_JS: String = """
         var st=window.getComputedStyle(el);
         if(st.position!=='fixed'&&st.position!=='absolute')continue;
         var z=parseInt(st.zIndex,10)||0;
-        if(z<900)continue;
+        if(z<500)continue;
         var rect=el.getBoundingClientRect();
-        if(rect.width<vw*0.65||rect.height<vh*0.5)continue;
+        if(rect.width<vw*0.6||rect.height<vh*0.45)continue;
         var bg=st.backgroundColor||'';
         var op=parseFloat(st.opacity||'1');
-        var isInvisible=op<=0.08||bg==='transparent'||bg==='rgba(0, 0, 0, 0)';
-        if(isInvisible&&el.children.length<=2){
+        var isInvisible=op<=0.1||bg==='transparent'||bg==='rgba(0, 0, 0, 0)';
+        var hasAdTag=adPattern.test(el.getAttribute('href')||el.className||el.id||'');
+        if((isInvisible||hasAdTag)&&el.children.length<=2){
           el.style.setProperty('pointer-events','none','important');
           el.style.setProperty('display','none','important');
         }
       }
     }catch(e){}
   }
+
+  if(document.head||document.documentElement)applyCosmeticCss();
   document.addEventListener('DOMContentLoaded',function(){
-    setTimeout(sweepClickTraps,800);
-    setTimeout(sweepClickTraps,2400);
+    applyCosmeticCss();
+    sweepClickTraps();
+    setTimeout(sweepClickTraps,700);
+    setTimeout(sweepClickTraps,2000);
+    var moTimer=0;
+    var mo=new MutationObserver(function(){
+      if(moTimer)return;
+      moTimer=setTimeout(function(){moTimer=0;sweepClickTraps();},600);
+    });
+    if(document.body)mo.observe(document.body,{childList:true,subtree:true});
   });
-  document.addEventListener('click',function(e){
-    try{
-      var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;
-      if(a&&a.href&&adPattern.test(a.href)){
-        e.preventDefault();
-        e.stopPropagation();
-        notifyBlocked(a.href);
-      }
-    }catch(err){}
-  },true);
 })();
 """
 

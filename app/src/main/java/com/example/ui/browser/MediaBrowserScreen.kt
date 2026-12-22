@@ -149,6 +149,7 @@ fun MediaBrowserScreen(
     var blockedAdsCount by remember { mutableIntStateOf(0) }
     var blockedRedirectsCount by remember { mutableIntStateOf(0) }
     var blockedRedirectBanner by remember { mutableStateOf<String?>(null) }
+    var allowedExternalDomain by remember { mutableStateOf("") }
     var showStreamsSheet by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
@@ -275,6 +276,9 @@ fun MediaBrowserScreen(
             showStartPage = false
             addressText = target
             currentUrl = target
+            allowedExternalDomain = MediaUrlParser.registrableDomain(
+                runCatching { target.toUri().host.orEmpty() }.getOrDefault("")
+            )
             if (target.startsWith("http", ignoreCase = true) && !target.contains("google.com/search")) {
                 recentUrls.remove(target)
                 recentUrls.add(0, target)
@@ -570,8 +574,15 @@ fun MediaBrowserScreen(
                                 setAcceptThirdPartyCookies(webViewInstance, true)
                             }
 
-                            // Inject deep sniffer into ALL frames (including cross-origin iframes) BEFORE any site script runs!
+                            // Inject BOTH deep video sniffer AND pop-ad shield into ALL frames (including cross-origin iframes) BEFORE any script runs!
                             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                                runCatching {
+                                    WebViewCompat.addDocumentStartJavaScript(
+                                        webViewInstance,
+                                        ANTI_ADBLOCK_AND_REDIRECT_JS,
+                                        setOf("*")
+                                    )
+                                }
                                 runCatching {
                                     WebViewCompat.addDocumentStartJavaScript(
                                         webViewInstance,
@@ -583,6 +594,9 @@ fun MediaBrowserScreen(
 
                             addJavascriptInterface(
                                 object {
+                                    @JavascriptInterface
+                                    fun isShieldEnabled(): Boolean = currentAdShield
+
                                     @JavascriptInterface
                                     fun onMediaFound(url: String?, title: String?, tag: String?) {
                                         val safeUrl = url.orEmpty().trim()
@@ -727,11 +741,24 @@ fun MediaBrowserScreen(
                                         view?.post { blockedRedirectsCount += 1 }
                                         return true
                                     }
-                                    // Block automatic cross-domain main-frame hijacks (no user tap!)
-                                    if (request.isForMainFrame && !request.hasGesture()) {
-                                        val curHost = runCatching { currentUrl.toUri().host.orEmpty() }.getOrDefault("")
+                                    // Strict Pop-Ad Firewall: block unexpected cross-domain main-frame redirects
+                                    // EVEN when the ad script piggybacks on the user's Play tap (hasGesture == true)!
+                                    if (request.isForMainFrame) {
+                                        val curHost = runCatching { currentUrl.toUri().host.orEmpty().lowercase() }.getOrDefault("")
+                                        val targetDomain = MediaUrlParser.registrableDomain(host)
+                                        val currentDomain = MediaUrlParser.registrableDomain(curHost)
+                                        val onSearchEngine = curHost.contains("google.") ||
+                                            curHost.contains("bing.com") ||
+                                            curHost.contains("duckduckgo.com") ||
+                                            curHost.contains("archive.org")
+                                        val isUserApproved = targetDomain.isNotEmpty() && targetDomain == allowedExternalDomain
+                                        val isKnownMedia = MediaUrlParser.isKnownVideoEmbedUrl(targetStr) ||
+                                            MediaUrlParser.isDirectVideoStreamUrl(targetStr)
                                         if (curHost.isNotEmpty() &&
-                                            MediaUrlParser.registrableDomain(host) != MediaUrlParser.registrableDomain(curHost)
+                                            targetDomain != currentDomain &&
+                                            !onSearchEngine &&
+                                            !isUserApproved &&
+                                            !isKnownMedia
                                         ) {
                                             view?.post {
                                                 blockedRedirectsCount += 1
