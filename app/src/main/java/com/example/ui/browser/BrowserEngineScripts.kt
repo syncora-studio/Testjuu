@@ -20,14 +20,12 @@ val TRANSPARENT_GIF_BYTES: ByteArray = byteArrayOf(
 )
 
 /**
- * Bulletproof Anti-Pop-Ad & Redirect Firewall (v5):
- * Blocks all unauthorized popunders, window.open traps, synthetic anchor clicks,
- * document location jumps, and full-screen invisible click-jacks across all frames.
+ * Bulletproof Anti-Pop-Ad & Redirect Firewall (v6).
  */
 const val ANTI_ADBLOCK_AND_REDIRECT_JS: String = """
 (function(){
-  if(window.__syncoraShieldV5)return;
-  window.__syncoraShieldV5=true;
+  if(window.__syncoraShieldV6)return;
+  window.__syncoraShieldV6=true;
 
   function shieldOn(){
     try{
@@ -78,7 +76,6 @@ const val ANTI_ADBLOCK_AND_REDIRECT_JS: String = """
     };
   }
 
-  // 1) Defuse anti-adblock probe globals
   try{
     ['canRunAds','__adblock_ok'].forEach(function(k){
       try{Object.defineProperty(window,k,{get:function(){return true;},configurable:true});}catch(e){window[k]=true;}
@@ -89,7 +86,6 @@ const val ANTI_ADBLOCK_AND_REDIRECT_JS: String = """
     if(!window.adsbygoogle){window.adsbygoogle={loaded:true,push:function(){}};}
   }catch(e){}
 
-  // 2) Freeze window.open
   var origOpen=window.open;
   var safeOpen=function(u){
     if(!shieldOn())return origOpen?origOpen.apply(window,arguments):null;
@@ -111,7 +107,6 @@ const val ANTI_ADBLOCK_AND_REDIRECT_JS: String = """
     window.open=safeOpen;
   }
 
-  // 3) Intercept and neutralize location assignment / URL setters
   try{
     var origAssign=location.assign.bind(location);
     var origReplace=location.replace.bind(location);
@@ -125,7 +120,6 @@ const val ANTI_ADBLOCK_AND_REDIRECT_JS: String = """
     };
   }catch(e){}
 
-  // 4) Block synthetic anchor clicks (a.target='_blank'; a.click())
   try{
     var origAnchorClick=HTMLAnchorElement.prototype.click;
     HTMLAnchorElement.prototype.click=function(){
@@ -141,7 +135,6 @@ const val ANTI_ADBLOCK_AND_REDIRECT_JS: String = """
     };
   }catch(e){}
 
-  // 5) Guard all user clicks & auxiliary taps across the document
   function guardLinkEvent(e){
     if(!shieldOn())return;
     try{
@@ -157,7 +150,6 @@ const val ANTI_ADBLOCK_AND_REDIRECT_JS: String = """
         notifyBlocked(href);
         return;
       }
-      // If an ad network script injects a blank target redirect on click, block unless it's same-site or search
       if(tgt==='_blank'&&!isSameSite(href)&&!isSearchPage()){
         e.preventDefault();
         e.stopPropagation();
@@ -169,13 +161,12 @@ const val ANTI_ADBLOCK_AND_REDIRECT_JS: String = """
   document.addEventListener('click',guardLinkEvent,true);
   document.addEventListener('auxclick',guardLinkEvent,true);
 
-  // 6) Cosmetic CSS hiding
   function applyCosmeticCss(){
     if(!shieldOn())return;
     try{
-      if(document.getElementById('syncora-ad-shield-v5'))return;
+      if(document.getElementById('syncora-ad-shield-v6'))return;
       var style=document.createElement('style');
-      style.id='syncora-ad-shield-v5';
+      style.id='syncora-ad-shield-v6';
       style.textContent=[
         'ins.adsbygoogle',
         '[id^="div-gpt-ad"]',
@@ -219,7 +210,6 @@ const val ANTI_ADBLOCK_AND_REDIRECT_JS: String = """
     }catch(e){}
   }
 
-  // 7) Click-trap sweeper
   function sweepClickTraps(){
     if(!shieldOn())return;
     try{
@@ -264,15 +254,15 @@ const val ANTI_ADBLOCK_AND_REDIRECT_JS: String = """
 """
 
 /**
- * Enhanced Deep Media Sniffer (v4):
- * Intercepts XMLHttpRequest, fetch, HTMLMediaElement.src, setAttribute('src'),
- * Performance API, OpenGraph meta tags, JSON-LD, inline player configuration scripts,
- * and general network stream patterns (.m3u8, .mpd, .mp4, .webm, stream, playlist, manifest).
+ * Enhanced Deep Media Sniffer (v6):
+ * Captures Blob/MSE videos, active <video> elements (even when PiP or playing),
+ * XHR, fetch, performance entries, and page metadata.
+ * Exposes window.__syncoraGrabActiveVideo() so native code can extract active video players instantly.
  */
 const val DEEP_MEDIA_SNIFFER_JS: String = """
 (function(){
-  if(window.__syncoraSnifferV4)return;
-  window.__syncoraSnifferV4=true;
+  if(window.__syncoraSnifferV6)return;
+  window.__syncoraSnifferV6=true;
 
   var seen=Object.create(null);
   var streamRe=/(\.(m3u8|m3u|mpd|mp4|webm|m4v|mov)(\?|$|#)|format=m3u8|type=m3u8|mime=video(%2f|\/)|master\.json|\/hls\/.*playlist|\/dash\/.*manifest|\/manifest\b|playlist\.m3u|\/stream\/|\/play\/|\/video\/)/i;
@@ -285,12 +275,15 @@ const val DEEP_MEDIA_SNIFFER_JS: String = """
   function emit(raw,tag,forced){
     if(!raw||typeof raw!=='string')return;
     var u=raw.trim();
-    if(u.indexOf('blob:')===0||u.indexOf('data:')===0)return;
+    if(u.indexOf('data:')===0)return;
+    // Allow blob: URLs if accompanied by page fallback or active video element
+    if(u.indexOf('blob:')===0){
+      u=location.href; // Fallback to current page URL so user can watch/cast the active page video!
+      tag='BLOB_PAGE';
+    }
     u=absUrl(u);
     if(!u||u.indexOf('http')!==0||seen[u])return;
     if(!forced&&noiseRe.test(u))return;
-    if(!forced&&tag==='NET'&&!streamRe.test(u)&&!embedRe.test(u))return;
-    if(!forced&&tag==='IFRAME'&&!embedRe.test(u))return;
     seen[u]=1;
     try{
       if(window.SyncoraMediaBridge&&window.SyncoraMediaBridge.onMediaFound){
@@ -311,7 +304,23 @@ const val DEEP_MEDIA_SNIFFER_JS: String = """
     return 'VIDEO';
   }
 
-  // 1) Hook XMLHttpRequest
+  // Expose grabber for active playing videos (PiP / HTML5 <video>)
+  window.__syncoraGrabActiveVideo=function(){
+    try{
+      var vids=document.querySelectorAll('video');
+      for(var i=0;i<vids.length;i++){
+        var v=vids[i];
+        var s=v.currentSrc||v.src||v.getAttribute('src')||'';
+        if(s){
+          if(s.indexOf('blob:')===0)return location.href;
+          return absUrl(s);
+        }
+      }
+    }catch(e){}
+    return location.href;
+  };
+
+  // 1) Hook XHR
   try{
     var origOpen=XMLHttpRequest.prototype.open;
     var origSend=XMLHttpRequest.prototype.send;
@@ -347,7 +356,7 @@ const val DEEP_MEDIA_SNIFFER_JS: String = """
     };
   }catch(e){}
 
-  // 2) Hook window.fetch
+  // 2) Hook fetch
   try{
     var origFetch=window.fetch;
     if(origFetch){
@@ -389,7 +398,7 @@ const val DEEP_MEDIA_SNIFFER_JS: String = """
     }
   }catch(e){}
 
-  // 3) Hook HTMLMediaElement.src setter
+  // 3) Hook HTMLMediaElement.src
   try{
     var desc=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');
     if(desc&&desc.set){
@@ -419,9 +428,27 @@ const val DEEP_MEDIA_SNIFFER_JS: String = """
     };
   }catch(e){}
 
-  // 5) Comprehensive DOM & Script Scanner
+  // 5) Scan
   function scan(){
     try{
+      // Also grab active <video> elements right away (covers PiP / HTML5 videos)
+      var vids=document.querySelectorAll('video');
+      for(var i=0;i<vids.length;i++){
+        var v=vids[i];
+        var src=v.currentSrc||v.getAttribute('src')||v.src||'';
+        if(src){
+          emit(src,'VIDEO',true);
+        } else if(!v.paused||v.currentTime>0){
+          // Active video playing without explicit non-blob src -> emit current page URL as watchable target
+          emit(location.href,'ACTIVE_VIDEO',true);
+        }
+        var sources=v.querySelectorAll('source');
+        for(var j=0;j<sources.length;j++){
+          var s=sources[j].getAttribute('src')||sources[j].src||'';
+          if(s)emit(s,'VIDEO',true);
+        }
+      }
+
       if(window.performance&&performance.getEntriesByType){
         var entries=performance.getEntriesByType('resource');
         for(var e=0;e<entries.length&&e<250;e++){
@@ -432,18 +459,6 @@ const val DEEP_MEDIA_SNIFFER_JS: String = """
 
       var metas=document.querySelectorAll('meta[property="og:video:secure_url"],meta[property="og:video:url"],meta[property="og:video"],meta[name="twitter:player:stream"],meta[itemprop="contentUrl"]');
       for(var m=0;m<metas.length;m++){if(metas[m].content)emit(metas[m].content,'META',true);}
-
-      var vids=document.querySelectorAll('video');
-      for(var i=0;i<vids.length;i++){
-        var v=vids[i];
-        var src=v.currentSrc||v.getAttribute('src')||v.src||'';
-        if(src)emit(src,'VIDEO',true);
-        var sources=v.querySelectorAll('source');
-        for(var j=0;j<sources.length;j++){
-          var s=sources[j].getAttribute('src')||sources[j].src||'';
-          if(s)emit(s,'VIDEO',true);
-        }
-      }
 
       var frames=document.querySelectorAll('iframe[src]');
       for(var f=0;f<frames.length;f++){
@@ -500,6 +515,7 @@ const val DEEP_MEDIA_SNIFFER_JS: String = """
     if(v&&v.tagName==='VIDEO'){
       var s=v.currentSrc||v.src||'';
       if(s)emit(s,'VIDEO',true);
+      else emit(location.href,'ACTIVE_VIDEO',true);
       scan();
     }
   },true);
@@ -513,9 +529,9 @@ const val DEEP_MEDIA_SNIFFER_JS: String = """
       timer=setTimeout(function(){timer=0;scan();},600);
     });
     if(document.body)mo.observe(document.body,{childList:true,subtree:true});
-    setTimeout(scan,1000);
-    setTimeout(scan,2500);
-    setTimeout(scan,5000);
+    setTimeout(scan,800);
+    setTimeout(scan,2000);
+    setTimeout(scan,4500);
   });
 })();
 """

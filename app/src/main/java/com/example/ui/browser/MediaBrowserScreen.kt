@@ -261,6 +261,12 @@ fun MediaBrowserScreen(
     val triggerForceScan: () -> Unit = {
         webViewRef?.evaluateJavascript(DEEP_MEDIA_SNIFFER_JS, null)
         webViewRef?.evaluateJavascript("if(window.__syncoraForceScan)window.__syncoraForceScan();", null)
+        webViewRef?.evaluateJavascript("if(typeof window.__syncoraGrabActiveVideo==='function')window.__syncoraGrabActiveVideo();") { value ->
+            val unquoted = value?.trim('"')?.trim('\'').orEmpty()
+            if (unquoted.startsWith("http", ignoreCase = true)) {
+                addDetectedStream(unquoted, currentPageTitle, "ACTIVE")
+            }
+        }
     }
 
     val navigateTo: (String) -> Unit = { rawInput ->
