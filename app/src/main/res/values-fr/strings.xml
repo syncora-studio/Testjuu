@@ -58,15 +58,27 @@
     <string name="update_available_title_build">Mise à jour · v%1$s (#%2$d)</string>
 
     <string name="auth_watch_together">Regarder ensemble</string>
-    <string name="auth_hero_title">Appuyez sur lecture ensemble, même à distance.</string>
-    <string name="auth_hero_body">Salons partagés pour YouTube, films et flux avec lecture synchronisée, chat flottant, messages vocaux et appels.</string>
+    <string name="auth_live_pill">SYNCHRO PRÊTE</string>
+    <string name="auth_eyebrow">SALONS PRIVÉS · WEB &amp; ANDROID</string>
+    <string name="auth_hero_title">Regardez ensemble, calés à l\'image près.</string>
+    <string name="auth_hero_body">Salons ciné en verre dépoli pour YouTube, films et flux avec synchro précise, canaux vocaux et chat flottant.</string>
     <string name="auth_feat_sync_title">Lecture synchronisée</string>
-    <string name="auth_feat_sync_sub">Reste calé automatiquement</string>
+    <string name="auth_feat_sync_sub">Reste calé en temps réel</string>
     <string name="auth_feat_link_title">Tous liens vidéo</string>
-    <string name="auth_feat_link_sub">YouTube, HLS, MP4, WebM</string>
+    <string name="auth_feat_link_sub">YouTube, HLS, MP4, bibliothèque</string>
     <string name="auth_feat_voice_title">Voix &amp; chat en direct</string>
-    <string name="auth_feat_voice_sub">Appels, vocaux et chat flottant</string>
-    <string name="auth_footer_note">Vos salons et votre bibliothèque restent synchronisés sur mobile et bureau.</string>
+    <string name="auth_feat_voice_sub">Atténuation audio, vocaux, chat flottant</string>
+    <string name="auth_footer_note">Vos salons et votre bibliothèque restent synchronisés sur mobile, TV et bureau.</string>
+    <string name="auth_preview_room">SALON · 4F8K2A</string>
+    <string name="auth_preview_locked">0MS CALÉ</string>
+    <string name="auth_preview_chat_sender">Noor</string>
+    <string name="auth_preview_chat_msg">Prêt pour la scène suivante !</string>
+    <string name="auth_preview_voice">Vocal · Atténuation active</string>
+    <string name="auth_err_no_activity">Impossible d\'associer la connexion Google à cet écran. Rouvrez l\'application et réessayez.</string>
+    <string name="auth_err_missing_config">La configuration Google Sign-In est manquante dans cette version.</string>
+    <string name="auth_err_no_account">Aucun compte Google détecté sur cet appareil. Ajoutez-en un dans les Paramètres.</string>
+    <string name="auth_err_provider_unavailable">Google Play Services ou le gestionnaire d\'identifiants est indisponible sur cet appareil.</string>
+    <string name="auth_err_failed">La connexion Google n\'a pas pu aboutir. Veuillez réessayer.</string>
 
     <string name="lobby_subtitle">Salons de visionnage</string>
     <string name="lobby_tab_rooms">Salons</string>
@@ -206,4 +218,7 @@
     <string name="voice_connected_bar">Vocal connecté</string>
     <string name="voice_channel_active">Vocal actif</string>
     <string name="cd_os_keyboard">Clavier système</string>
+    <string name="cd_close_settings">Fermer les paramètres</string>
+    <string name="settings_account_signed_in">Connecté · Synchronisé</string>
+    <string name="settings_guest_preview">Préférences avant connexion</string>
 </resources>

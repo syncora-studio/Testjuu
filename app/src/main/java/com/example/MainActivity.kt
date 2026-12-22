@@ -5,6 +5,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -140,22 +146,30 @@ fun AppNavigation(
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    val user = currentUser
-    if (user == null) {
-        AuthScreen(
-            settings = settings,
-            settingsStore = settingsStore,
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
-        )
-    } else {
-        key(user.uid) {
-            AuthenticatedNavGraph(
-                currentUserId = user.uid,
+    AnimatedContent(
+        targetState = currentUser?.uid,
+        transitionSpec = {
+            (fadeIn(animationSpec = tween(280)) + scaleIn(initialScale = 0.985f, animationSpec = tween(280))) togetherWith
+                fadeOut(animationSpec = tween(180))
+        },
+        label = "auth_nav_transition"
+    ) { uid ->
+        if (uid == null) {
+            AuthScreen(
                 settings = settings,
                 settingsStore = settingsStore,
-                incomingMedia = incomingMedia,
-                onConsumeIncomingMedia = onConsumeIncomingMedia
+                onAuthSuccess = { currentUser = Firebase.auth.currentUser }
             )
+        } else {
+            key(uid) {
+                AuthenticatedNavGraph(
+                    currentUserId = uid,
+                    settings = settings,
+                    settingsStore = settingsStore,
+                    incomingMedia = incomingMedia,
+                    onConsumeIncomingMedia = onConsumeIncomingMedia
+                )
+            }
         }
     }
 }

@@ -1,7 +1,10 @@
 package com.example.data
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.AssetManager
 import android.content.res.Configuration
+import android.content.res.Resources
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,9 +79,24 @@ fun buildLocalizedConfiguration(baseConfig: Configuration, languageCode: String)
     }
 }
 
+private class LocalizedContextWrapper(
+    base: Context,
+    private val localizedConfigContext: Context
+) : ContextWrapper(base) {
+    override fun getResources(): Resources = localizedConfigContext.resources
+    override fun getAssets(): AssetManager = localizedConfigContext.assets
+    override fun createConfigurationContext(overrideConfiguration: Configuration): Context {
+        return LocalizedContextWrapper(
+            baseContext,
+            localizedConfigContext.createConfigurationContext(overrideConfiguration)
+        )
+    }
+}
+
 fun createLocalizedContext(baseContext: Context, languageCode: String): Context {
     val config = buildLocalizedConfiguration(baseContext.resources.configuration, languageCode)
-    return baseContext.createConfigurationContext(config)
+    val configContext = baseContext.createConfigurationContext(config)
+    return LocalizedContextWrapper(baseContext, configContext)
 }
 
 class AppSettingsStore(context: Context) {

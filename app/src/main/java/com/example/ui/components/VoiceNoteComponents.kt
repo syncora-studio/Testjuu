@@ -99,7 +99,7 @@ fun VoiceNoteBubble(
                     } else {
                         stringResource(R.string.cd_play_voice_note)
                     },
-                    tint = Color.White,
+                    tint = if (isPlaying) Color.White else MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(if (compact) 16.dp else 19.dp)
                 )
             }

@@ -58,15 +58,27 @@
     <string name="update_available_title_build">Actualización · v%1$s (#%2$d)</string>
 
     <string name="auth_watch_together">Ver juntos</string>
-    <string name="auth_hero_title">Dale a play juntos, sin importar la distancia.</string>
-    <string name="auth_hero_body">Salas compartidas para YouTube, películas y streams con sincronización, chat flotante, notas de voz y llamadas.</string>
+    <string name="auth_live_pill">SINCRONIZADO</string>
+    <string name="auth_eyebrow">SALAS PRIVADAS · WEB Y ANDROID</string>
+    <string name="auth_hero_title">Miren juntos, sincronizados al instante.</string>
+    <string name="auth_hero_body">Salas de cine translúcidas para YouTube, películas y streams con sincronización precisa, voz inteligente y chat flotante.</string>
     <string name="auth_feat_sync_title">Reproducción sincronizada</string>
-    <string name="auth_feat_sync_sub">Se mantiene en sintonía solo</string>
+    <string name="auth_feat_sync_sub">En sintonía en tiempo real</string>
     <string name="auth_feat_link_title">Cualquier enlace de video</string>
-    <string name="auth_feat_link_sub">YouTube, HLS, MP4, WebM</string>
+    <string name="auth_feat_link_sub">YouTube, HLS, MP4, biblioteca</string>
     <string name="auth_feat_voice_title">Voz y chat en vivo</string>
-    <string name="auth_feat_voice_sub">Llamadas, notas de voz y chat flotante</string>
-    <string name="auth_footer_note">Tus salas y biblioteca se sincronizan entre móvil y escritorio.</string>
+    <string name="auth_feat_voice_sub">Atenuación, notas de voz y chat flotante</string>
+    <string name="auth_footer_note">Tus salas y biblioteca se sincronizan entre móvil, TV y escritorio.</string>
+    <string name="auth_preview_room">SALA · 4F8K2A</string>
+    <string name="auth_preview_locked">0MS EN SYNC</string>
+    <string name="auth_preview_chat_sender">Noor</string>
+    <string name="auth_preview_chat_msg">¡Listos para la siguiente escena!</string>
+    <string name="auth_preview_voice">Voz · Atenuación activa</string>
+    <string name="auth_err_no_activity">No se pudo iniciar sesión con Google en esta pantalla. Reabre la app e inténtalo de nuevo.</string>
+    <string name="auth_err_missing_config">Falta la configuración de Google Sign-In en esta compilación.</string>
+    <string name="auth_err_no_account">No se encontró ninguna cuenta de Google en este dispositivo. Agrega una en Ajustes.</string>
+    <string name="auth_err_provider_unavailable">Google Play Services o el administrador de credenciales no está disponible en este dispositivo.</string>
+    <string name="auth_err_failed">No se pudo completar el inicio de sesión con Google. Inténtalo de nuevo.</string>
 
     <string name="lobby_subtitle">Salas de proyección</string>
     <string name="lobby_tab_rooms">Salas</string>
@@ -206,4 +218,7 @@
     <string name="voice_connected_bar">Voz conectada</string>
     <string name="voice_channel_active">Voz activa</string>
     <string name="cd_os_keyboard">Teclado del sistema</string>
+    <string name="cd_close_settings">Cerrar ajustes</string>
+    <string name="settings_account_signed_in">Sesión iniciada · Sincronizado</string>
+    <string name="settings_guest_preview">Preferencias previas</string>
 </resources>

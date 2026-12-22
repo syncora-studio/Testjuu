@@ -58,15 +58,27 @@
     <string name="update_available_title_build">تحديث متوفر · v%1$s (#%2$d)</string>
 
     <string name="auth_watch_together">شاهد معاً</string>
-    <string name="auth_hero_title">اضغط تشغيل معاً، مهما كانت المسافة.</string>
-    <string name="auth_hero_body">غرف مشتركة ليوتيوب والأفلام والبث مع مزامنة دقيقة ودردشة عائمة تتلاشى تلقائياً ورسائل صوتية ومكالمات.</string>
+    <string name="auth_live_pill">جاهز للمزامنة</string>
+    <string name="auth_eyebrow">غرف مشاهدة خاصة · ويب وأندرويد</string>
+    <string name="auth_hero_title">شاهدوا معاً، متزامنين على نفس اللحظة.</string>
+    <string name="auth_hero_body">غرف سينما زجاجية ليوتيوب والأفلام والبث مع مزامنة دقيقة، وقنوات صوتية ذكية، ودردشة عائمة فوق الفيديو.</string>
     <string name="auth_feat_sync_title">مزامنة لحظية</string>
     <string name="auth_feat_sync_sub">يبقى التشغيل متطابقاً تلقائياً</string>
     <string name="auth_feat_link_title">أي رابط فيديو</string>
-    <string name="auth_feat_link_sub">YouTube وHLS وMP4 وWebM</string>
+    <string name="auth_feat_link_sub">YouTube وHLS وMP4 والمكتبة</string>
     <string name="auth_feat_voice_title">صوت ودردشة حية</string>
-    <string name="auth_feat_voice_sub">مكالمات ورسائل صوتية ودردشة عائمة</string>
-    <string name="auth_footer_note">تبقى غرفك ومكتبتك متزامنة بين الهاتف والكمبيوتر.</string>
+    <string name="auth_feat_voice_sub">خفض ذكي للصوت ورسائل عائمة</string>
+    <string name="auth_footer_note">تبقى غرفك ومكتبتك متزامنة بين الهاتف والتلفاز والكمبيوتر.</string>
+    <string name="auth_preview_room">غرفة · 4F8K2A</string>
+    <string name="auth_preview_locked">0ms متزامن</string>
+    <string name="auth_preview_chat_sender">نور</string>
+    <string name="auth_preview_chat_msg">جاهز للمشهد القادم!</string>
+    <string name="auth_preview_voice">الصوت · خفض ذكي نشط</string>
+    <string name="auth_err_no_activity">تعذر ربط تسجيل الدخول عبر Google بالشاشة الحالية. أعد فتح التطبيق وحاول مجدداً.</string>
+    <string name="auth_err_missing_config">إعدادات تسجيل الدخول عبر Google غير مكتملة في هذه النسخة.</string>
+    <string name="auth_err_no_account">لا يوجد حساب Google مضاف على هذا الجهاز. أضف حساباً من إعدادات الجهاز وحاول مجدداً.</string>
+    <string name="auth_err_provider_unavailable">خدمات Google Play أو مدير بيانات الدخول غير متاحة حالياً على هذا الجهاز. تحقّق من تحديث خدمات Google وحاول مجدداً.</string>
+    <string name="auth_err_failed">لم يكتمل تسجيل الدخول عبر Google. حاول مجدداً.</string>
 
     <string name="lobby_subtitle">غرف المشاهدة</string>
     <string name="lobby_tab_rooms">الغرف</string>
@@ -206,4 +218,7 @@
     <string name="voice_connected_bar">متصل بالصوت</string>
     <string name="voice_channel_active">قناة صوتية نشطة</string>
     <string name="cd_os_keyboard">لوحة النظام</string>
+    <string name="cd_close_settings">إغلاق الإعدادات</string>
+    <string name="settings_account_signed_in">مسجّل الدخول · مزامنة سحابية</string>
+    <string name="settings_guest_preview">تفضيلات ما قبل الدخول</string>
 </resources>

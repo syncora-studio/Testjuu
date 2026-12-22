@@ -210,8 +210,8 @@ fun LibraryGridPanel(
                     )
                 },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.primary
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                 ),
                 modifier = Modifier
                     .height(48.dp)
@@ -224,8 +224,8 @@ fun LibraryGridPanel(
                     onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
                     label = { Text(cat.wire, style = MonoMicroLabel) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.primary
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier
                         .height(48.dp)
@@ -383,12 +383,12 @@ private fun LibraryPosterCard(
                         .align(Alignment.TopStart)
                         .padding(6.dp)
                         .background(
-                            MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
+                            Color.Black.copy(alpha = 0.68f),
                             MaterialTheme.shapes.extraSmall
                         )
                         .border(
                             1.dp,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                            Color.White.copy(alpha = 0.2f),
                             MaterialTheme.shapes.extraSmall
                         )
                         .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -396,7 +396,7 @@ private fun LibraryPosterCard(
                     Text(
                         text = item.parsedCategory.wire,
                         style = MonoMicroLabel.copy(fontSize = 8.sp),
-                        color = MaterialTheme.colorScheme.primary
+                        color = Color.White
                     )
                 }
 
@@ -639,6 +639,10 @@ fun AddLibraryItemSheet(
                         selected = category == cat,
                         onClick = { category = cat },
                         label = { Text(cat.label, style = MonoMicroLabel, maxLines = 1) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        ),
                         modifier = Modifier.height(48.dp)
                     )
                 }

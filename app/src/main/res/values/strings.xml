@@ -61,15 +61,27 @@
 
     <!-- Auth screen -->
     <string name="auth_watch_together">Watch together</string>
-    <string name="auth_hero_title">Press play together, miles apart.</string>
-    <string name="auth_hero_body">Shared rooms for YouTube, movies, and streams with synced playback, live auto-fading chat, voice notes, and calls.</string>
+    <string name="auth_live_pill">SYNC READY</string>
+    <string name="auth_eyebrow">PRIVATE WATCH ROOMS · WEB &amp; ANDROID</string>
+    <string name="auth_hero_title">Watch together, locked to the frame.</string>
+    <string name="auth_hero_body">Frosted screening rooms for YouTube, movies, and streams with frame sync, auto-ducking voice channels, and live overlay chat.</string>
     <string name="auth_feat_sync_title">Frame-synced playback</string>
-    <string name="auth_feat_sync_sub">Stays in step automatically</string>
+    <string name="auth_feat_sync_sub">Stays locked in real time</string>
     <string name="auth_feat_link_title">Any video link</string>
-    <string name="auth_feat_link_sub">YouTube, HLS, MP4, WebM</string>
+    <string name="auth_feat_link_sub">YouTube, HLS, MP4, library</string>
     <string name="auth_feat_voice_title">Voice &amp; live overlay</string>
-    <string name="auth_feat_voice_sub">Calls, voice notes, auto-fading chat</string>
-    <string name="auth_footer_note">Your rooms, library, and voice stay synced between phone and desktop.</string>
+    <string name="auth_feat_voice_sub">Smart ducking, notes, floating chat</string>
+    <string name="auth_footer_note">Your rooms, saved library, and voice stay synced between Android, TV, and desktop.</string>
+    <string name="auth_preview_room">ROOM · 4F8K2A</string>
+    <string name="auth_preview_locked">0MS LOCKED</string>
+    <string name="auth_preview_chat_sender">Noor</string>
+    <string name="auth_preview_chat_msg">Ready for the next scene!</string>
+    <string name="auth_preview_voice">Voice · Ducking active</string>
+    <string name="auth_err_no_activity">Could not attach Google Sign-In to the current screen. Please reopen the app and try again.</string>
+    <string name="auth_err_missing_config">Google Sign-In configuration is missing for this build.</string>
+    <string name="auth_err_no_account">No Google account found on this device. Add one in device Settings and try again.</string>
+    <string name="auth_err_provider_unavailable">Google Play Services or Credential Manager is unavailable on this device. Check Play Services updates and try again.</string>
+    <string name="auth_err_failed">Google Sign-In did not complete. Please try again.</string>
 
     <!-- Lobby screen -->
     <string name="lobby_subtitle">Screening rooms</string>
@@ -215,4 +227,7 @@
     <string name="voice_connected_bar">Voice Connected</string>
     <string name="voice_channel_active">Voice active</string>
     <string name="cd_os_keyboard">System keyboard</string>
+    <string name="cd_close_settings">Close settings</string>
+    <string name="settings_account_signed_in">Signed in · Cloud synced</string>
+    <string name="settings_guest_preview">Pre-login preferences</string>
 </resources>
