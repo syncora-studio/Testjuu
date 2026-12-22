@@ -438,12 +438,13 @@ jobs:
       contents: read
       pages: write
       id-token: write
+      actions: read
     concurrency:
       group: "pages-production"
       cancel-in-progress: false
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_second.outputs.page_url }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -548,21 +549,43 @@ jobs:
           PY
 
       - name: Upload /web artifact
+        id: upload_pages
         uses: actions/upload-pages-artifact@v5
         with:
+          name: github-pages
           path: ./web
+
+      - name: Wait for artifact indexing
+        run: sleep 10
 
       - name: Deploy to GitHub Pages
         id: deployment
+        continue-on-error: true
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages
+
+      - name: Retry Deploy to GitHub Pages (if artifact API lagged)
+        id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 20
+
+      - name: Deploy to GitHub Pages (Retry)
+        id: deployment_second
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages
 
       - name: Write Pages deployment summary
         if: always()
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url || steps.deployment_second.outputs.page_url }}
         run: |
           {
             echo "### Desktop Web (GitHub Pages)"
             echo "- Status: **${{ job.status }}**"
-            if [ -n "${{ steps.deployment.outputs.page_url }}" ]; then
-              echo "- URL: ${{ steps.deployment.outputs.page_url }}"
+            if [ -n "$PAGE_URL" ]; then
+              echo "- URL: $PAGE_URL"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
