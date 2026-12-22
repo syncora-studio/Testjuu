@@ -95,6 +95,16 @@ const BLOCKED_AD_HOSTS = [
   "clarity.ms",
   "newrelic.com",
   "nr-data.net",
+  "propellerclick.com", "popunder.net", "magsrv.com", "tsyndicate.com", "realsrv.com",
+  "effectivegatecpm.com", "profitablecpmrate.com", "topcreativeformat.com",
+  "onclickalgo.com", "onclkds.com", "onclickmax.com", "onclicksuper.com", "onclickperformance.com",
+  "oclasrv.com", "deloton.com", "ouo.io", "ouo.press", "bc.vc", "adf.ly", "linkvertise.com", "shorte.st",
+  "ad-maven.com", "alwingulla.com", "upskittyan.com", "richpush.co", "evadav.com", "galaksion.com",
+  "bidgear.com", "adcash.com", "trafficstars.com", "trafficforce.com", "plugrush.com",
+  "zeroredirect.com", "directrev.com", "dtscout.com", "acscdn.com", "dolohen.com",
+  "intentiq.com", "id5-sync.com", "liadm.com", "bluekai.com", "demdex.net", "krxd.net",
+  "yandexadexchange.net", "an.yandex.ru", "mc.yandex.ru", "ads.yahoo.com",
+  "stripchat.com", "chaturbate.com", "bongacams.com", "bet365.com", "1xbet.com", "melbet.com", "mostbet.com"
 ];
 
 // --- App State ---
@@ -1926,13 +1936,49 @@ function syncBrowserShieldUi() {
 
 const WEB_BROWSER_HOME_URL = "https://www.google.com/?hl=en";
 let browserHlsInstance = null;
+let selectedSearchEngine = "google";
 
-function resolveWebBrowserUrl(raw) {
+const SEARCH_ENGINE_HINTS = {
+  google: "Search Google or paste YouTube, Vimeo, HLS, MP4...",
+  youtube: "Search YouTube videos & streams...",
+  archive: "Search Archive.org open films...",
+  vimeo: "Search Vimeo HD films...",
+  direct: "Paste direct HLS (.m3u8), MP4, WebM, or embed link...",
+};
+
+function resolveWebBrowserUrl(raw, engine = selectedSearchEngine) {
   const trimmed = String(raw || "").trim();
-  if (!trimmed) return WEB_BROWSER_HOME_URL;
+  if (!trimmed) return "";
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   if (trimmed.includes(".") && !trimmed.includes(" ")) return `https://${trimmed}`;
-  return `https://www.google.com/search?hl=en&q=${encodeURIComponent(trimmed)}`;
+  const q = encodeURIComponent(trimmed);
+  if (engine === "youtube") return `https://www.youtube.com/results?search_query=${q}`;
+  if (engine === "archive") return `https://archive.org/search?query=${q}`;
+  if (engine === "vimeo") return `https://vimeo.com/search?q=${q}`;
+  return `https://www.google.com/search?hl=en&q=${q}`;
+}
+
+function showBrowserStartHome() {
+  destroyBrowserHls();
+  const empty = $("browser-empty");
+  const frame = $("browser-frame");
+  const video = $("browser-video-preview");
+  const input = $("browser-url-input");
+  const extLink = $("browser-external-link");
+  if (video) {
+    video.pause();
+    video.src = "";
+    video.classList.add("hidden");
+  }
+  if (frame) {
+    frame.src = "about:blank";
+    frame.classList.add("hidden");
+  }
+  if (empty) empty.classList.remove("hidden");
+  if (input) input.value = "";
+  if (extLink) extLink.href = WEB_BROWSER_HOME_URL;
+  setBrowserDetectedMedia(null);
+  showErrorBox("browser-error", "");
 }
 
 function extractEmbeddableVideo(target) {
@@ -1940,12 +1986,26 @@ function extractEmbeddableVideo(target) {
   if (vimeoMatch) return { provider: "VIMEO", embedUrl: `https://player.vimeo.com/video/${vimeoMatch[1]}`, label: `Vimeo · ${vimeoMatch[1]}` };
   const dmMatch = target.match(/dailymotion\.com\/video\/([a-zA-Z0-9]+)/i) || target.match(/dai\.ly\/([a-zA-Z0-9]+)/i);
   if (dmMatch) return { provider: "DAILYMOTION", embedUrl: `https://www.dailymotion.com/embed/video/${dmMatch[1]}`, label: `Dailymotion · ${dmMatch[1]}` };
+  const streamableMatch = target.match(/streamable\.com\/(?:e\/)?([a-zA-Z0-9]+)/i);
+  if (streamableMatch) return { provider: "STREAMABLE", embedUrl: `https://streamable.com/e/${streamableMatch[1]}`, label: `Streamable · ${streamableMatch[1]}` };
+  const okMatch = target.match(/ok\.ru\/video(?:embed)?\/(\d+)/i);
+  if (okMatch) return { provider: "OK.RU", embedUrl: `https://ok.ru/videoembed/${okMatch[1]}`, label: `OK.ru · ${okMatch[1]}` };
+  const archiveMatch = target.match(/archive\.org\/details\/([^/?#]+)/i);
+  if (archiveMatch && archiveMatch[1].toLowerCase() !== "movies") {
+    return { provider: "ARCHIVE", embedUrl: `https://archive.org/embed/${archiveMatch[1]}`, label: `Archive · ${archiveMatch[1]}` };
+  }
+  const twitchClipMatch = target.match(/clips\.twitch\.tv\/([a-zA-Z0-9_-]+)/i);
+  if (twitchClipMatch) {
+    return { provider: "TWITCH", embedUrl: `https://clips.twitch.tv/embed?clip=${twitchClipMatch[1]}&parent=${location.hostname}`, label: `Twitch Clip` };
+  }
   return null;
 }
 
-function isFrameBlockedHost(host) {
+function isFrameBlockedHost(host, fullUrl = "") {
   const blocked = ["google.com", "www.google.com", "youtube.com", "www.youtube.com", "m.youtube.com", "tiktok.com", "www.tiktok.com", "instagram.com", "www.instagram.com", "facebook.com", "www.facebook.com"];
-  return blocked.some((h) => host === h || host.endsWith(`.${h}`));
+  if (blocked.some((h) => host === h || host.endsWith(`.${h}`))) return true;
+  if ((host === "vimeo.com" || host === "www.vimeo.com") && fullUrl.includes("/search")) return true;
+  return false;
 }
 
 function setBrowserDetectedMedia(parsed) {
@@ -2025,6 +2085,14 @@ function navigateWebBrowser(rawInput, pushHistory = true) {
 
   if (isYoutube || isDirectVideo || isHls) {
     setBrowserDetectedMedia(parsed);
+  } else if (embedOther) {
+    setBrowserDetectedMedia({
+      normalizedUrl: target,
+      type: embedOther.provider,
+      mediaType: "DIRECT",
+      youtubeId: "",
+      suggestedTitle: embedOther.label,
+    });
   } else {
     setBrowserDetectedMedia(null);
   }
@@ -2062,15 +2130,15 @@ function navigateWebBrowser(rawInput, pushHistory = true) {
     video.classList.add("hidden");
     frame.src = embedOther.embedUrl;
     frame.classList.remove("hidden");
-  } else if (isFrameBlockedHost(host) && frame && video) {
-    // Sites like google.com block iframe embedding in desktop browsers — show clean Open ↗ guidance instead of a blank frame
+  } else if (isFrameBlockedHost(host, target) && frame && video) {
     video.pause();
     video.src = "";
     video.classList.add("hidden");
     frame.classList.add("hidden");
     frame.src = "about:blank";
     empty?.classList.remove("hidden");
-    showToast("Opened link below — tap Open ↗ for full Google tab");
+    window.open(target, "_blank", "noopener,noreferrer");
+    showToast("Opened in browser tab (site blocks web iframes)");
   } else if (frame && video) {
     empty?.classList.add("hidden");
     video.pause();
@@ -2081,18 +2149,46 @@ function navigateWebBrowser(rawInput, pushHistory = true) {
   }
 }
 
-$("browser-go-btn")?.addEventListener("click", () => navigateWebBrowser($("browser-url-input")?.value || WEB_BROWSER_HOME_URL));
-$("browser-home-btn")?.addEventListener("click", () => navigateWebBrowser(WEB_BROWSER_HOME_URL));
+document.querySelectorAll(".engine-pill").forEach((pill) => {
+  pill.addEventListener("click", () => {
+    selectedSearchEngine = pill.dataset.engine || "google";
+    document.querySelectorAll(".engine-pill").forEach((p) => p.classList.toggle("active", p === pill));
+    const startInput = $("browser-start-input");
+    if (startInput) startInput.placeholder = SEARCH_ENGINE_HINTS[selectedSearchEngine] || SEARCH_ENGINE_HINTS.google;
+  });
+});
+
+$("browser-start-form")?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const q = $("browser-start-input")?.value || "";
+  if (!q.trim()) return;
+  navigateWebBrowser(resolveWebBrowserUrl(q, selectedSearchEngine));
+});
+
+$("browser-go-btn")?.addEventListener("click", () => {
+  const val = $("browser-url-input")?.value || "";
+  if (!val.trim()) {
+    showBrowserStartHome();
+    return;
+  }
+  navigateWebBrowser(val);
+});
+$("browser-home-btn")?.addEventListener("click", () => showBrowserStartHome());
 $("browser-url-input")?.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
     e.preventDefault();
-    navigateWebBrowser($("browser-url-input")?.value || WEB_BROWSER_HOME_URL);
+    const val = $("browser-url-input")?.value || "";
+    if (!val.trim()) showBrowserStartHome();
+    else navigateWebBrowser(val);
   }
 });
 $("browser-back-btn")?.addEventListener("click", () => {
   if (webBrowserHistory.length > 1) {
     webBrowserHistory.pop();
     navigateWebBrowser(webBrowserHistory[webBrowserHistory.length - 1], false);
+  } else {
+    webBrowserHistory.length = 0;
+    showBrowserStartHome();
   }
 });
 $("browser-shield-btn")?.addEventListener("click", () => {
@@ -4810,12 +4906,32 @@ function applyVersionMetadata(meta, isInitial) {
   if (buildKey && buildKey !== loadedWebBuildKey && buildKey !== dismissedWebBuildKey) {
     const banner = $("update-banner");
     const text = $("update-banner-text");
-    if (text) {
-      text.textContent = buildNum > 0
-        ? `New update v${versionLabel} (#${buildNum}) is live`
-        : `New update v${versionLabel} is live`;
-    }
+    const label = buildNum > 0
+      ? `Update v${versionLabel} (#${buildNum}) ready`
+      : `Update v${versionLabel} ready`;
+    const inActiveRoom = Boolean($("room-view") && !$("room-view").classList.contains("hidden"));
+    if (text) text.textContent = inActiveRoom ? label : `${label} — refreshing...`;
     banner?.classList.remove("hidden");
+
+    if (!inActiveRoom && !window.__syncoraAutoReloadTimer) {
+      let left = 5;
+      window.__syncoraAutoReloadTimer = setInterval(async () => {
+        left -= 1;
+        if (left > 0) {
+          if (text) text.textContent = `${label} — refreshing in ${left}s`;
+          return;
+        }
+        clearInterval(window.__syncoraAutoReloadTimer);
+        window.__syncoraAutoReloadTimer = null;
+        try {
+          if ("caches" in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map((k) => caches.delete(k)));
+          }
+        } catch {}
+        location.reload();
+      }, 1000);
+    }
   }
 }
 
@@ -4830,10 +4946,24 @@ async function pollVersionFeed(isInitial = false) {
   }
 }
 
-$("update-reload-btn")?.addEventListener("click", () => {
+$("update-reload-btn")?.addEventListener("click", async () => {
+  if (window.__syncoraAutoReloadTimer) {
+    clearInterval(window.__syncoraAutoReloadTimer);
+    window.__syncoraAutoReloadTimer = null;
+  }
+  try {
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+  } catch {}
   location.reload();
 });
 $("update-dismiss-btn")?.addEventListener("click", () => {
+  if (window.__syncoraAutoReloadTimer) {
+    clearInterval(window.__syncoraAutoReloadTimer);
+    window.__syncoraAutoReloadTimer = null;
+  }
   dismissedWebBuildKey = latestSeenBuildKey;
   $("update-banner")?.classList.add("hidden");
 });
@@ -4841,7 +4971,8 @@ $("update-dismiss-btn")?.addEventListener("click", () => {
 pollVersionFeed(true);
 setInterval(() => {
   if (!document.hidden) pollVersionFeed(false);
-}, 5 * 60 * 1000);
+}, 60 * 1000);
+window.addEventListener("focus", () => pollVersionFeed(false));
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) pollVersionFeed(false);
 });

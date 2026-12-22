@@ -1,6 +1,9 @@
 package com.example.ui.browser
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.os.Message
 import android.view.View
@@ -15,6 +18,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -22,7 +26,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,36 +38,45 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -85,6 +97,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -95,128 +108,17 @@ import com.example.R
 import com.example.auth.findActivity
 import com.example.data.MediaSourceType
 import com.example.data.MediaUrlParser
-import com.example.data.ParsedMedia
 import com.example.ui.components.tvFocusHalo
 import com.example.ui.theme.DiscordGreen
 import com.example.ui.theme.MonoMicroLabel
+import kotlinx.coroutines.delay
 import java.io.ByteArrayInputStream
 import java.net.URLEncoder
-import java.util.Locale
 
-private const val BROWSER_HOME_URL = "https://www.google.com/?hl=en"
+private const val SYNCORA_HOME_URI = "syncora://home"
+private const val GOOGLE_HOME_URL = "https://www.google.com/?hl=en"
 
-private data class QuickSite(
-    val label: String,
-    val url: String
-)
-
-private val QUICK_SITES = listOf(
-    QuickSite("Google", BROWSER_HOME_URL),
-    QuickSite("YouTube", "https://m.youtube.com"),
-    QuickSite("Archive", "https://archive.org/details/movies"),
-    QuickSite("Sintel", "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4")
-)
-
-private const val COSMETIC_AD_SHIELD_JS = """
-(function(){
-  if(window.__syncoraShieldApplied)return;
-  window.__syncoraShieldApplied=true;
-  var style=document.createElement('style');
-  style.id='syncora-ad-shield';
-  style.textContent=[
-    'ins.adsbygoogle',
-    '[id^="div-gpt-ad"]',
-    '[id^="google_ads_iframe"]',
-    'iframe[src*="doubleclick.net"]',
-    'iframe[src*="googlesyndication.com"]',
-    'iframe[src*="exoclick.com"]',
-    'iframe[src*="adsterra.com"]',
-    'iframe[src*="popads"]',
-    '[class*="taboola"]',
-    '[class*="outbrain"]',
-    '[class*="ad-banner"]',
-    '[class*="ad-container"]',
-    '[data-ad-slot]',
-    '.ad-overlay',
-    '.popunder'
-  ].join(',')+'{display:none!important;visibility:hidden!important;height:0!important;max-height:0!important;pointer-events:none!important;}';
-  (document.head||document.documentElement).appendChild(style);
-  var origOpen=window.open;
-  window.open=function(u,t,f){
-    try{
-      if(!u)return null;
-      var s=String(u).toLowerCase();
-      if(/doubleclick|googlesyndication|popads|popcash|propellerads|adsterra|exoclick|clickadu|juicyads|trafficjunky|hilltopads|monetag/.test(s)){
-        return null;
-      }
-      if(s.startsWith('http://')||s.startsWith('https://')){
-        window.location.href=u;
-        return window;
-      }
-    }catch(e){}
-    return origOpen?origOpen.call(window,u,t,f):null;
-  };
-})();
-"""
-
-private const val MEDIA_PROBE_JS = """
-(function(){
-  if(window.__syncoraProbeBound)return;
-  window.__syncoraProbeBound=true;
-  var last='';
-  function send(u){
-    if(!u||typeof u!=='string')return;
-    u=u.trim();
-    if(u.indexOf('http')!==0||u.indexOf('blob:')===0||u===last)return;
-    last=u;
-    try{
-      if(window.SyncoraMediaBridge){
-        window.SyncoraMediaBridge.onMediaFound(u, document.title||'');
-      }
-    }catch(e){}
-  }
-  function scan(){
-    try{
-      var og=document.querySelector('meta[property="og:video:secure_url"],meta[property="og:video:url"],meta[property="og:video"]');
-      if(og&&og.content)send(og.content);
-      var vids=document.querySelectorAll('video');
-      for(var i=0;i<vids.length;i++){
-        var v=vids[i];
-        var src=v.currentSrc||v.src||'';
-        if(src)send(src);
-        var sources=v.querySelectorAll('source');
-        for(var j=0;j<sources.length;j++){
-          if(sources[j].src)send(sources[j].src);
-        }
-      }
-      var lds=document.querySelectorAll('script[type="application/ld+json"]');
-      for(var k=0;k<lds.length;k++){
-        var t=lds[k].textContent||'';
-        var m=t.match(/"contentUrl"\s*:\s*"(https?:[^"]+)"/i);
-        if(m&&m[1])send(m[1]);
-      }
-    }catch(e){}
-  }
-  document.addEventListener('play',function(e){
-    var v=e.target;
-    if(v&&v.tagName==='VIDEO'){
-      var src=v.currentSrc||v.src||'';
-      if(src)send(src);
-      else scan();
-    }
-  },true);
-  var pending=false;
-  var mo=new MutationObserver(function(){
-    if(pending)return;
-    pending=true;
-    setTimeout(function(){pending=false;scan();},900);
-  });
-  if(document.body)mo.observe(document.body,{childList:true,subtree:true});
-  scan();
-  setTimeout(scan,1500);
-})();
-"""
-
+@OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun MediaBrowserScreen(
@@ -231,21 +133,32 @@ fun MediaBrowserScreen(
     val focusManager = LocalFocusManager.current
     val currentAdShield by rememberUpdatedState(adShieldEnabled)
 
-    var addressText by remember { mutableStateOf(BROWSER_HOME_URL) }
-    var currentUrl by remember { mutableStateOf(BROWSER_HOME_URL) }
-    var currentPageTitle by remember { mutableStateOf("Google") }
+    var showStartPage by remember { mutableStateOf(true) }
+    var addressText by remember { mutableStateOf("") }
+    var currentUrl by remember { mutableStateOf(GOOGLE_HOME_URL) }
+    var currentPageTitle by remember { mutableStateOf("Syncora Search") }
     var loadProgress by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(false) }
     var canGoBack by remember { mutableStateOf(false) }
-    var canGoForward by remember { mutableStateOf(false) }
-    var blockedCount by remember { mutableIntStateOf(0) }
-    var detectedMedia by remember { mutableStateOf<ParsedMedia?>(null) }
+    var blockedAdsCount by remember { mutableIntStateOf(0) }
+    var blockedRedirectsCount by remember { mutableIntStateOf(0) }
+    var blockedRedirectBanner by remember { mutableStateOf<String?>(null) }
+    var showStreamsSheet by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
-    var lastDetectedMs by remember { mutableLongStateOf(0L) }
 
-    // Dedicated fullscreen video custom view state (fixes players where fullscreen didn't respond)
+    val detectedStreams = remember { mutableStateListOf<DetectedStream>() }
+    val recentUrls = remember { mutableStateListOf<String>() }
+
     var fullscreenView by remember { mutableStateOf<View?>(null) }
     var fullscreenCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
+
+    // Auto-hide blocked redirect toast after 4s
+    LaunchedEffect(blockedRedirectBanner) {
+        if (blockedRedirectBanner != null) {
+            delay(4000L)
+            blockedRedirectBanner = null
+        }
+    }
 
     val setImmersiveBars: (Boolean) -> Unit = { immersive ->
         val window = context.findActivity()?.window
@@ -267,60 +180,71 @@ fun MediaBrowserScreen(
         setImmersiveBars(false)
     }
 
+    val addDetectedStream: (String, String, String) -> Unit = { rawUrl, title, sourceTag ->
+        val cleanUrl = rawUrl.trim()
+        if (cleanUrl.startsWith("http", ignoreCase = true) && !MediaUrlParser.isVideoNoiseOrAd(cleanUrl)) {
+            val parsed = MediaUrlParser.detectSupportedPageMedia(cleanUrl, title)
+                ?: if (MediaUrlParser.isDirectVideoStreamUrl(cleanUrl) || MediaUrlParser.isKnownVideoEmbedUrl(cleanUrl)) {
+                    MediaUrlParser.parse(cleanUrl, title).getOrNull()
+                } else null
+            if (parsed != null) {
+                val existingIdx = detectedStreams.indexOfFirst { it.media.normalizedUrl == parsed.normalizedUrl }
+                if (existingIdx < 0) {
+                    val host = runCatching { parsed.normalizedUrl.toUri().host.orEmpty().removePrefix("www.") }.getOrDefault("")
+                    val stream = DetectedStream(
+                        media = parsed,
+                        quality = MediaUrlParser.inferQualityBadge(parsed.normalizedUrl, parsed.type),
+                        host = host,
+                        sourceTag = sourceTag,
+                        score = MediaUrlParser.scoreMediaCandidate(parsed.normalizedUrl, parsed.type)
+                    )
+                    detectedStreams.add(stream)
+                    detectedStreams.sortByDescending { it.score }
+                    if (detectedStreams.size > 16) {
+                        detectedStreams.removeAt(detectedStreams.lastIndex)
+                    }
+                }
+            }
+        }
+    }
+
+    val resetStreamsForNewPage: (String, String) -> Unit = { url, title ->
+        detectedStreams.clear()
+        val direct = MediaUrlParser.detectSupportedPageMedia(url, title)
+        if (direct != null) {
+            addDetectedStream(direct.normalizedUrl, direct.suggestedTitle, "PAGE")
+        }
+    }
+
     val navigateTo: (String) -> Unit = { rawInput ->
-        val target = resolveBrowserInput(rawInput)
-        if (target.isNotEmpty()) {
+        val trimmed = rawInput.trim()
+        if (trimmed.equals(SYNCORA_HOME_URI, ignoreCase = true) || trimmed.isEmpty()) {
             focusManager.clearFocus()
+            showStartPage = true
+            addressText = ""
+            isLoading = false
+        } else {
+            val target = resolveBrowserInput(trimmed)
+            focusManager.clearFocus()
+            showStartPage = false
             addressText = target
             currentUrl = target
-            detectedMedia = MediaUrlParser.detectSupportedPageMedia(target, currentPageTitle)
+            if (target.startsWith("http", ignoreCase = true) && !target.contains("google.com/search")) {
+                recentUrls.remove(target)
+                recentUrls.add(0, target)
+                if (recentUrls.size > 8) recentUrls.removeAt(recentUrls.lastIndex)
+            }
+            resetStreamsForNewPage(target, currentPageTitle)
             webViewRef?.loadUrl(target)
         }
     }
 
-    val refreshNavState: (WebView?) -> Unit = { view ->
-        canGoBack = view?.canGoBack() == true
-        canGoForward = view?.canGoForward() == true
-    }
-
-    val updateDetectedFromUrl: (String, String) -> Unit = { url, title ->
-        val found = MediaUrlParser.detectSupportedPageMedia(url, title)
-        if (found != null) {
-            detectedMedia = found
-        } else if (url.startsWith("http", ignoreCase = true) && !MediaUrlParser.isDirectVideoStreamUrl(url)) {
-            val isSameHostYoutube = detectedMedia?.type == MediaSourceType.YOUTUBE &&
-                MediaUrlParser.extractYoutubeId(url) != null
-            if (!isSameHostYoutube) {
-                detectedMedia = null
-            }
-        }
-    }
-
-    val reportDetectedCandidate: (String, String) -> Unit = { candidateUrl, title ->
-        val now = System.currentTimeMillis()
-        if (now - lastDetectedMs >= 650L && MediaUrlParser.extractYoutubeId(currentUrl) == null) {
-            val candidate = MediaUrlParser.detectSupportedPageMedia(candidateUrl, title)
-                ?: if (candidateUrl.startsWith("http", ignoreCase = true) &&
-                    !candidateUrl.contains("googlevideo.com", ignoreCase = true) &&
-                    !MediaUrlParser.isBlockedAdRequest(
-                        runCatching { android.net.Uri.parse(candidateUrl).host.orEmpty() }.getOrDefault(""),
-                        candidateUrl
-                    )
-                ) {
-                    MediaUrlParser.parse(candidateUrl, title).getOrNull()
-                } else null
-            if (candidate != null) {
-                lastDetectedMs = now
-                detectedMedia = candidate
-            }
-        }
-    }
-
-    BackHandler(enabled = fullscreenView != null || canGoBack) {
-        if (fullscreenView != null) {
-            exitFullscreen()
-        } else {
-            webViewRef?.goBack()
+    BackHandler(enabled = fullscreenView != null || !showStartPage) {
+        when {
+            fullscreenView != null -> exitFullscreen()
+            showStreamsSheet -> showStreamsSheet = false
+            webViewRef?.canGoBack() == true -> webViewRef?.goBack()
+            else -> showStartPage = true
         }
     }
 
@@ -342,9 +266,7 @@ fun MediaBrowserScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            if (fullscreenView != null) {
-                setImmersiveBars(false)
-            }
+            if (fullscreenView != null) setImmersiveBars(false)
             webViewRef?.apply {
                 stopLoading()
                 removeJavascriptInterface("SyncoraMediaBridge")
@@ -356,210 +278,164 @@ fun MediaBrowserScreen(
         }
     }
 
+    val totalBlocked = blockedAdsCount + blockedRedirectsCount
+    val bestStream = detectedStreams.firstOrNull()
+
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Compact brushed-silver address bar
+            // Sleek slim single-row floating address bar
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(22.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    IconButton(
+                        onClick = {
+                            if (showStartPage) return@IconButton
+                            if (webViewRef?.canGoBack() == true) {
+                                webViewRef?.goBack()
+                            } else {
+                                showStartPage = true
+                                addressText = ""
+                            }
+                        },
+                        enabled = !showStartPage,
+                        modifier = Modifier
+                            .tvFocusHalo(CircleShape)
+                            .testTag("browser_back_button")
                     ) {
-                        IconButton(
-                            onClick = { webViewRef?.goBack() },
-                            enabled = canGoBack,
-                            modifier = Modifier
-                                .tvFocusHalo(CircleShape)
-                                .testTag("browser_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = stringResource(R.string.browser_cd_back),
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = { navigateTo(BROWSER_HOME_URL) },
-                            modifier = Modifier
-                                .tvFocusHalo(CircleShape)
-                                .testTag("browser_home_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Home,
-                                contentDescription = "Home",
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                        OutlinedTextField(
-                            value = addressText,
-                            onValueChange = { addressText = it.take(1000) },
-                            placeholder = {
-                                Text(
-                                    text = stringResource(R.string.browser_url_hint),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodySmall.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            shape = CircleShape,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Uri,
-                                imeAction = ImeAction.Go
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onGo = { navigateTo(addressText) }
-                            ),
-                            trailingIcon = {
-                                if (addressText.isNotEmpty()) {
-                                    IconButton(
-                                        onClick = { addressText = "" },
-                                        modifier = Modifier.testTag("browser_clear_url")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Close,
-                                            contentDescription = stringResource(R.string.cd_dismiss_error),
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                            },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("browser_url_input")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = stringResource(R.string.browser_cd_back),
+                            modifier = Modifier.size(19.dp)
                         )
-                        IconButton(
-                            onClick = { webViewRef?.reload() },
-                            modifier = Modifier
-                                .tvFocusHalo(CircleShape)
-                                .testTag("browser_reload_button")
+                    }
+
+                    IconButton(
+                        onClick = { navigateTo(SYNCORA_HOME_URI) },
+                        modifier = Modifier
+                            .tvFocusHalo(CircleShape)
+                            .testTag("browser_home_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Home,
+                            contentDescription = "Home",
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = addressText,
+                        onValueChange = { addressText = it.take(1000) },
+                        placeholder = {
+                            Text(
+                                text = "Search or enter URL",
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        leadingIcon = if (!showStartPage && currentUrl.startsWith("https://")) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Outlined.Lock,
+                                    contentDescription = null,
+                                    tint = DiscordGreen,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        } else null,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        shape = CircleShape,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Go
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onGo = { navigateTo(addressText) }
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("browser_url_input")
+                    )
+
+                    // Compact Shield badge button (shows live blocked ads + redirects count)
+                    Surface(
+                        color = if (adShieldEnabled) DiscordGreen.copy(alpha = 0.14f)
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = CircleShape,
+                        border = BorderStroke(
+                            1.dp,
+                            if (adShieldEnabled) DiscordGreen.copy(alpha = 0.5f)
+                            else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable { onToggleAdShield(!adShieldEnabled) }
+                            .testTag("browser_shield_toggle")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Refresh,
-                                contentDescription = stringResource(R.string.browser_cd_reload),
-                                modifier = Modifier.size(19.dp)
+                                imageVector = Icons.Outlined.Shield,
+                                contentDescription = if (adShieldEnabled) "Shield on" else "Shield off",
+                                tint = if (adShieldEnabled) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
                             )
+                            if (totalBlocked > 0) {
+                                Text(
+                                    text = if (totalBlocked > 99) "99+" else "$totalBlocked",
+                                    style = MonoMicroLabel,
+                                    color = if (adShieldEnabled) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
 
-                    // Quick sites + Ad Shield + Forward row
-                    Row(
+                    IconButton(
+                        onClick = {
+                            if (!showStartPage) {
+                                if (isLoading) webViewRef?.stopLoading() else webViewRef?.reload()
+                            }
+                        },
+                        enabled = !showStartPage,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .tvFocusHalo(CircleShape)
+                            .testTag("browser_reload_button")
                     ) {
-                        Surface(
-                            color = if (adShieldEnabled) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            shape = CircleShape,
-                            border = BorderStroke(
-                                1.dp,
-                                if (adShieldEnabled) DiscordGreen.copy(alpha = 0.5f)
-                                else MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .tvFocusHalo(CircleShape)
-                                .clip(CircleShape)
-                                .clickable { onToggleAdShield(!adShieldEnabled) }
-                                .testTag("browser_shield_toggle")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Shield,
-                                    contentDescription = null,
-                                    tint = if (adShieldEnabled) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = if (adShieldEnabled && blockedCount > 0) {
-                                        stringResource(R.string.browser_shield_blocked, blockedCount)
-                                    } else {
-                                        stringResource(
-                                            if (adShieldEnabled) R.string.browser_shield_on
-                                            else R.string.browser_shield_off
-                                        )
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (adShieldEnabled) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-
-                        if (canGoForward) {
-                            IconButton(
-                                onClick = { webViewRef?.goForward() },
-                                modifier = Modifier
-                                    .tvFocusHalo(CircleShape)
-                                    .testTag("browser_forward_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                                    contentDescription = stringResource(R.string.browser_cd_forward),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        QUICK_SITES.forEach { site ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                shape = CircleShape,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .tvFocusHalo(CircleShape)
-                                    .clip(CircleShape)
-                                    .clickable { navigateTo(site.url) }
-                                    .testTag("browser_quick_${site.label.lowercase(Locale.ROOT)}")
-                            ) {
-                                Text(
-                                    text = site.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                )
-                            }
-                        }
+                        Icon(
+                            imageVector = if (isLoading) Icons.Outlined.Close else Icons.Outlined.Refresh,
+                            contentDescription = stringResource(R.string.browser_cd_reload),
+                            modifier = Modifier.size(19.dp)
+                        )
                     }
                 }
             }
 
-            if (isLoading && loadProgress in 1..99) {
+            if (!showStartPage && isLoading && loadProgress in 1..99) {
                 LinearProgressIndicator(
                     progress = { loadProgress / 100f },
                     color = MaterialTheme.colorScheme.primary,
@@ -570,7 +446,7 @@ fun MediaBrowserScreen(
                 )
             }
 
-            // Browser Viewport + Floating "Watch with friends" bar
+            // Viewport: WebView stays mounted (for instant resume/back) beneath the Start Page
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -598,7 +474,6 @@ fun MediaBrowserScreen(
                                 javaScriptCanOpenWindowsAutomatically = false
                                 cacheMode = WebSettings.LOAD_DEFAULT
                                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                                // Clean mobile Chrome User-Agent without WebView "; wv" token
                                 userAgentString = userAgentString
                                     .replace("; wv", "")
                                     .replace(Regex("""Version/\d+\.\d+\s*"""), "")
@@ -613,14 +488,26 @@ fun MediaBrowserScreen(
                             addJavascriptInterface(
                                 object {
                                     @JavascriptInterface
-                                    fun onMediaFound(url: String?, title: String?) {
+                                    fun onMediaFound(url: String?, title: String?, tag: String?) {
                                         val safeUrl = url.orEmpty().trim()
                                         if (safeUrl.isNotEmpty()) {
                                             post {
-                                                reportDetectedCandidate(
+                                                addDetectedStream(
                                                     safeUrl,
-                                                    title.orEmpty().ifBlank { currentPageTitle }
+                                                    title.orEmpty().ifBlank { currentPageTitle },
+                                                    tag.orEmpty().ifBlank { "NET" }
                                                 )
+                                            }
+                                        }
+                                    }
+
+                                    @JavascriptInterface
+                                    fun onRedirectBlocked(url: String?) {
+                                        post {
+                                            blockedRedirectsCount += 1
+                                            val safe = url.orEmpty().trim()
+                                            if (safe.startsWith("http", true) && !MediaUrlParser.isRedirectTrapUrl(safe)) {
+                                                blockedRedirectBanner = safe
                                             }
                                         }
                                     }
@@ -638,7 +525,11 @@ fun MediaBrowserScreen(
                                     val clean = title.orEmpty().trim()
                                     if (clean.isNotEmpty()) {
                                         currentPageTitle = clean
-                                        updateDetectedFromUrl(view?.url.orEmpty(), clean)
+                                        val u = view?.url.orEmpty()
+                                        if (u.startsWith("http", true)) {
+                                            val direct = MediaUrlParser.detectSupportedPageMedia(u, clean)
+                                            if (direct != null) addDetectedStream(direct.normalizedUrl, direct.suggestedTitle, "PAGE")
+                                        }
                                     }
                                 }
 
@@ -663,30 +554,55 @@ fun MediaBrowserScreen(
                                     isUserGesture: Boolean,
                                     resultMsg: Message?
                                 ): Boolean {
-                                    // Route legitimate _blank video links into the same WebView instead of dropping them
+                                    // Strict anti-popunder: never allow ad popups to hijack the browser tab
+                                    if (!currentAdShield) {
+                                        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                                        val temp = WebView(ctx).apply {
+                                            webViewClient = object : WebViewClient() {
+                                                override fun shouldOverrideUrlLoading(w: WebView?, req: WebResourceRequest?): Boolean {
+                                                    req?.url?.toString()?.takeIf { it.startsWith("http", true) }?.let { view?.loadUrl(it) }
+                                                    destroy()
+                                                    return true
+                                                }
+                                            }
+                                        }
+                                        transport.webView = temp
+                                        resultMsg.sendToTarget()
+                                        return true
+                                    }
+                                    val hitTest = view?.hitTestResult
+                                    val isRealLinkTap = hitTest?.type == WebView.HitTestResult.SRC_ANCHOR_TYPE ||
+                                        hitTest?.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+                                    if (!isUserGesture || !isRealLinkTap) {
+                                        blockedRedirectsCount += 1
+                                        return false
+                                    }
                                     val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
-                                    val tempWebView = WebView(ctx).apply {
+                                    val pageBaseDomain = MediaUrlParser.registrableDomain(runCatching { currentUrl.toUri().host.orEmpty() }.getOrDefault(""))
+                                    val temp = WebView(ctx).apply {
                                         webViewClient = object : WebViewClient() {
-                                            override fun shouldOverrideUrlLoading(
-                                                w: WebView?,
-                                                req: WebResourceRequest?
-                                            ): Boolean {
+                                            override fun shouldOverrideUrlLoading(w: WebView?, req: WebResourceRequest?): Boolean {
                                                 val targetUrl = req?.url?.toString().orEmpty()
-                                                val host = req?.url?.host.orEmpty()
-                                                val path = req?.url?.path.orEmpty()
-                                                if (targetUrl.startsWith("http", ignoreCase = true) &&
-                                                    !(currentAdShield && MediaUrlParser.isBlockedAdRequest(host, path))
-                                                ) {
+                                                val targetHost = req?.url?.host.orEmpty()
+                                                val targetDomain = MediaUrlParser.registrableDomain(targetHost)
+                                                val blocked = MediaUrlParser.isRedirectTrapUrl(targetUrl) ||
+                                                    MediaUrlParser.isBlockedAdRequest(targetHost, req?.url?.encodedQuery.orEmpty())
+                                                if (blocked) {
+                                                    view?.post { blockedRedirectsCount += 1 }
+                                                } else if (targetDomain == pageBaseDomain || MediaUrlParser.isKnownVideoEmbedUrl(targetUrl)) {
                                                     view?.loadUrl(targetUrl)
-                                                } else if (currentAdShield) {
-                                                    view?.post { blockedCount += 1 }
+                                                } else {
+                                                    view?.post {
+                                                        blockedRedirectsCount += 1
+                                                        blockedRedirectBanner = targetUrl
+                                                    }
                                                 }
                                                 destroy()
                                                 return true
                                             }
                                         }
                                     }
-                                    transport.webView = tempWebView
+                                    transport.webView = temp
                                     resultMsg.sendToTarget()
                                     return true
                                 }
@@ -698,15 +614,35 @@ fun MediaBrowserScreen(
                                     request: WebResourceRequest?
                                 ): Boolean {
                                     val targetUri = request?.url ?: return false
-                                    val scheme = targetUri.scheme?.lowercase(Locale.ROOT).orEmpty()
+                                    val targetStr = targetUri.toString()
+                                    val scheme = targetUri.scheme?.lowercase().orEmpty()
+                                    // Never let ad scripts bounce users out to Play Store / Telegram / intent:// apps
                                     if (scheme != "http" && scheme != "https") {
+                                        blockedRedirectsCount += 1
                                         return true
                                     }
+                                    if (!currentAdShield) return false
+
                                     val host = targetUri.host.orEmpty()
-                                    val path = targetUri.path.orEmpty()
-                                    if (currentAdShield && MediaUrlParser.isBlockedAdRequest(host, path)) {
-                                        view?.post { blockedCount += 1 }
+                                    val pathAndQuery = targetUri.encodedPath.orEmpty() + "?" + targetUri.encodedQuery.orEmpty()
+                                    if (MediaUrlParser.isRedirectTrapUrl(targetStr) ||
+                                        MediaUrlParser.isBlockedAdRequest(host, pathAndQuery)
+                                    ) {
+                                        view?.post { blockedRedirectsCount += 1 }
                                         return true
+                                    }
+                                    // Block automatic cross-domain main-frame hijacks (no user tap!)
+                                    if (request.isForMainFrame && !request.hasGesture()) {
+                                        val curHost = runCatching { currentUrl.toUri().host.orEmpty() }.getOrDefault("")
+                                        if (curHost.isNotEmpty() &&
+                                            MediaUrlParser.registrableDomain(host) != MediaUrlParser.registrableDomain(curHost)
+                                        ) {
+                                            view?.post {
+                                                blockedRedirectsCount += 1
+                                                blockedRedirectBanner = targetStr
+                                            }
+                                            return true
+                                        }
                                     }
                                     return false
                                 }
@@ -716,20 +652,43 @@ fun MediaBrowserScreen(
                                     request: WebResourceRequest?
                                 ): WebResourceResponse? {
                                     val reqUri = request?.url ?: return super.shouldInterceptRequest(view, request)
-                                    val host = reqUri.host.orEmpty()
-                                    val path = reqUri.path.orEmpty()
-                                    if (currentAdShield && MediaUrlParser.isBlockedAdRequest(host, path)) {
-                                        view?.post { blockedCount += 1 }
-                                        return WebResourceResponse(
-                                            "text/plain",
-                                            "utf-8",
-                                            ByteArrayInputStream(ByteArray(0))
-                                        )
-                                    }
                                     val reqUrlStr = reqUri.toString()
-                                    if (MediaUrlParser.isDirectVideoStreamUrl(reqUrlStr)) {
+                                    val host = reqUri.host.orEmpty()
+                                    val pathAndQuery = reqUri.encodedPath.orEmpty() + "?" + reqUri.encodedQuery.orEmpty()
+
+                                    // Bait-safe null-route responses so anti-adblock checks pass cleanly
+                                    if (currentAdShield && MediaUrlParser.isBlockedAdRequest(host, pathAndQuery)) {
+                                        view?.post { blockedAdsCount += 1 }
+                                        return when {
+                                            MediaUrlParser.isAdScriptUrl(reqUrlStr) -> WebResourceResponse(
+                                                "application/javascript",
+                                                "utf-8",
+                                                ByteArrayInputStream("/*syncora*/".toByteArray())
+                                            )
+                                            MediaUrlParser.isAdCssUrl(reqUrlStr) -> WebResourceResponse(
+                                                "text/css",
+                                                "utf-8",
+                                                ByteArrayInputStream(ByteArray(0))
+                                            )
+                                            MediaUrlParser.isTrackingPixelUrl(reqUrlStr) -> WebResourceResponse(
+                                                "image/gif",
+                                                "binary",
+                                                ByteArrayInputStream(TRANSPARENT_GIF_BYTES)
+                                            )
+                                            else -> WebResourceResponse(
+                                                "text/plain",
+                                                "utf-8",
+                                                ByteArrayInputStream(ByteArray(0))
+                                            )
+                                        }
+                                    }
+
+                                    // Deep network stream sniffing (HLS, DASH, MP4, WebM, embeds)
+                                    if (MediaUrlParser.isDirectVideoStreamUrl(reqUrlStr) ||
+                                        MediaUrlParser.isKnownVideoEmbedUrl(reqUrlStr)
+                                    ) {
                                         view?.post {
-                                            reportDetectedCandidate(reqUrlStr, currentPageTitle)
+                                            addDetectedStream(reqUrlStr, currentPageTitle, "NET")
                                         }
                                     }
                                     return super.shouldInterceptRequest(view, request)
@@ -737,12 +696,16 @@ fun MediaBrowserScreen(
 
                                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                     val safeUrl = url.orEmpty()
-                                    if (safeUrl.isNotEmpty()) {
+                                    if (safeUrl.startsWith("http", true)) {
                                         currentUrl = safeUrl
                                         addressText = safeUrl
-                                        updateDetectedFromUrl(safeUrl, currentPageTitle)
+                                        resetStreamsForNewPage(safeUrl, currentPageTitle)
                                     }
-                                    refreshNavState(view)
+                                    canGoBack = view?.canGoBack() == true
+                                    if (currentAdShield) {
+                                        view?.evaluateJavascript(ANTI_ADBLOCK_AND_REDIRECT_JS, null)
+                                    }
+                                    view?.evaluateJavascript(DEEP_MEDIA_SNIFFER_JS, null)
                                 }
 
                                 override fun doUpdateVisitedHistory(
@@ -751,12 +714,13 @@ fun MediaBrowserScreen(
                                     isReload: Boolean
                                 ) {
                                     val safeUrl = url.orEmpty()
-                                    if (safeUrl.isNotEmpty()) {
+                                    if (safeUrl.startsWith("http", true)) {
                                         currentUrl = safeUrl
                                         addressText = safeUrl
-                                        updateDetectedFromUrl(safeUrl, view?.title.orEmpty())
+                                        val direct = MediaUrlParser.detectSupportedPageMedia(safeUrl, view?.title.orEmpty())
+                                        if (direct != null) addDetectedStream(direct.normalizedUrl, direct.suggestedTitle, "PAGE")
                                     }
-                                    refreshNavState(view)
+                                    canGoBack = view?.canGoBack() == true
                                 }
 
                                 override fun onPageFinished(view: WebView?, url: String?) {
@@ -765,45 +729,106 @@ fun MediaBrowserScreen(
                                     val safeUrl = url.orEmpty()
                                     val title = view?.title.orEmpty()
                                     if (title.isNotBlank()) currentPageTitle = title
-                                    updateDetectedFromUrl(safeUrl, title)
-                                    refreshNavState(view)
-                                    if (currentAdShield) {
-                                        view?.evaluateJavascript(COSMETIC_AD_SHIELD_JS, null)
+                                    if (safeUrl.startsWith("http", true)) {
+                                        val direct = MediaUrlParser.detectSupportedPageMedia(safeUrl, title)
+                                        if (direct != null) addDetectedStream(direct.normalizedUrl, direct.suggestedTitle, "PAGE")
                                     }
-                                    view?.evaluateJavascript(MEDIA_PROBE_JS, null)
+                                    canGoBack = view?.canGoBack() == true
+                                    if (currentAdShield) {
+                                        view?.evaluateJavascript(ANTI_ADBLOCK_AND_REDIRECT_JS, null)
+                                    }
+                                    view?.evaluateJavascript(DEEP_MEDIA_SNIFFER_JS, null)
                                 }
                             }
 
                             webViewRef = this
-                            loadUrl(BROWSER_HOME_URL)
                         }
                     },
-                    update = { view ->
-                        webViewRef = view
-                    },
+                    update = { webViewRef = it },
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Floating brushed-silver "Watch with friends" bar when a video is detected
-                val media = detectedMedia
+                // Beautiful Search-Engine Home overlay
+                if (showStartPage) {
+                    BrowserStartPage(
+                        adShieldEnabled = adShieldEnabled,
+                        blockedAds = blockedAdsCount,
+                        blockedRedirects = blockedRedirectsCount,
+                        recentUrls = recentUrls,
+                        onNavigate = navigateTo
+                    )
+                }
+
+                // Subtle blocked-redirect toast with optional Allow
+                val blockedTarget = blockedRedirectBanner
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = media != null && fullscreenView == null,
+                    visible = blockedTarget != null && !showStartPage && fullscreenView == null,
+                    enter = fadeIn() + slideInVertically(initialOffsetY = { -it }),
+                    exit = fadeOut() + slideOutVertically(targetOffsetY = { -it }),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    if (blockedTarget != null) {
+                        val blockedHost = runCatching { blockedTarget.toUri().host.orEmpty() }.getOrDefault("site")
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f),
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            tonalElevation = 4.dp
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Shield,
+                                    contentDescription = null,
+                                    tint = DiscordGreen,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Blocked redirect · $blockedHost",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                TextButton(
+                                    onClick = {
+                                        val allowUrl = blockedTarget
+                                        blockedRedirectBanner = null
+                                        navigateTo(allowUrl)
+                                    }
+                                ) {
+                                    Text("Allow")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Floating BrowserHere-style detected video pill + stream count
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !showStartPage && bestStream != null && fullscreenView == null,
                     enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
                     exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 12.dp, vertical = 14.dp)
                 ) {
-                    if (media != null) {
-                        val posterUrl = if (media.type == MediaSourceType.YOUTUBE && media.youtubeId.isNotBlank()) {
-                            MediaUrlParser.youtubeThumbnailUrl(media.youtubeId).orEmpty()
+                    if (bestStream != null) {
+                        val posterUrl = if (bestStream.media.type == MediaSourceType.YOUTUBE && bestStream.media.youtubeId.isNotBlank()) {
+                            MediaUrlParser.youtubeThumbnailUrl(bestStream.media.youtubeId).orEmpty()
                         } else ""
 
                         Surface(
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                            shape = RoundedCornerShape(20.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-                            tonalElevation = 6.dp,
+                            shape = RoundedCornerShape(22.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)),
+                            tonalElevation = 8.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("browser_detected_banner")
@@ -811,25 +836,57 @@ fun MediaBrowserScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                // Expand full detected list (like BrowserHere/1DM sniffer)
+                                Surface(
+                                    color = DiscordGreen.copy(alpha = 0.14f),
+                                    shape = CircleShape,
+                                    border = BorderStroke(1.dp, DiscordGreen.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(CircleShape)
+                                        .clickable { showStreamsSheet = true }
+                                        .testTag("browser_streams_list_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.VideoLibrary,
+                                            contentDescription = "Detected videos",
+                                            tint = DiscordGreen,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "${detectedStreams.size}",
+                                            style = MonoMicroLabel,
+                                            color = DiscordGreen
+                                        )
+                                    }
+                                }
+
                                 Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { showStreamsSheet = true },
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(
-                                            text = media.type.wire,
+                                            text = bestStream.quality,
                                             style = MonoMicroLabel,
                                             color = DiscordGreen
                                         )
                                         Text(
-                                            text = stringResource(R.string.browser_video_detected),
+                                            text = bestStream.host.ifBlank { bestStream.sourceTag },
                                             style = MonoMicroLabel,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
@@ -837,7 +894,7 @@ fun MediaBrowserScreen(
                                         )
                                     }
                                     Text(
-                                        text = media.suggestedTitle,
+                                        text = bestStream.media.suggestedTitle,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface,
@@ -849,8 +906,8 @@ fun MediaBrowserScreen(
                                 Button(
                                     onClick = {
                                         onWatchWithFriends(
-                                            media.suggestedTitle.take(80),
-                                            media.normalizedUrl,
+                                            bestStream.media.suggestedTitle.take(80),
+                                            bestStream.media.normalizedUrl,
                                             posterUrl
                                         )
                                     },
@@ -863,7 +920,6 @@ fun MediaBrowserScreen(
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                                     modifier = Modifier
                                         .height(48.dp)
-                                        .tvFocusHalo(CircleShape)
                                         .testTag("browser_watch_with_friends_button")
                                 ) {
                                     if (busy) {
@@ -885,6 +941,123 @@ fun MediaBrowserScreen(
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1
                                         )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Detected Streams Picker Sheet (BrowserHere / 1DM style)
+        if (showStreamsSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showStreamsSheet = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp)
+                        .padding(bottom = 26.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Detected streams (${detectedStreams.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Ranked by quality",
+                            style = MonoMicroLabel,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(detectedStreams, key = { it.media.normalizedUrl }) { stream ->
+                            val posterUrl = if (stream.media.type == MediaSourceType.YOUTUBE && stream.media.youtubeId.isNotBlank()) {
+                                MediaUrlParser.youtubeThumbnailUrl(stream.media.youtubeId).orEmpty()
+                            } else ""
+
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Surface(
+                                        color = DiscordGreen.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Text(
+                                            text = stream.quality,
+                                            style = MonoMicroLabel,
+                                            color = DiscordGreen,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                        )
+                                    }
+
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stream.media.suggestedTitle,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${stream.host} · ${stream.sourceTag}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    IconButton(
+                                        onClick = {
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            cm?.setPrimaryClip(ClipData.newPlainText("Stream URL", stream.media.normalizedUrl))
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.ContentCopy,
+                                            contentDescription = "Copy stream link",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            showStreamsSheet = false
+                                            onWatchWithFriends(
+                                                stream.media.suggestedTitle.take(80),
+                                                stream.media.normalizedUrl,
+                                                posterUrl
+                                            )
+                                        },
+                                        shape = CircleShape,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(48.dp)
+                                    ) {
+                                        Text("Watch")
                                     }
                                 }
                             }
@@ -937,7 +1110,7 @@ fun MediaBrowserScreen(
 
 private fun resolveBrowserInput(raw: String): String {
     val trimmed = raw.trim()
-    if (trimmed.isEmpty()) return BROWSER_HOME_URL
+    if (trimmed.isEmpty()) return GOOGLE_HOME_URL
     if (trimmed.startsWith("http://", ignoreCase = true) ||
         trimmed.startsWith("https://", ignoreCase = true)
     ) {

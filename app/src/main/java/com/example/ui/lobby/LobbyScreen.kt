@@ -163,7 +163,7 @@ fun LobbyScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && isOnline) {
                 val now = System.currentTimeMillis()
-                if (now - lastUpdateCheckMs > 5 * 60 * 1000L) {
+                if (now - lastUpdateCheckMs > 2 * 60 * 1000L) {
                     retryTick += 1
                 }
             }
@@ -173,11 +173,15 @@ fun LobbyScreen(
     }
 
     LaunchedEffect(isOnline, retryTick) {
-        if (isOnline) {
+        if (!isOnline) return@LaunchedEffect
+        while (true) {
             lastUpdateCheckMs = System.currentTimeMillis()
             val found = AppUpdateChecker.checkForUpdate()
             val foundKey = found?.let { "${it.version}#${it.buildNumber}" }
-            availableUpdate = if (foundKey != null && foundKey != dismissedUpdateKey) found else null
+            if (foundKey != null && foundKey != dismissedUpdateKey) {
+                availableUpdate = found
+            }
+            kotlinx.coroutines.delay(2 * 60 * 1000L)
         }
     }
 
