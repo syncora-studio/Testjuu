@@ -34,6 +34,11 @@ data class UserProfile(
     val lastRoomCode: String = "",
     val bio: String = "",
     val friendCode: String = "",
+    val username: String = "",
+    val tiktok: String = "",
+    val youtube: String = "",
+    val instagram: String = "",
+    val profileCompleted: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -46,6 +51,10 @@ data class FriendCodeEntry(
     val displayName: String = "",
     val photoUrl: String = "",
     val bio: String = "",
+    val username: String = "",
+    val tiktok: String = "",
+    val youtube: String = "",
+    val instagram: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -58,6 +67,10 @@ data class FriendRecord(
     val displayName: String = "",
     val photoUrl: String = "",
     val bio: String = "",
+    val username: String = "",
+    val tiktok: String = "",
+    val youtube: String = "",
+    val instagram: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

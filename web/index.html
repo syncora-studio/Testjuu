@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#151619" />
-  <meta name="referrer" content="no-referrer" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Syncora — Watch Together</title>
   <link rel="stylesheet" href="./styles/base.css" />
   <link rel="stylesheet" href="./styles/mobile.css" />
@@ -74,7 +74,7 @@
       </div>
       <div class="cinema-poster-wrap">
         <div class="cinema-poster">
-          <img class="cinema-poster-art" src="./assets/film-afterglow.svg" alt="Illustrated sunset over a coastal mountain range" fetchpriority="high" />
+          <img class="cinema-poster-art" src="./assets/friends-movie-night-1400.webp" srcset="./assets/friends-movie-night-760.webp 760w, ./assets/friends-movie-night-1400.webp 1400w" sizes="(max-width: 700px) 100vw, 56vw" alt="Friends watching a movie together at night" fetchpriority="high" />
           <div class="poster-title"><small>SYNCORA</small><strong>Simple screening rooms</strong></div>
           <div class="poster-progress"><i></i></div>
         </div>
@@ -251,23 +251,26 @@
       <section id="lobby-browse-pane" class="lobby-pane hidden">
         <div class="browser-shell">
           <div class="browser-bar">
-            <button id="browser-back-btn" class="btn-ghost btn-compact" type="button" title="Previous site">←</button>
-            <input id="browser-url-input" class="browser-url-input" type="text" maxlength="1000" placeholder="Paste video URL or browse a site (YouTube, HLS, MP4)..." aria-label="Browser URL or video link" />
+            <button id="browser-back-btn" class="btn-ghost btn-compact" type="button" title="Back" aria-label="Back">←</button>
+            <button id="browser-home-btn" class="btn-ghost btn-compact" type="button" title="Google Home" aria-label="Google Home">Home</button>
+            <input id="browser-url-input" class="browser-url-input" type="text" maxlength="1000" value="https://www.google.com/?hl=en" placeholder="Search Google or paste YouTube, Vimeo, Dailymotion, HLS, MP4..." aria-label="Browser URL or search" />
             <button id="browser-go-btn" class="btn-outline btn-compact" type="button">Go</button>
+            <a id="browser-external-link" class="btn-ghost btn-compact" href="https://www.google.com/?hl=en" target="_blank" rel="noopener noreferrer" title="Open current site in browser tab">Open ↗</a>
             <button id="browser-shield-btn" class="btn-shield active" type="button" title="Block known ad hosts and tracking params where supported">
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
               <span id="browser-shield-label">Shield on</span>
             </button>
           </div>
           <div class="browser-quick-row">
+            <button class="btn-ghost btn-compact browser-quick-chip" data-browse-url="https://www.google.com/?hl=en" type="button">Google</button>
+            <button class="btn-ghost btn-compact browser-quick-chip" data-browse-url="https://www.youtube.com/watch?v=fO9e9jnhYK8" type="button">YouTube Live</button>
             <button class="btn-ghost btn-compact browser-quick-chip" data-browse-url="https://archive.org/details/movies" type="button">Archive.org</button>
             <button class="btn-ghost btn-compact browser-quick-chip" data-browse-url="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4" type="button">Sintel (MP4)</button>
             <button class="btn-ghost btn-compact browser-quick-chip" data-browse-url="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4" type="button">Big Buck Bunny</button>
-            <button class="btn-ghost btn-compact browser-quick-chip" data-browse-url="https://www.youtube.com/watch?v=fO9e9jnhYK8" type="button">NASA Live (YouTube)</button>
           </div>
 
           <div id="browser-detected-bar" class="browser-detected-bar hidden" aria-live="polite">
-            <img id="browser-detected-thumb" class="browser-detected-thumb hidden" alt="" />
+            <img id="browser-detected-thumb" class="browser-detected-thumb hidden" alt="" loading="lazy" decoding="async" />
             <div class="browser-detected-meta">
               <span id="browser-detected-type" class="meta-mono">YOUTUBE</span>
               <strong id="browser-detected-title">Supported video detected</strong>
@@ -277,10 +280,15 @@
 
           <div class="browser-stage">
             <div id="browser-empty" class="browser-empty">
-              <p>Browse video sites or paste any YouTube, HLS (.m3u8), or MP4 link. Syncora detects supported videos and shows <strong>Watch with friends</strong>.</p>
-              <small>Note: Some sites block embedded iframes in web browsers. The Android app includes a full WebView browser with built-in Ad Shield.</small>
+              <strong>Start browsing from Google or paste any video link</strong>
+              <p>Supports YouTube, Vimeo, Dailymotion, HLS (.m3u8), MP4, and WebM. Detected videos unlock <strong>Watch with friends</strong> immediately.</p>
+              <small>Google &amp; some video sites block web iframes for security — click <strong>Open ↗</strong> to browse in a full tab, or use the Android app for the built-in Chrome-style WebView browser with Ad Shield.</small>
+              <div class="browser-empty-actions">
+                <a class="btn-solid btn-compact" href="https://www.google.com/?hl=en" target="_blank" rel="noopener noreferrer">Open Google ↗</a>
+                <a class="btn-outline btn-compact" href="https://www.youtube.com" target="_blank" rel="noopener noreferrer">Open YouTube ↗</a>
+              </div>
             </div>
-            <iframe id="browser-frame" class="browser-frame hidden" title="Syncora video browser" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer"></iframe>
+            <iframe id="browser-frame" class="browser-frame hidden" title="Syncora video browser" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
             <video id="browser-video-preview" class="browser-video-preview hidden" controls playsinline referrerpolicy="no-referrer"></video>
           </div>
           <div id="browser-error" class="error-box hidden"></div>
@@ -723,20 +731,46 @@
 
   <!-- PROFILE MODAL -->
   <div id="profile-modal" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <div>
-        <h3>Your profile</h3>
-        <span class="modal-sub">Identity &amp; personal friend code synced with Android.</span>
+    <div class="modal-card modal-profile">
+      <div class="profile-modal-head">
+        <div id="profile-avatar-preview" class="avatar avatar-lg">G</div>
+        <div>
+          <h3 id="profile-modal-title">Your profile</h3>
+          <span id="profile-modal-sub" class="modal-sub">Synced with Android · pick a photo, username &amp; socials.</span>
+        </div>
       </div>
-      <div class="friend-code-pill profile-code-box">
+      <div class="profile-avatar-row">
+        <div class="avatar-presets" role="group" aria-label="Choose avatar preset">
+          <button type="button" class="avatar-preset-btn preset-silver" data-preset="preset:silver" aria-label="Silver"></button>
+          <button type="button" class="avatar-preset-btn preset-aurora" data-preset="preset:aurora" aria-label="Aurora"></button>
+          <button type="button" class="avatar-preset-btn preset-cobalt" data-preset="preset:cobalt" aria-label="Cobalt"></button>
+          <button type="button" class="avatar-preset-btn preset-emerald" data-preset="preset:emerald" aria-label="Emerald"></button>
+          <button type="button" class="avatar-preset-btn preset-amber" data-preset="preset:amber" aria-label="Amber"></button>
+          <button type="button" class="avatar-preset-btn preset-slate" data-preset="preset:slate" aria-label="Slate"></button>
+        </div>
+        <label class="btn-outline btn-compact avatar-upload-label" for="profile-photo-file">
+          Upload photo
+          <input id="profile-photo-file" type="file" accept="image/*" hidden />
+        </label>
+      </div>
+      <div id="profile-code-wrap" class="friend-code-pill profile-code-box">
         <div>
           <span class="meta-label">Friend code</span>
           <strong id="profile-friend-code">------</strong>
         </div>
         <button id="profile-copy-code-btn" class="btn-outline btn-compact" type="button">Copy code</button>
       </div>
-      <input id="profile-name-input" type="text" maxlength="60" placeholder="Display name" />
-      <textarea id="profile-bio-input" maxlength="160" rows="3" placeholder="Bio (optional — what are you watching lately?)"></textarea>
+      <div class="profile-fields-grid">
+        <input id="profile-name-input" type="text" maxlength="60" placeholder="Display name *" />
+        <input id="profile-username-input" type="text" maxlength="30" placeholder="@username (optional)" />
+      </div>
+      <textarea id="profile-bio-input" maxlength="160" rows="2" placeholder="Bio (optional — what are you watching lately?)"></textarea>
+      <span class="meta-label">Social accounts (optional)</span>
+      <div class="profile-socials-grid">
+        <input id="profile-tiktok-input" type="text" maxlength="120" placeholder="TikTok @handle or URL" />
+        <input id="profile-youtube-input" type="text" maxlength="120" placeholder="YouTube @channel or URL" />
+        <input id="profile-instagram-input" type="text" maxlength="120" placeholder="Instagram @handle or URL" />
+      </div>
       <div id="profile-error" class="error-box hidden"></div>
       <div class="modal-actions">
         <button id="profile-cancel-btn" class="btn-ghost" type="button">Cancel</button>

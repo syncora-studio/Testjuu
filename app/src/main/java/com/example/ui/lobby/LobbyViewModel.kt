@@ -111,14 +111,48 @@ class LobbyViewModel(
         _errorBanner.value = null
     }
 
-    fun saveProfile(displayName: String, bio: String, onDone: (Result<Unit>) -> Unit = {}) {
+    fun saveProfile(
+        displayName: String,
+        bio: String,
+        username: String = "",
+        photoUrl: String? = null,
+        tiktok: String = "",
+        youtube: String = "",
+        instagram: String = "",
+        profileCompleted: Boolean = true,
+        onDone: (Result<Unit>) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            val res = repository.updateProfile(displayName, bio)
+            val res = repository.updateProfile(
+                displayName = displayName,
+                bio = bio,
+                username = username,
+                photoUrl = photoUrl,
+                tiktok = tiktok,
+                youtube = youtube,
+                instagram = instagram,
+                profileCompleted = profileCompleted
+            )
             res.onFailure { err ->
                 _errorBanner.value = extractFirestoreMessage(err, "Unable to save profile.")
             }
             onDone(res)
         }
+    }
+
+    fun markProfileOnboardingSkipped() {
+        val current = userProfile.value ?: return
+        val name = current.displayName.ifBlank { "Observer" }
+        saveProfile(
+            displayName = name,
+            bio = current.bio,
+            username = current.username,
+            photoUrl = current.photoUrl.ifBlank { null },
+            tiktok = current.tiktok,
+            youtube = current.youtube,
+            instagram = current.instagram,
+            profileCompleted = true
+        )
     }
 
     fun addFriendByCode(rawCode: String, onDone: (Result<FriendRecord>) -> Unit = {}) {

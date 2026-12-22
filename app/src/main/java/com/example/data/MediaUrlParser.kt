@@ -150,23 +150,84 @@ object MediaUrlParser {
         "adservice.google.com",
         "google-analytics.com",
         "googletagmanager.com",
+        "googletagservices.com",
+        "pagead2.googlesyndication.com",
         "imasdk.googleapis.com",
         "ads.youtube.com",
         "popads.net",
         "popcash.net",
         "propellerads.com",
         "exoclick.com",
+        "exosrv.com",
         "adsterra.com",
+        "highperformanceformat.com",
         "outbrain.com",
         "taboola.com",
         "clickadu.com",
         "trafficjunky.com",
-        "juicyads.com"
+        "juicyads.com",
+        "adnxs.com",
+        "criteo.com",
+        "criteo.net",
+        "pubmatic.com",
+        "rubiconproject.com",
+        "openx.net",
+        "casalemedia.com",
+        "mgid.com",
+        "revcontent.com",
+        "scorecardresearch.com",
+        "quantserve.com",
+        "advertising.com",
+        "moatads.com",
+        "amazon-adsystem.com",
+        "adroll.com",
+        "media.net",
+        "bidswitch.net",
+        "smartadserver.com",
+        "yieldmo.com",
+        "triplelift.com",
+        "sharethrough.com",
+        "indexww.com",
+        "adform.net",
+        "adcolony.com",
+        "applovin.com",
+        "unityads.unity3d.com",
+        "chartboost.com",
+        "inmobi.com",
+        "vungle.com",
+        "hilltopads.net",
+        "a-ads.com",
+        "admaven.com",
+        "monetag.com",
+        "pushwoosh.com",
+        "onesignal.com",
+        "hotjar.com",
+        "mixpanel.com",
+        "segment.io",
+        "amplitude.com",
+        "clarity.ms",
+        "newrelic.com",
+        "nr-data.net",
+        "bugsnag.com",
+        "syndication.realsrv.com",
+        "t.dtscout.com",
+        "track.adform.net"
+    )
+
+    private val blockedAdPathHints = listOf(
+        "/pagead/", "/adsbygoogle", "/doubleclick/", "/prebid", "/adserver/",
+        "/popunder", "/vast.xml", "/vpaid", "/adframe", "/banner_ad"
     )
 
     fun isBlockedAdHost(host: String): Boolean {
         val lower = host.lowercase(Locale.ROOT)
         return blockedAdHosts.any { lower == it || lower.endsWith(".$it") }
+    }
+
+    fun isBlockedAdRequest(host: String, path: String): Boolean {
+        if (host.isNotEmpty() && isBlockedAdHost(host)) return true
+        val lowerPath = path.lowercase(Locale.ROOT)
+        return blockedAdPathHints.any { lowerPath.contains(it) }
     }
 
     private val trackingParams = setOf(
@@ -209,20 +270,30 @@ object MediaUrlParser {
         if (scheme != "http" && scheme != "https") return false
         val host = uri.host ?: return false
         if (isBlockedAdHost(host)) return false
+        val lowerHost = host.lowercase(Locale.ROOT)
+        if (lowerHost.endsWith("googlevideo.com")) return false
         val pathLower = uri.path?.lowercase(Locale.ROOT).orEmpty()
+        val fullLower = trimmed.lowercase(Locale.ROOT)
         return pathLower.endsWith(".m3u8") ||
+            pathLower.endsWith(".mpd") ||
             pathLower.endsWith(".mp4") ||
             pathLower.endsWith(".webm") ||
             pathLower.endsWith(".mov") ||
-            trimmed.contains(".m3u8?", ignoreCase = true) ||
-            trimmed.contains(".mp4?", ignoreCase = true)
+            pathLower.endsWith(".m4v") ||
+            fullLower.contains(".m3u8?") ||
+            fullLower.contains(".mpd?") ||
+            fullLower.contains(".mp4?") ||
+            fullLower.contains(".webm?") ||
+            fullLower.contains("format=m3u8") ||
+            fullLower.contains("mime=video%2fmp4") ||
+            fullLower.contains("mime=video/mp4")
     }
 
     fun detectSupportedPageMedia(rawUrl: String, pageTitle: String = ""): ParsedMedia? {
         val trimmed = rawUrl.trim()
         if (trimmed.isEmpty()) return null
         val cleanTitle = pageTitle
-            .replace(Regex("""\s*[-|–]\s*YouTube\s*$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s*[-|–]\s*(YouTube|Vimeo|Dailymotion|Twitch|Google)\s*$""", RegexOption.IGNORE_CASE), "")
             .trim()
             .take(120)
         val ytId = extractYoutubeId(trimmed)

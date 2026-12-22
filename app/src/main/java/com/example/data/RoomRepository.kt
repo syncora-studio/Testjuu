@@ -139,14 +139,42 @@ class RoomRepository(private val db: FirebaseFirestore) {
         return code
     }
 
+    private fun sanitizeAvatar(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        if (trimmed.matches(Regex("^preset:[a-z]{3,16}$"))) return trimmed
+        if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+            return trimmed.take(500)
+        }
+        if (trimmed.length <= 140_000 &&
+            trimmed.matches(Regex("^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$"))
+        ) {
+            return trimmed
+        }
+        return ""
+    }
+
+    private fun sanitizeUsername(raw: String): String {
+        val cleaned = raw.trim().lowercase().removePrefix("@")
+            .filter { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '_' }
+            .take(30)
+        return if (cleaned.length >= 3) cleaned else ""
+    }
+
     private suspend fun syncFriendCodeEntry(
         uid: String,
         code: String,
         displayName: String,
         photoUrl: String,
-        bio: String
+        bio: String,
+        username: String = "",
+        tiktok: String = "",
+        youtube: String = "",
+        instagram: String = ""
     ) {
         if (!code.matches(Regex("^[A-Z0-9]{6,8}$"))) return
+        val safePhoto = sanitizeAvatar(photoUrl)
+        val safeUsername = sanitizeUsername(username)
         val codeRef = db.collection("friendCodes").document(code)
         val snap = codeRef.get().await()
         if (snap.exists()) {
@@ -154,8 +182,12 @@ class RoomRepository(private val db: FirebaseFirestore) {
                 codeRef.update(
                     mapOf(
                         "displayName" to displayName.take(60),
-                        "photoUrl" to photoUrl.take(500),
+                        "photoUrl" to safePhoto,
                         "bio" to bio.take(160),
+                        "username" to safeUsername,
+                        "tiktok" to tiktok.trim().take(120),
+                        "youtube" to youtube.trim().take(120),
+                        "instagram" to instagram.trim().take(120),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
@@ -166,8 +198,12 @@ class RoomRepository(private val db: FirebaseFirestore) {
                     "userId" to uid,
                     "code" to code,
                     "displayName" to displayName.take(60),
-                    "photoUrl" to photoUrl.take(500),
+                    "photoUrl" to safePhoto,
                     "bio" to bio.take(160),
+                    "username" to safeUsername,
+                    "tiktok" to tiktok.trim().take(120),
+                    "youtube" to youtube.trim().take(120),
+                    "instagram" to instagram.trim().take(120),
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -183,11 +219,16 @@ class RoomRepository(private val db: FirebaseFirestore) {
             path = ref.path
             val snap = ref.get().await()
             val authName = currentDisplayName()
-            val safePhoto = currentPhotoUrl()
+            val authPhoto = currentPhotoUrl()
             val cleanRoomCode = lastRoomCode?.let(::normalizeRoomCode)?.takeIf { it.length == 6 }
             if (snap.exists()) {
                 val existingName = snap.getString("displayName")?.trim()?.takeIf { it.isNotEmpty() }?.take(60) ?: authName
                 val existingBio = snap.getString("bio")?.trim()?.take(160).orEmpty()
+                val existingPhoto = sanitizeAvatar(snap.getString("photoUrl").orEmpty()).ifEmpty { sanitizeAvatar(authPhoto) }
+                val existingUsername = sanitizeUsername(snap.getString("username").orEmpty())
+                val existingTiktok = snap.getString("tiktok").orEmpty().trim().take(120)
+                val existingYoutube = snap.getString("youtube").orEmpty().trim().take(120)
+                val existingInstagram = snap.getString("instagram").orEmpty().trim().take(120)
                 val existingCode = normalizeFriendCode(snap.getString("friendCode").orEmpty())
                 val resolvedCode = if (existingCode.matches(Regex("^[A-Z0-9]{6,8}$"))) {
                     existingCode
@@ -196,27 +237,38 @@ class RoomRepository(private val db: FirebaseFirestore) {
                 }
                 val updates = mutableMapOf<String, Any>(
                     "displayName" to existingName,
-                    "photoUrl" to safePhoto,
+                    "photoUrl" to existingPhoto,
                     "friendCode" to resolvedCode,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 if (cleanRoomCode != null) updates["lastRoomCode"] = cleanRoomCode
                 ref.update(updates).await()
-                runCatching { syncFriendCodeEntry(uid, resolvedCode, existingName, safePhoto, existingBio) }
+                runCatching {
+                    syncFriendCodeEntry(
+                        uid, resolvedCode, existingName, existingPhoto, existingBio,
+                        existingUsername, existingTiktok, existingYoutube, existingInstagram
+                    )
+                }
             } else {
                 val friendCode = allocateUniqueFriendCode()
+                val safeAuthPhoto = sanitizeAvatar(authPhoto)
                 val payload = mutableMapOf<String, Any>(
                     "userId" to uid,
                     "displayName" to authName,
-                    "photoUrl" to safePhoto,
+                    "photoUrl" to safeAuthPhoto,
                     "bio" to "",
                     "friendCode" to friendCode,
+                    "username" to "",
+                    "tiktok" to "",
+                    "youtube" to "",
+                    "instagram" to "",
+                    "profileCompleted" to false,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 if (cleanRoomCode != null) payload["lastRoomCode"] = cleanRoomCode
                 ref.set(payload).await()
-                runCatching { syncFriendCodeEntry(uid, friendCode, authName, safePhoto, "") }
+                runCatching { syncFriendCodeEntry(uid, friendCode, authName, safeAuthPhoto, "") }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -227,7 +279,16 @@ class RoomRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun updateProfile(displayName: String, bio: String): Result<Unit> {
+    suspend fun updateProfile(
+        displayName: String,
+        bio: String,
+        username: String = "",
+        photoUrl: String? = null,
+        tiktok: String = "",
+        youtube: String = "",
+        instagram: String = "",
+        profileCompleted: Boolean = true
+    ): Result<Unit> {
         var path = "users/unknown"
         return try {
             val uid = requireUserId()
@@ -236,10 +297,19 @@ class RoomRepository(private val db: FirebaseFirestore) {
                 return Result.failure(IllegalArgumentException("Display name cannot be empty."))
             }
             val safeBio = bio.trim().take(160)
-            val safePhoto = currentPhotoUrl()
+            val safeUsername = sanitizeUsername(username)
+            val safeTiktok = tiktok.trim().take(120)
+            val safeYoutube = youtube.trim().take(120)
+            val safeInstagram = instagram.trim().take(120)
             val ref = db.collection("users").document(uid)
             path = ref.path
             val snap = ref.get().await()
+            val existingPhoto = sanitizeAvatar(snap.getString("photoUrl").orEmpty())
+            val safePhoto = when {
+                photoUrl != null -> sanitizeAvatar(photoUrl)
+                existingPhoto.isNotEmpty() -> existingPhoto
+                else -> sanitizeAvatar(currentPhotoUrl())
+            }
             val existingCode = normalizeFriendCode(snap.getString("friendCode").orEmpty())
             val resolvedCode = if (existingCode.matches(Regex("^[A-Z0-9]{6,8}$"))) {
                 existingCode
@@ -252,6 +322,11 @@ class RoomRepository(private val db: FirebaseFirestore) {
                         "displayName" to safeName,
                         "bio" to safeBio,
                         "photoUrl" to safePhoto,
+                        "username" to safeUsername,
+                        "tiktok" to safeTiktok,
+                        "youtube" to safeYoutube,
+                        "instagram" to safeInstagram,
+                        "profileCompleted" to profileCompleted,
                         "friendCode" to resolvedCode,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -263,13 +338,21 @@ class RoomRepository(private val db: FirebaseFirestore) {
                         "displayName" to safeName,
                         "bio" to safeBio,
                         "photoUrl" to safePhoto,
+                        "username" to safeUsername,
+                        "tiktok" to safeTiktok,
+                        "youtube" to safeYoutube,
+                        "instagram" to safeInstagram,
+                        "profileCompleted" to profileCompleted,
                         "friendCode" to resolvedCode,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
             }
-            syncFriendCodeEntry(uid, resolvedCode, safeName, safePhoto, safeBio)
+            syncFriendCodeEntry(
+                uid, resolvedCode, safeName, safePhoto, safeBio,
+                safeUsername, safeTiktok, safeYoutube, safeInstagram
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -313,8 +396,12 @@ class RoomRepository(private val db: FirebaseFirestore) {
                 return Result.failure(IllegalArgumentException("Cannot add yourself as a friend."))
             }
             val friendName = codeSnap.getString("displayName")?.trim()?.ifBlank { "Observer" }?.take(60) ?: "Observer"
-            val friendPhoto = codeSnap.getString("photoUrl").orEmpty().take(500)
+            val friendPhoto = sanitizeAvatar(codeSnap.getString("photoUrl").orEmpty())
             val friendBio = codeSnap.getString("bio").orEmpty().take(160)
+            val friendUsername = sanitizeUsername(codeSnap.getString("username").orEmpty())
+            val friendTiktok = codeSnap.getString("tiktok").orEmpty().trim().take(120)
+            val friendYoutube = codeSnap.getString("youtube").orEmpty().trim().take(120)
+            val friendInstagram = codeSnap.getString("instagram").orEmpty().trim().take(120)
 
             val friendRef = db.collection("users").document(uid).collection("friends").document(targetUid)
             path = friendRef.path
@@ -326,6 +413,10 @@ class RoomRepository(private val db: FirebaseFirestore) {
                         "displayName" to friendName,
                         "photoUrl" to friendPhoto,
                         "bio" to friendBio,
+                        "username" to friendUsername,
+                        "tiktok" to friendTiktok,
+                        "youtube" to friendYoutube,
+                        "instagram" to friendInstagram,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
@@ -337,6 +428,10 @@ class RoomRepository(private val db: FirebaseFirestore) {
                         "displayName" to friendName,
                         "photoUrl" to friendPhoto,
                         "bio" to friendBio,
+                        "username" to friendUsername,
+                        "tiktok" to friendTiktok,
+                        "youtube" to friendYoutube,
+                        "instagram" to friendInstagram,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -348,7 +443,11 @@ class RoomRepository(private val db: FirebaseFirestore) {
                     friendCode = code,
                     displayName = friendName,
                     photoUrl = friendPhoto,
-                    bio = friendBio
+                    bio = friendBio,
+                    username = friendUsername,
+                    tiktok = friendTiktok,
+                    youtube = friendYoutube,
+                    instagram = friendInstagram
                 )
             )
         } catch (e: CancellationException) {

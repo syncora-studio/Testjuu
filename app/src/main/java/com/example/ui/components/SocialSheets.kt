@@ -1,12 +1,19 @@
 package com.example.ui.components
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,16 +26,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.PersonAddAlt1
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,22 +47,27 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -60,6 +76,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.FriendRecord
@@ -69,28 +86,79 @@ import com.example.data.formatTimecode
 import com.example.ui.theme.MonoMicroLabel
 import com.example.ui.theme.MonoReadoutLarge
 import com.example.ui.theme.MonoReadoutSmall
+import kotlinx.coroutines.launch
 
 @Composable
 fun ProfileDialog(
     profile: UserProfile?,
     fallbackName: String,
     fallbackPhotoUrl: String?,
+    isOnboardingMode: Boolean = false,
     onDismiss: () -> Unit,
-    onSave: (displayName: String, bio: String, onDone: (Result<Unit>) -> Unit) -> Unit
+    onSave: (
+        displayName: String,
+        bio: String,
+        username: String,
+        photoUrl: String?,
+        tiktok: String,
+        youtube: String,
+        instagram: String,
+        profileCompleted: Boolean,
+        onDone: (Result<Unit>) -> Unit
+    ) -> Unit
 ) {
     BackHandler(onBack = onDismiss)
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
+
     var nameInput by remember(profile?.displayName, fallbackName) {
         mutableStateOf(profile?.displayName?.ifBlank { null } ?: fallbackName)
+    }
+    var usernameInput by remember(profile?.username) {
+        mutableStateOf(profile?.username.orEmpty())
     }
     var bioInput by remember(profile?.bio) {
         mutableStateOf(profile?.bio.orEmpty())
     }
+    var selectedPhoto by remember(profile?.photoUrl, fallbackPhotoUrl) {
+        mutableStateOf(profile?.photoUrl?.ifBlank { null } ?: fallbackPhotoUrl.orEmpty())
+    }
+    var tiktokInput by remember(profile?.tiktok) {
+        mutableStateOf(profile?.tiktok.orEmpty())
+    }
+    var youtubeInput by remember(profile?.youtube) {
+        mutableStateOf(profile?.youtube.orEmpty())
+    }
+    var instagramInput by remember(profile?.instagram) {
+        mutableStateOf(profile?.instagram.orEmpty())
+    }
+    var uploadingPhoto by remember { mutableStateOf(false) }
+    var photoError by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var codeCopied by remember { mutableStateOf(false) }
+
     val friendCode = profile?.friendCode?.ifBlank { null } ?: "------"
-    val photoUrl = profile?.photoUrl?.ifBlank { null } ?: fallbackPhotoUrl.orEmpty()
+
+    // Zero-permission Android Photo Picker
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            uploadingPhoto = true
+            photoError = null
+            scope.launch {
+                val dataUrl = compressAvatarUriToDataUrl(context, uri)
+                uploadingPhoto = false
+                if (dataUrl != null) {
+                    selectedPhoto = dataUrl
+                } else {
+                    photoError = "Could not load image. Try a smaller photo."
+                }
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -101,39 +169,23 @@ fun ProfileDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (photoUrl.isNotBlank()) {
-                    AsyncImage(
-                        model = photoUrl,
-                        contentDescription = nameInput,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = nameInput.take(1).uppercase().ifEmpty { "S" },
-                            style = MonoReadoutSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
+                UserAvatar(
+                    photoUrl = selectedPhoto,
+                    displayName = nameInput,
+                    size = 48.dp
+                )
                 Column {
                     Text(
-                        text = stringResource(R.string.profile_title),
+                        text = if (isOnboardingMode) "Set up your profile" else stringResource(R.string.profile_title),
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = stringResource(R.string.profile_subtitle),
+                        text = if (isOnboardingMode) {
+                            "Choose a photo, name, username & optional socials."
+                        } else {
+                            stringResource(R.string.profile_subtitle)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -141,47 +193,129 @@ fun ProfileDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Avatar presets + Upload Photo (zero-permission Photo Picker)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
+                    Text(
+                        text = "AVATAR",
+                        style = MonoMicroLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            photoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        enabled = !uploadingPhoto,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .height(48.dp)
+                            .testTag("profile_upload_photo_button")
                     ) {
-                        Column {
-                            Text(
-                                text = stringResource(R.string.profile_friend_code_label),
-                                style = MonoMicroLabel,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = friendCode,
-                                style = MonoReadoutLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                if (friendCode != "------") {
-                                    clipboard.setText(AnnotatedString(friendCode))
-                                    codeCopied = true
-                                }
-                            },
+                        Icon(
+                            imageVector = Icons.Outlined.PhotoCamera,
+                            contentDescription = "Upload photo",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (uploadingPhoto) "Loading..." else "Upload photo")
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AVATAR_PRESETS.forEach { preset ->
+                        val isSelected = selectedPhoto == preset.id
+                        Box(
                             modifier = Modifier
-                                .tvFocusHalo(CircleShape)
-                                .testTag("profile_copy_code_button")
+                                .minimumInteractiveComponentSize()
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(preset.startColor, preset.endColor)))
+                                .border(
+                                    width = if (isSelected) 2.5.dp else 1.dp,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                    shape = CircleShape
+                                )
+                                .clickable { selectedPhoto = preset.id }
+                                .testTag("avatar_${preset.id}"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.ContentCopy,
-                                contentDescription = stringResource(R.string.profile_copy_friend_code),
-                                tint = if (codeCopied) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = preset.label,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                if (photoError != null) {
+                    Text(
+                        text = photoError.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                if (!isOnboardingMode) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.profile_friend_code_label),
+                                    style = MonoMicroLabel,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = friendCode,
+                                    style = MonoReadoutLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (friendCode != "------") {
+                                        clipboard.setText(AnnotatedString(friendCode))
+                                        codeCopied = true
+                                    }
+                                },
+                                modifier = Modifier
+                                    .tvFocusHalo(CircleShape)
+                                    .testTag("profile_copy_code_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ContentCopy,
+                                    contentDescription = stringResource(R.string.profile_copy_friend_code),
+                                    tint = if (codeCopied) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -198,15 +332,74 @@ fun ProfileDialog(
                 )
 
                 OutlinedTextField(
+                    value = usernameInput,
+                    onValueChange = { raw ->
+                        usernameInput = raw.lowercase()
+                            .removePrefix("@")
+                            .filter { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '_' }
+                            .take(30)
+                    },
+                    prefix = { Text("@") },
+                    label = { Text("Username") },
+                    placeholder = { Text("your.handle") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_username_input")
+                )
+
+                OutlinedTextField(
                     value = bioInput,
                     onValueChange = { bioInput = it.take(160) },
                     label = { Text(stringResource(R.string.profile_bio_label)) },
                     placeholder = { Text(stringResource(R.string.profile_bio_hint)) },
-                    maxLines = 3,
+                    maxLines = 2,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("profile_bio_input")
+                )
+
+                Text(
+                    text = "SOCIAL ACCOUNTS (OPTIONAL)",
+                    style = MonoMicroLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+
+                OutlinedTextField(
+                    value = tiktokInput,
+                    onValueChange = { tiktokInput = it.take(120) },
+                    label = { Text("TikTok") },
+                    placeholder = { Text("@handle or URL") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_tiktok_input")
+                )
+                OutlinedTextField(
+                    value = youtubeInput,
+                    onValueChange = { youtubeInput = it.take(120) },
+                    label = { Text("YouTube") },
+                    placeholder = { Text("@channel or URL") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_youtube_input")
+                )
+                OutlinedTextField(
+                    value = instagramInput,
+                    onValueChange = { instagramInput = it.take(120) },
+                    label = { Text("Instagram") },
+                    placeholder = { Text("@handle or URL") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_instagram_input")
                 )
             }
         },
@@ -215,12 +408,21 @@ fun ProfileDialog(
                 onClick = {
                     if (saving || nameInput.trim().isEmpty()) return@Button
                     saving = true
-                    onSave(nameInput, bioInput) { res ->
+                    onSave(
+                        nameInput,
+                        bioInput,
+                        usernameInput,
+                        selectedPhoto.ifBlank { null },
+                        tiktokInput,
+                        youtubeInput,
+                        instagramInput,
+                        true
+                    ) { res ->
                         saving = false
                         if (res.isSuccess) onDismiss()
                     }
                 },
-                enabled = !saving && nameInput.trim().isNotEmpty(),
+                enabled = !saving && !uploadingPhoto && nameInput.trim().isNotEmpty(),
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -231,7 +433,7 @@ fun ProfileDialog(
                     .testTag("profile_save_button")
             ) {
                 Text(
-                    text = stringResource(R.string.profile_save),
+                    text = if (isOnboardingMode) "Save & continue" else stringResource(R.string.profile_save),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -239,7 +441,7 @@ fun ProfileDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
+                Text(if (isOnboardingMode) "Skip" else stringResource(R.string.action_cancel))
             }
         }
     )
@@ -478,31 +680,12 @@ fun FriendsPanel(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (friend.photoUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = friend.photoUrl,
-                                contentDescription = friend.displayName,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = friend.displayName.take(1).uppercase(),
-                                    style = MonoReadoutSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
+                        val friendContext = LocalContext.current
+                        UserAvatar(
+                            photoUrl = friend.photoUrl,
+                            displayName = friend.displayName,
+                            size = 40.dp
+                        )
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = friend.displayName,
@@ -512,8 +695,16 @@ fun FriendsPanel(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            val sub = friend.bio.ifBlank {
-                                if (friend.friendCode.isNotBlank()) friend.friendCode else stringResource(R.string.friends_in_network)
+                            val sub = buildString {
+                                if (friend.username.isNotBlank()) append("@${friend.username}")
+                                val rest = friend.bio.ifBlank {
+                                    if (friend.friendCode.isNotBlank()) friend.friendCode else ""
+                                }
+                                if (rest.isNotBlank()) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append(rest)
+                                }
+                                if (isEmpty()) append(stringResource(R.string.friends_in_network))
                             }
                             Text(
                                 text = sub,
@@ -522,6 +713,38 @@ fun FriendsPanel(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val socials = listOfNotNull(
+                                buildSocialUrl("tiktok", friend.tiktok)?.let { "TikTok" to it },
+                                buildSocialUrl("youtube", friend.youtube)?.let { "YouTube" to it },
+                                buildSocialUrl("instagram", friend.instagram)?.let { "IG" to it }
+                            )
+                            if (socials.isNotEmpty()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    socials.forEach { (label, url) ->
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            shape = CircleShape,
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .clip(CircleShape)
+                                                .clickable {
+                                                    runCatching {
+                                                        friendContext.startActivity(
+                                                            Intent(Intent.ACTION_VIEW, url.toUri())
+                                                        )
+                                                    }
+                                                }
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MonoMicroLabel,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                         IconButton(
                             onClick = { onRemoveFriend(friend.friendUid) },

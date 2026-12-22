@@ -108,6 +108,7 @@ import com.example.ui.components.IncomingMediaBanner
 import com.example.ui.components.LibraryGridPanel
 import com.example.ui.components.OfflineStatusBanner
 import com.example.ui.components.ProfileDialog
+import com.example.ui.components.UserAvatar
 import com.example.ui.components.SettingsSheet
 import com.example.ui.components.StatusPill
 import com.example.ui.components.liquidGlass
@@ -146,6 +147,11 @@ fun LobbyScreen(
     var showAddLibrarySheet by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
+    var dismissedOnboarding by remember { mutableStateOf(false) }
+    val needsProfileSetup = userProfile != null &&
+        !userProfile!!.profileCompleted &&
+        userProfile!!.username.isBlank() &&
+        !dismissedOnboarding
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var dismissedUpdateKey by remember { mutableStateOf<String?>(null) }
     var lastUpdateCheckMs by remember { mutableLongStateOf(0L) }
@@ -328,31 +334,11 @@ fun LobbyScreen(
                                         .tvFocusHalo(CircleShape)
                                         .testTag("lobby_profile_button")
                                 ) {
-                                    if (!photoUrl.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = photoUrl,
-                                            contentDescription = stringResource(R.string.cd_open_profile),
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                        )
-                                    } else {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = userName.take(1).uppercase(),
-                                                style = MonoReadoutSmall,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
-                                    }
+                                    UserAvatar(
+                                        photoUrl = photoUrl,
+                                        displayName = userName,
+                                        size = 34.dp
+                                    )
                                 }
 
                                 if (settingsStore != null) {
@@ -762,12 +748,20 @@ fun LobbyScreen(
         )
     }
 
-    if (showProfileDialog) {
+    if (showProfileDialog || needsProfileSetup) {
+        val isOnboarding = !showProfileDialog && needsProfileSetup
         ProfileDialog(
             profile = userProfile,
             fallbackName = userName,
             fallbackPhotoUrl = photoUrl,
-            onDismiss = { showProfileDialog = false },
+            isOnboardingMode = isOnboarding,
+            onDismiss = {
+                if (isOnboarding) {
+                    dismissedOnboarding = true
+                    viewModel.markProfileOnboardingSkipped()
+                }
+                showProfileDialog = false
+            },
             onSave = viewModel::saveProfile
         )
     }

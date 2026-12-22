@@ -620,4 +620,143 @@
   max-height: 540px;
   background: #000;
 }
+.browser-empty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+/* Profile modal upgrade: avatar presets, upload, username, socials */
+.modal-profile {
+  width: min(520px, 100%);
+  gap: 12px;
+}
+.profile-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.avatar-lg {
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  font-size: 18px;
+  font-weight: 700;
+  background-size: cover;
+  background-position: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  overflow: hidden;
+}
+.profile-avatar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.avatar-presets {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.avatar-preset-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 140ms ease, border-color 140ms ease;
+}
+.avatar-preset-btn:hover {
+  transform: scale(1.08);
+}
+.avatar-preset-btn.selected {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(201, 210, 223, 0.55);
+}
+.preset-silver { background: linear-gradient(135deg, #cfd6e0, #5d6674); }
+.preset-aurora { background: linear-gradient(135deg, #67e8f9, #4f46e5); }
+.preset-cobalt { background: linear-gradient(135deg, #60a5fa, #1e3a8a); }
+.preset-emerald { background: linear-gradient(135deg, #6ee7b7, #065f46); }
+.preset-amber { background: linear-gradient(135deg, #fcd34d, #b45309); }
+.preset-slate { background: linear-gradient(135deg, #94a3b8, #1e293b); }
+.avatar-upload-label {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.profile-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.profile-socials-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.friend-socials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.friend-social-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  color: var(--accent-hover);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-decoration: none;
+}
+.friend-social-chip:hover {
+  border-color: var(--accent);
+}
+@media (max-width: 560px) {
+  .profile-fields-grid,
+  .profile-socials-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Polished calm spacing across lobby tabs */
+.lobby-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.history-thumb-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  background: linear-gradient(135deg, #1f2228, #14161a);
+  border: 1px solid var(--line);
+}
+.browser-external-warn {
+  color: var(--ink-secondary);
+  font-size: 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+}
+
 

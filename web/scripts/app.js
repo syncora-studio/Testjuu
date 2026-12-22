@@ -44,18 +44,57 @@ const BLOCKED_AD_HOSTS = [
   "adservice.google.com",
   "google-analytics.com",
   "googletagmanager.com",
+  "googletagservices.com",
+  "pagead2.googlesyndication.com",
   "imasdk.googleapis.com",
   "ads.youtube.com",
   "popads.net",
   "popcash.net",
   "propellerads.com",
   "exoclick.com",
+  "exosrv.com",
   "adsterra.com",
+  "highperformanceformat.com",
   "outbrain.com",
   "taboola.com",
   "clickadu.com",
   "trafficjunky.com",
   "juicyads.com",
+  "adnxs.com",
+  "criteo.com",
+  "criteo.net",
+  "pubmatic.com",
+  "rubiconproject.com",
+  "openx.net",
+  "casalemedia.com",
+  "mgid.com",
+  "revcontent.com",
+  "scorecardresearch.com",
+  "quantserve.com",
+  "advertising.com",
+  "moatads.com",
+  "amazon-adsystem.com",
+  "adroll.com",
+  "media.net",
+  "bidswitch.net",
+  "smartadserver.com",
+  "yieldmo.com",
+  "triplelift.com",
+  "sharethrough.com",
+  "indexww.com",
+  "adform.net",
+  "hilltopads.net",
+  "a-ads.com",
+  "admaven.com",
+  "monetag.com",
+  "onesignal.com",
+  "hotjar.com",
+  "mixpanel.com",
+  "segment.io",
+  "amplitude.com",
+  "clarity.ms",
+  "newrelic.com",
+  "nr-data.net",
 ];
 
 // --- App State ---
@@ -867,46 +906,132 @@ function generateFriendCode() {
 
 function applyProfileHeaderUi() {
   const name = (userProfile?.displayName || displayName()).trim();
-  const photo = safeHttpUrl(userProfile?.photoUrl || photoUrl());
+  const avatarRaw = sanitizeAvatarValue(userProfile?.photoUrl || photoUrl());
   if ($("lobby-user-name")) $("lobby-user-name").textContent = name;
-  if (photo) {
-    $("lobby-avatar").src = photo;
-    $("lobby-avatar").classList.remove("hidden");
-    $("lobby-avatar-fallback").classList.add("hidden");
+  const imgEl = $("lobby-avatar");
+  const fbEl = $("lobby-avatar-fallback");
+  if (avatarRaw && !avatarRaw.startsWith("preset:")) {
+    if (imgEl) {
+      imgEl.src = avatarRaw;
+      imgEl.classList.remove("hidden");
+    }
+    if (fbEl) fbEl.classList.add("hidden");
   } else {
-    $("lobby-avatar").classList.add("hidden");
-    $("lobby-avatar-fallback").textContent = name.charAt(0).toUpperCase() || "G";
-    $("lobby-avatar-fallback").classList.remove("hidden");
+    if (imgEl) imgEl.classList.add("hidden");
+    if (fbEl) {
+      fbEl.textContent = name.charAt(0).toUpperCase() || "G";
+      fbEl.className = "avatar";
+      if (avatarRaw.startsWith("preset:")) {
+        fbEl.classList.add(`preset-${avatarRaw.slice(7)}`);
+      }
+      fbEl.classList.remove("hidden");
+    }
   }
   const code = userProfile?.friendCode || "------";
   if ($("friends-my-code")) $("friends-my-code").textContent = code;
   if ($("profile-friend-code")) $("profile-friend-code").textContent = code;
 }
 
-async function syncFriendCodeEntry(code, name, photo, bio) {
+const AVATAR_PRESETS = ["preset:silver", "preset:aurora", "preset:cobalt", "preset:emerald", "preset:amber", "preset:slate"];
+
+function sanitizeAvatarValue(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  if (AVATAR_PRESETS.includes(s)) return s;
+  if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s) && s.length <= 140000) return s;
+  return safeHttpUrl(s);
+}
+
+function sanitizeUsernameValue(raw) {
+  const clean = String(raw || "").trim().toLowerCase().replace(/^@+/, "").replace(/[^a-z0-9._]/g, "").slice(0, 30);
+  return clean.length >= 3 ? clean : "";
+}
+
+function buildSocialUrl(platform, raw) {
+  const clean = String(raw || "").trim();
+  if (!clean) return "";
+  if (/^https?:\/\//i.test(clean)) return safeHttpUrl(clean);
+  const handle = clean.replace(/^@+/, "").trim();
+  if (!handle) return "";
+  if (platform === "tiktok") return `https://www.tiktok.com/@${encodeURIComponent(handle)}`;
+  if (platform === "youtube") return `https://www.youtube.com/@${encodeURIComponent(handle)}`;
+  if (platform === "instagram") return `https://www.instagram.com/${encodeURIComponent(handle)}`;
+  return "";
+}
+
+function renderAvatarPreviewEl(target, rawPhoto, name) {
+  if (!target) return;
+  const clean = sanitizeAvatarValue(rawPhoto);
+  target.className = "avatar avatar-lg";
+  target.style.backgroundImage = "";
+  target.textContent = "";
+  if (clean && clean.startsWith("preset:")) {
+    target.classList.add(`preset-${clean.slice(7)}`);
+    target.textContent = (name || "G").charAt(0).toUpperCase();
+  } else if (clean) {
+    target.style.backgroundImage = `url("${clean}")`;
+  } else {
+    target.textContent = (name || "G").charAt(0).toUpperCase();
+  }
+}
+
+function compressAvatarFileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read image."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.onload = () => {
+        const size = 128;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        const minDim = Math.min(img.width, img.height);
+        const sx = (img.width - minDim) / 2;
+        const sy = (img.height - minDim) / 2;
+        ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.76);
+        if (dataUrl.length > 135000) {
+          reject(new Error("Image too large. Choose a smaller photo."));
+          return;
+        }
+        resolve(dataUrl);
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function syncFriendCodeEntry(code, name, photo, bio, username = "", tiktok = "", youtube = "", instagram = "") {
   if (!currentUser || !/^[A-Z0-9]{6,8}$/.test(code)) return;
   try {
     const codeRef = doc(db, "friendCodes", code);
     const snap = await getDoc(codeRef);
     const safeName = String(name || displayName()).trim().slice(0, 60) || "Observer";
     const safeBio = String(bio || "").trim().slice(0, 160);
-    const safePhoto = safeHttpUrl(photo || photoUrl());
+    const safePhoto = sanitizeAvatarValue(photo || photoUrl());
+    const safeUsername = sanitizeUsernameValue(username);
+    const common = {
+      displayName: safeName,
+      photoUrl: safePhoto,
+      bio: safeBio,
+      username: safeUsername,
+      tiktok: String(tiktok || "").trim().slice(0, 120),
+      youtube: String(youtube || "").trim().slice(0, 120),
+      instagram: String(instagram || "").trim().slice(0, 120),
+      updatedAt: serverTimestamp(),
+    };
     if (snap.exists() && snap.data()?.userId === currentUser.uid) {
-      await updateDoc(codeRef, {
-        displayName: safeName,
-        photoUrl: safePhoto,
-        bio: safeBio,
-        updatedAt: serverTimestamp(),
-      });
+      await updateDoc(codeRef, common);
     } else if (!snap.exists()) {
       await setDoc(codeRef, {
         userId: currentUser.uid,
         code,
-        displayName: safeName,
-        photoUrl: safePhoto,
-        bio: safeBio,
+        ...common,
         createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
     }
   } catch (err) {
@@ -927,6 +1052,10 @@ async function allocateUniqueFriendCode() {
   return generateFriendCode();
 }
 
+let webOnboardingPrompted = false;
+let pendingProfilePhoto = "";
+let profileModalIsOnboarding = false;
+
 async function upsertUserProfile(lastRoomCode = null) {
   if (!currentUser) return;
   try {
@@ -936,7 +1065,11 @@ async function upsertUserProfile(lastRoomCode = null) {
       const existing = snap.data() || {};
       const existingName = String(existing.displayName || "").trim();
       const existingBio = String(existing.bio || "").slice(0, 160);
-      const existingPhoto = safeHttpUrl(existing.photoUrl || photoUrl());
+      const existingPhoto = sanitizeAvatarValue(existing.photoUrl || photoUrl());
+      const existingUsername = sanitizeUsernameValue(existing.username || "");
+      const existingTiktok = String(existing.tiktok || "").trim().slice(0, 120);
+      const existingYoutube = String(existing.youtube || "").trim().slice(0, 120);
+      const existingInstagram = String(existing.instagram || "").trim().slice(0, 120);
       let friendCode = normalizeFriendCode(existing.friendCode || "");
       if (friendCode.length < 6) {
         friendCode = await allocateUniqueFriendCode();
@@ -952,16 +1085,24 @@ async function upsertUserProfile(lastRoomCode = null) {
       if (lastRoomCode) payload.lastRoomCode = lastRoomCode;
       await updateDoc(ref, payload);
       userProfile = { userId: currentUser.uid, ...existing, ...payload };
-      await syncFriendCodeEntry(friendCode, nextName, existingPhoto, existingBio);
+      await syncFriendCodeEntry(
+        friendCode, nextName, existingPhoto, existingBio,
+        existingUsername, existingTiktok, existingYoutube, existingInstagram
+      );
     } else {
       const friendCode = await allocateUniqueFriendCode();
       const nextName = displayName().slice(0, 60);
-      const nextPhoto = safeHttpUrl(photoUrl());
+      const nextPhoto = sanitizeAvatarValue(photoUrl());
       const payload = {
         userId: currentUser.uid,
         displayName: nextName,
         photoUrl: nextPhoto,
         bio: "",
+        username: "",
+        tiktok: "",
+        youtube: "",
+        instagram: "",
+        profileCompleted: false,
         friendCode,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -972,27 +1113,45 @@ async function upsertUserProfile(lastRoomCode = null) {
       await syncFriendCodeEntry(friendCode, nextName, nextPhoto, "");
     }
     applyProfileHeaderUi();
+    if (!webOnboardingPrompted && userProfile && !userProfile.profileCompleted && !userProfile.username) {
+      webOnboardingPrompted = true;
+      openProfileModal(true);
+    }
   } catch (err) {
     console.warn("Profile sync error:", err);
   }
 }
 
-async function saveUserProfile(nextNameRaw, nextBioRaw) {
+async function saveUserProfile({ displayNameRaw, bioRaw, usernameRaw, photoRaw, tiktokRaw, youtubeRaw, instagramRaw, completed = true }) {
   if (!currentUser) return;
-  const nextName = String(nextNameRaw || "").trim().slice(0, 60);
-  const nextBio = String(nextBioRaw || "").trim().slice(0, 160);
+  const nextName = String(displayNameRaw || "").trim().slice(0, 60);
+  const nextBio = String(bioRaw || "").trim().slice(0, 160);
+  const nextUsername = sanitizeUsernameValue(usernameRaw);
+  const nextPhoto = sanitizeAvatarValue(photoRaw ?? userProfile?.photoUrl ?? photoUrl());
+  const nextTiktok = String(tiktokRaw || "").trim().slice(0, 120);
+  const nextYoutube = String(youtubeRaw || "").trim().slice(0, 120);
+  const nextInstagram = String(instagramRaw || "").trim().slice(0, 120);
   if (!nextName) throw new Error("Display name is required.");
   const ref = doc(db, "users", currentUser.uid);
   const friendCode = normalizeFriendCode(userProfile?.friendCode || "") || (await allocateUniqueFriendCode());
-  const nextPhoto = safeHttpUrl(userProfile?.photoUrl || photoUrl());
-  await updateDoc(ref, {
+  const payload = {
     displayName: nextName,
     bio: nextBio,
+    username: nextUsername,
+    photoUrl: nextPhoto,
+    tiktok: nextTiktok,
+    youtube: nextYoutube,
+    instagram: nextInstagram,
+    profileCompleted: Boolean(completed),
     friendCode,
     updatedAt: serverTimestamp(),
-  });
-  userProfile = { ...(userProfile || {}), displayName: nextName, bio: nextBio, friendCode };
-  await syncFriendCodeEntry(friendCode, nextName, nextPhoto, nextBio);
+  };
+  await updateDoc(ref, payload);
+  userProfile = { ...(userProfile || {}), ...payload };
+  await syncFriendCodeEntry(
+    friendCode, nextName, nextPhoto, nextBio,
+    nextUsername, nextTiktok, nextYoutube, nextInstagram
+  );
   applyProfileHeaderUi();
 }
 
@@ -1049,18 +1208,41 @@ function renderFriendsList() {
   }
   for (const friend of friendsList) {
     const card = el("article", "friend-card");
-    const safePhoto = safeHttpUrl(friend.photoUrl || "");
-    if (safePhoto) {
+    const safePhoto = sanitizeAvatarValue(friend.photoUrl || "");
+    if (safePhoto && !safePhoto.startsWith("preset:")) {
       const img = el("img", "avatar");
       img.src = safePhoto;
+      img.loading = "lazy";
+      img.decoding = "async";
       img.alt = friend.displayName || "Friend";
       card.appendChild(img);
     } else {
-      card.appendChild(el("div", "avatar", (friend.displayName || "F").charAt(0).toUpperCase()));
+      const av = el("div", "avatar", (friend.displayName || "F").charAt(0).toUpperCase());
+      if (safePhoto.startsWith("preset:")) av.classList.add(`preset-${safePhoto.slice(7)}`);
+      card.appendChild(av);
     }
     const meta = el("div", "friend-card-meta");
     meta.appendChild(el("strong", "", friend.displayName || "Friend"));
-    meta.appendChild(el("span", "", friend.bio || friend.friendCode || "Connected"));
+    const bits = [];
+    if (friend.username) bits.push(`@${friend.username}`);
+    if (friend.bio || friend.friendCode) bits.push(friend.bio || friend.friendCode);
+    meta.appendChild(el("span", "", bits.join(" · ") || "Connected"));
+    const socials = [
+      ["TikTok", buildSocialUrl("tiktok", friend.tiktok)],
+      ["YouTube", buildSocialUrl("youtube", friend.youtube)],
+      ["IG", buildSocialUrl("instagram", friend.instagram)],
+    ].filter(([, url]) => Boolean(url));
+    if (socials.length > 0) {
+      const sRow = el("div", "friend-socials");
+      for (const [label, url] of socials) {
+        const a = el("a", "friend-social-chip", label);
+        a.href = url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        sRow.appendChild(a);
+      }
+      meta.appendChild(sRow);
+    }
     card.appendChild(meta);
     const rmBtn = el("button", "btn-ghost btn-compact", "Remove");
     rmBtn.type = "button";
@@ -1101,8 +1283,12 @@ async function addFriendByCode(rawCode) {
   const basePayload = {
     friendCode: code,
     displayName: String(entry.displayName || "Friend").slice(0, 60),
-    photoUrl: safeHttpUrl(entry.photoUrl || ""),
+    photoUrl: sanitizeAvatarValue(entry.photoUrl || ""),
     bio: String(entry.bio || "").slice(0, 160),
+    username: sanitizeUsernameValue(entry.username || ""),
+    tiktok: String(entry.tiktok || "").trim().slice(0, 120),
+    youtube: String(entry.youtube || "").trim().slice(0, 120),
+    instagram: String(entry.instagram || "").trim().slice(0, 120),
     updatedAt: serverTimestamp(),
   };
   if (fSnap.exists()) {
@@ -1172,7 +1358,7 @@ function startHistoryListener() {
     (snap) => {
       historyList = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => (b.updatedAt?.toMillis?.() || 0) - (a.updatedAt?.toMillis?.() || 0))
+        .sort((a, b) => (b.updatedAt?.toMillis?.() || Date.now()) - (a.updatedAt?.toMillis?.() || Date.now()))
         .slice(0, 40);
       renderHistoryList();
     },
@@ -1260,10 +1446,14 @@ function renderHistoryList() {
       img.src = poster;
       img.loading = "lazy";
       img.decoding = "async";
-      img.alt = item.title || "Video";
+      img.alt = "";
+      img.onerror = () => {
+        const fb = el("div", "history-thumb history-thumb-fallback", item.mediaType || "VIDEO");
+        img.replaceWith(fb);
+      };
       row.appendChild(img);
     } else {
-      row.appendChild(el("div", "history-thumb", item.mediaType || "VIDEO"));
+      row.appendChild(el("div", "history-thumb history-thumb-fallback", item.mediaType || "VIDEO"));
     }
     const meta = el("div", "history-meta");
     meta.appendChild(el("strong", "", item.title || "Watch Party"));
@@ -1294,15 +1484,72 @@ function renderHistoryList() {
 }
 
 // Profile modal & Friends UI bindings
-function openProfileModal() {
+function highlightSelectedPreset(val) {
+  document.querySelectorAll(".avatar-preset-btn").forEach((btn) => {
+    btn.classList.toggle("selected", btn.dataset.preset === val);
+  });
+}
+
+function openProfileModal(isOnboarding = false) {
+  profileModalIsOnboarding = Boolean(isOnboarding);
   applyProfileHeaderUi();
   showErrorBox("profile-error", "");
-  $("profile-name-input").value = userProfile?.displayName || displayName();
+  pendingProfilePhoto = sanitizeAvatarValue(userProfile?.photoUrl || photoUrl());
+  const nameVal = userProfile?.displayName || displayName();
+  $("profile-name-input").value = nameVal;
+  if ($("profile-username-input")) $("profile-username-input").value = userProfile?.username || "";
   $("profile-bio-input").value = userProfile?.bio || "";
+  if ($("profile-tiktok-input")) $("profile-tiktok-input").value = userProfile?.tiktok || "";
+  if ($("profile-youtube-input")) $("profile-youtube-input").value = userProfile?.youtube || "";
+  if ($("profile-instagram-input")) $("profile-instagram-input").value = userProfile?.instagram || "";
+  if ($("profile-modal-title")) {
+    $("profile-modal-title").textContent = profileModalIsOnboarding ? "Set up your profile" : "Your profile";
+  }
+  if ($("profile-modal-sub")) {
+    $("profile-modal-sub").textContent = profileModalIsOnboarding
+      ? "Choose a photo, display name, username & optional socials."
+      : "Synced with Android · pick a photo, username & socials.";
+  }
+  if ($("profile-code-wrap")) $("profile-code-wrap").classList.toggle("hidden", profileModalIsOnboarding);
+  if ($("profile-cancel-btn")) $("profile-cancel-btn").textContent = profileModalIsOnboarding ? "Skip" : "Cancel";
+  if ($("profile-save-btn")) $("profile-save-btn").textContent = profileModalIsOnboarding ? "Save & continue" : "Save profile";
+  highlightSelectedPreset(pendingProfilePhoto);
+  renderAvatarPreviewEl($("profile-avatar-preview"), pendingProfilePhoto, nameVal);
   $("profile-modal").classList.remove("hidden");
 }
-$("open-profile-btn")?.addEventListener("click", openProfileModal);
-$("profile-cancel-btn")?.addEventListener("click", () => $("profile-modal").classList.add("hidden"));
+$("open-profile-btn")?.addEventListener("click", () => openProfileModal(false));
+document.querySelectorAll(".avatar-preset-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    pendingProfilePhoto = btn.dataset.preset || "";
+    highlightSelectedPreset(pendingProfilePhoto);
+    renderAvatarPreviewEl($("profile-avatar-preview"), pendingProfilePhoto, $("profile-name-input")?.value || displayName());
+  });
+});
+$("profile-photo-file")?.addEventListener("change", async (e) => {
+  const file = e.target?.files?.[0];
+  if (!file) return;
+  showErrorBox("profile-error", "");
+  try {
+    pendingProfilePhoto = await compressAvatarFileToDataUrl(file);
+    highlightSelectedPreset("");
+    renderAvatarPreviewEl($("profile-avatar-preview"), pendingProfilePhoto, $("profile-name-input")?.value || displayName());
+  } catch (err) {
+    showErrorBox("profile-error", err?.message || "Could not process photo.");
+  }
+});
+$("profile-cancel-btn")?.addEventListener("click", async () => {
+  $("profile-modal").classList.add("hidden");
+  if (profileModalIsOnboarding && currentUser) {
+    profileModalIsOnboarding = false;
+    try {
+      await updateDoc(doc(db, "users", currentUser.uid), {
+        profileCompleted: true,
+        updatedAt: serverTimestamp(),
+      });
+      if (userProfile) userProfile.profileCompleted = true;
+    } catch {}
+  }
+});
 $("profile-copy-code-btn")?.addEventListener("click", async () => {
   const code = userProfile?.friendCode || "";
   if (!code) return;
@@ -1326,7 +1573,17 @@ $("friends-copy-code-btn")?.addEventListener("click", async () => {
 $("profile-save-btn")?.addEventListener("click", async () => {
   showErrorBox("profile-error", "");
   try {
-    await saveUserProfile($("profile-name-input").value, $("profile-bio-input").value);
+    await saveUserProfile({
+      displayNameRaw: $("profile-name-input").value,
+      usernameRaw: $("profile-username-input")?.value || "",
+      bioRaw: $("profile-bio-input").value,
+      photoRaw: pendingProfilePhoto,
+      tiktokRaw: $("profile-tiktok-input")?.value || "",
+      youtubeRaw: $("profile-youtube-input")?.value || "",
+      instagramRaw: $("profile-instagram-input")?.value || "",
+      completed: true,
+    });
+    profileModalIsOnboarding = false;
     $("profile-modal").classList.add("hidden");
     showToast("Profile saved");
   } catch (err) {
@@ -1667,12 +1924,28 @@ function syncBrowserShieldUi() {
   if (lbl) lbl.textContent = shieldEnabled ? "Shield on" : "Shield off";
 }
 
+const WEB_BROWSER_HOME_URL = "https://www.google.com/?hl=en";
+let browserHlsInstance = null;
+
 function resolveWebBrowserUrl(raw) {
   const trimmed = String(raw || "").trim();
-  if (!trimmed) return "";
+  if (!trimmed) return WEB_BROWSER_HOME_URL;
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   if (trimmed.includes(".") && !trimmed.includes(" ")) return `https://${trimmed}`;
-  return `https://archive.org/search?query=${encodeURIComponent(trimmed)}`;
+  return `https://www.google.com/search?hl=en&q=${encodeURIComponent(trimmed)}`;
+}
+
+function extractEmbeddableVideo(target) {
+  const vimeoMatch = target.match(/vimeo\.com\/(?:video\/)?(\d{6,12})/i);
+  if (vimeoMatch) return { provider: "VIMEO", embedUrl: `https://player.vimeo.com/video/${vimeoMatch[1]}`, label: `Vimeo · ${vimeoMatch[1]}` };
+  const dmMatch = target.match(/dailymotion\.com\/video\/([a-zA-Z0-9]+)/i) || target.match(/dai\.ly\/([a-zA-Z0-9]+)/i);
+  if (dmMatch) return { provider: "DAILYMOTION", embedUrl: `https://www.dailymotion.com/embed/video/${dmMatch[1]}`, label: `Dailymotion · ${dmMatch[1]}` };
+  return null;
+}
+
+function isFrameBlockedHost(host) {
+  const blocked = ["google.com", "www.google.com", "youtube.com", "www.youtube.com", "m.youtube.com", "tiktok.com", "www.tiktok.com", "instagram.com", "www.instagram.com", "facebook.com", "www.facebook.com"];
+  return blocked.some((h) => host === h || host.endsWith(`.${h}`));
 }
 
 function setBrowserDetectedMedia(parsed) {
@@ -1703,15 +1976,25 @@ function setBrowserDetectedMedia(parsed) {
   bar.classList.remove("hidden");
 }
 
+function destroyBrowserHls() {
+  if (browserHlsInstance) {
+    try { browserHlsInstance.destroy(); } catch {}
+    browserHlsInstance = null;
+  }
+}
+
 function navigateWebBrowser(rawInput, pushHistory = true) {
   showErrorBox("browser-error", "");
+  destroyBrowserHls();
   const target = resolveWebBrowserUrl(rawInput);
   if (!target) return;
   const input = $("browser-url-input");
   const empty = $("browser-empty");
   const frame = $("browser-frame");
   const video = $("browser-video-preview");
+  const extLink = $("browser-external-link");
   if (input) input.value = target;
+  if (extLink) extLink.href = target;
 
   let host = "";
   try {
@@ -1735,7 +2018,8 @@ function navigateWebBrowser(rawInput, pushHistory = true) {
   } catch {
     parsed = null;
   }
-  const isDirectVideo = /\.(mp4|webm|mov)(\?|$)/i.test(target);
+  const embedOther = extractEmbeddableVideo(target);
+  const isDirectVideo = /\.(mp4|webm|mov|m4v)(\?|$)/i.test(target);
   const isHls = /\.m3u8(\?|$)/i.test(target);
   const isYoutube = Boolean(parsed?.youtubeId);
 
@@ -1745,19 +2029,50 @@ function navigateWebBrowser(rawInput, pushHistory = true) {
     setBrowserDetectedMedia(null);
   }
 
-  empty?.classList.add("hidden");
   if (isDirectVideo && video && frame) {
+    empty?.classList.add("hidden");
     frame.classList.add("hidden");
     frame.src = "about:blank";
     video.src = parsed?.normalizedUrl || target;
     video.classList.remove("hidden");
+  } else if (isHls && video && frame) {
+    empty?.classList.add("hidden");
+    frame.classList.add("hidden");
+    frame.src = "about:blank";
+    const hlsUrl = parsed?.normalizedUrl || target;
+    if (window.Hls?.isSupported?.()) {
+      browserHlsInstance = new window.Hls({ lowLatencyMode: false, maxBufferLength: 20 });
+      browserHlsInstance.loadSource(hlsUrl);
+      browserHlsInstance.attachMedia(video);
+    } else {
+      video.src = hlsUrl;
+    }
+    video.classList.remove("hidden");
   } else if (isYoutube && frame && video) {
+    empty?.classList.add("hidden");
     video.pause();
     video.src = "";
     video.classList.add("hidden");
     frame.src = `https://www.youtube-nocookie.com/embed/${parsed.youtubeId}?rel=0`;
     frame.classList.remove("hidden");
+  } else if (embedOther && frame && video) {
+    empty?.classList.add("hidden");
+    video.pause();
+    video.src = "";
+    video.classList.add("hidden");
+    frame.src = embedOther.embedUrl;
+    frame.classList.remove("hidden");
+  } else if (isFrameBlockedHost(host) && frame && video) {
+    // Sites like google.com block iframe embedding in desktop browsers — show clean Open ↗ guidance instead of a blank frame
+    video.pause();
+    video.src = "";
+    video.classList.add("hidden");
+    frame.classList.add("hidden");
+    frame.src = "about:blank";
+    empty?.classList.remove("hidden");
+    showToast("Opened link below — tap Open ↗ for full Google tab");
   } else if (frame && video) {
+    empty?.classList.add("hidden");
     video.pause();
     video.src = "";
     video.classList.add("hidden");
@@ -1766,11 +2081,12 @@ function navigateWebBrowser(rawInput, pushHistory = true) {
   }
 }
 
-$("browser-go-btn")?.addEventListener("click", () => navigateWebBrowser($("browser-url-input")?.value || ""));
+$("browser-go-btn")?.addEventListener("click", () => navigateWebBrowser($("browser-url-input")?.value || WEB_BROWSER_HOME_URL));
+$("browser-home-btn")?.addEventListener("click", () => navigateWebBrowser(WEB_BROWSER_HOME_URL));
 $("browser-url-input")?.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
     e.preventDefault();
-    navigateWebBrowser($("browser-url-input")?.value || "");
+    navigateWebBrowser($("browser-url-input")?.value || WEB_BROWSER_HOME_URL);
   }
 });
 $("browser-back-btn")?.addEventListener("click", () => {
