@@ -31,6 +31,9 @@ jobs:
           done < <(find web -name "*.js" -type f -print0)
           echo "All web JS module syntax OK"
 
+      - name: Run web video explorer and lab tests
+        run: node --test web/tests/*.test.mjs
+
       - name: Verify Android & Web share identical Firebase project and named DB
         env:
           GOOGLE_SERVICES_JSON_RAW: ${{ secrets.GOOGLE_SERVICES_JSON }}

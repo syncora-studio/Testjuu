@@ -101,6 +101,7 @@ private val START_PAGE_TILES = listOf(
     StartPageTile("Archive.org", "Open cinema", "https://archive.org/details/movies", Icons.Outlined.VideoLibrary, Color(0xFFC9D2DF)),
     StartPageTile("Vimeo", "Explore films", "https://vimeo.com/watch", Icons.Outlined.Movie, Color(0xFFC9D2DF)),
     StartPageTile("Dailymotion", "Clips & shows", "https://www.dailymotion.com", Icons.Outlined.Language, Color(0xFFC9D2DF)),
+    StartPageTile("Video Lab", "Playback tests", "https://syncora-studio.github.io/syncora/lab/", Icons.Outlined.VideoLibrary, Color(0xFFC9D2DF)),
     StartPageTile("Sintel", "Direct MP4", "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4", Icons.Outlined.Movie, Color(0xFFC9D2DF))
 )
 

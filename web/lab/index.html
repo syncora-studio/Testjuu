@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151619">
+  <title>Syncora Video Lab</title>
+  <link rel="stylesheet" href="./lab.css">
+</head>
+<body>
+  <main>
+    <header>
+      <a class="back" href="../">← Syncora</a>
+      <p class="eyebrow">PLAYBACK TEST LAB</p>
+      <h1>Video explorer lab</h1>
+      <p>Public test media for checking Syncora on web and Android. No account is needed to run the page checks.</p>
+    </header>
+    <section aria-labelledby="scenarios-heading">
+      <h2 id="scenarios-heading">Test scenarios</h2>
+      <p>Open this page in Syncora's browser, then open Video explorer. Two MP4 videos should be available on the web when this page is embedded on the same origin.</p>
+      <div class="videos">
+        <article>
+          <video title="Test A" aria-label="Test A" controls muted playsinline preload="metadata" src="./media/test-a.mp4"></video>
+          <h3>Test A</h3><p>MP4 · 6 seconds</p>
+        </article>
+        <article>
+          <video title="Test B" aria-label="Test B" controls muted playsinline preload="metadata" src="./media/test-b.mp4"></video>
+          <h3>Test B</h3><p>MP4 · 6 seconds</p>
+        </article>
+      </div>
+      <div class="actions">
+        <button id="add-video" type="button">Add delayed video</button>
+        <a href="./empty.html">Empty page</a>
+        <a href="./media/test.m3u8">HLS playlist</a>
+        <a href="./media/test-a.mp4">Direct MP4</a>
+      </div>
+      <div id="delayed-video"></div>
+    </section>
+    <section aria-labelledby="checks-heading">
+      <h2 id="checks-heading">Run page checks</h2>
+      <p>Checks the page's video list and muted playback locally. This does not test Android or a signed-in watch room.</p>
+      <div class="actions">
+        <button id="run-checks" class="primary" type="button">Run checks</button>
+        <button id="copy-report" type="button" disabled>Copy report</button>
+      </div>
+      <ul id="results" aria-live="polite"></ul>
+      <textarea id="report" readonly aria-label="Test report" placeholder="Run checks to create a report." rows="7"></textarea>
+    </section>
+    <footer><a href="./agent-guide.md">Instructions for testers and AI agents</a></footer>
+  </main>
+  <script type="module" src="./lab.js"></script>
+</body>
+</html>
