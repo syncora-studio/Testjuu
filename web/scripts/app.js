@@ -453,8 +453,6 @@ function renderShowcaseLiveDemo(key) {
   const stage = $("showcase-art");
   if (!stage) return;
   stage.dataset.mode = key;
-  const label = $("showcase-live-layer");
-  if (label) label.textContent = ({sync: "SHARED PLAYBACK", voice: "CONVERSATION", mobile: "ANDROID"})[key] || "SHARED PLAYBACK";
 }
 
 function initShowcaseMotion() {
