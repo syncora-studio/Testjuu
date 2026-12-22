@@ -82,8 +82,8 @@ object MediaUrlParser {
         if (trimmed.isEmpty()) {
             return Result.failure(IllegalArgumentException("Enter a YouTube or video URL."))
         }
-        if (trimmed.length > 1000) {
-            return Result.failure(IllegalArgumentException("URL exceeds 1000 character limit."))
+        if (trimmed.length > 2048) {
+            return Result.failure(IllegalArgumentException("URL exceeds 2048 character limit."))
         }
 
         val ytId = extractYoutubeId(trimmed)
@@ -317,7 +317,7 @@ object MediaUrlParser {
 
     fun isDirectVideoStreamUrl(rawUrl: String): Boolean {
         val trimmed = rawUrl.trim()
-        if (trimmed.isEmpty() || trimmed.length > 1000) return false
+        if (trimmed.isEmpty() || trimmed.length > 2048) return false
         val uri = try {
             trimmed.toUri()
         } catch (_: Exception) {

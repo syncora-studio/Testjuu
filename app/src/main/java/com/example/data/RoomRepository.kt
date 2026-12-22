@@ -558,7 +558,7 @@ class RoomRepository(private val db: FirebaseFirestore) {
                 ref.update(
                     mapOf(
                         "title" to cleanTitle,
-                        "mediaUrl" to parsed.normalizedUrl.take(1000),
+                        "mediaUrl" to parsed.normalizedUrl.take(2048),
                         "posterUrl" to cleanPoster,
                         "mediaType" to parsed.type.wire,
                         "youtubeId" to parsed.youtubeId.take(32),
@@ -572,7 +572,7 @@ class RoomRepository(private val db: FirebaseFirestore) {
                     mapOf(
                         "ownerUid" to uid,
                         "title" to cleanTitle,
-                        "mediaUrl" to parsed.normalizedUrl.take(1000),
+                        "mediaUrl" to parsed.normalizedUrl.take(2048),
                         "posterUrl" to cleanPoster,
                         "mediaType" to parsed.type.wire,
                         "youtubeId" to parsed.youtubeId.take(32),
@@ -646,7 +646,7 @@ class RoomRepository(private val db: FirebaseFirestore) {
                 mapOf(
                     "ownerUid" to uid,
                     "title" to cleanTitle,
-                    "mediaUrl" to parsed.normalizedUrl.take(1000),
+                    "mediaUrl" to parsed.normalizedUrl.take(2048),
                     "posterUrl" to cleanPoster,
                     "mediaType" to parsed.type.wire,
                     "youtubeId" to parsed.youtubeId.take(32),
@@ -915,7 +915,7 @@ class RoomRepository(private val db: FirebaseFirestore) {
             val t0 = System.currentTimeMillis()
             db.collection("rooms").document(code).update(
                 mapOf(
-                    "mediaUrl" to parsed.normalizedUrl.take(1000),
+                    "mediaUrl" to parsed.normalizedUrl.take(2048),
                     "mediaTitle" to parsed.suggestedTitle.take(120),
                     "mediaType" to parsed.type.wire,
                     "youtubeId" to parsed.youtubeId.take(32),
@@ -1101,7 +1101,7 @@ class RoomRepository(private val db: FirebaseFirestore) {
                 mapOf(
                     "addedByUid" to uid,
                     "addedByName" to currentDisplayName(),
-                    "mediaUrl" to parsed.normalizedUrl.take(1000),
+                    "mediaUrl" to parsed.normalizedUrl.take(2048),
                     "mediaTitle" to parsed.suggestedTitle.take(120),
                     "mediaType" to parsed.type.wire,
                     "youtubeId" to parsed.youtubeId.take(32),

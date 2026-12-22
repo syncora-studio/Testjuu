@@ -79,6 +79,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -104,14 +105,18 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.example.R
 import com.example.auth.findActivity
 import com.example.data.MediaSourceType
 import com.example.data.MediaUrlParser
+import com.example.data.ParsedMedia
 import com.example.ui.components.tvFocusHalo
 import com.example.ui.theme.DiscordGreen
 import com.example.ui.theme.MonoMicroLabel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.ByteArrayInputStream
 import java.net.URLEncoder
 
@@ -131,6 +136,7 @@ fun MediaBrowserScreen(
     val context = LocalContext.current
     val hostView = LocalView.current
     val focusManager = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
     val currentAdShield by rememberUpdatedState(adShieldEnabled)
 
     var showStartPage by remember { mutableStateOf(true) }
@@ -208,12 +214,52 @@ fun MediaBrowserScreen(
         }
     }
 
+    val addSniffedStream: (SniffedMediaResult, String) -> Unit = { sniffed, title ->
+        val existingIdx = detectedStreams.indexOfFirst { it.media.normalizedUrl == sniffed.url }
+        if (existingIdx < 0) {
+            val host = runCatching { sniffed.url.toUri().host.orEmpty().removePrefix("www.") }.getOrDefault("")
+            val safeTitle = title.ifBlank { host.ifBlank { "Stream" } }.take(120)
+            val parsed = ParsedMedia(
+                normalizedUrl = sniffed.url,
+                type = sniffed.type,
+                youtubeId = MediaUrlParser.extractYoutubeId(sniffed.url).orEmpty(),
+                suggestedTitle = safeTitle
+            )
+            val baseScore = MediaUrlParser.scoreMediaCandidate(sniffed.url, sniffed.type)
+            val sizeBonus = when {
+                sniffed.contentLengthBytes >= 100L * 1024 * 1024 -> 35
+                sniffed.contentLengthBytes >= 10L * 1024 * 1024 -> 20
+                sniffed.type == MediaSourceType.HLS -> 25
+                else -> 0
+            }
+            detectedStreams.add(
+                DetectedStream(
+                    media = parsed,
+                    quality = sniffed.qualityHint,
+                    host = host,
+                    sourceTag = "DEEP",
+                    score = baseScore + sizeBonus
+                )
+            )
+            detectedStreams.sortByDescending { it.score }
+            if (detectedStreams.size > 20) {
+                detectedStreams.removeAt(detectedStreams.lastIndex)
+            }
+        }
+    }
+
     val resetStreamsForNewPage: (String, String) -> Unit = { url, title ->
         detectedStreams.clear()
+        StreamProbe.resetPage()
         val direct = MediaUrlParser.detectSupportedPageMedia(url, title)
         if (direct != null) {
             addDetectedStream(direct.normalizedUrl, direct.suggestedTitle, "PAGE")
         }
+    }
+
+    val triggerForceScan: () -> Unit = {
+        webViewRef?.evaluateJavascript(DEEP_MEDIA_SNIFFER_JS, null)
+        webViewRef?.evaluateJavascript("if(window.__syncoraForceScan)window.__syncoraForceScan();", null)
     }
 
     val navigateTo: (String) -> Unit = { rawInput ->
@@ -415,6 +461,44 @@ fun MediaBrowserScreen(
                         }
                     }
 
+                    // Deep Scan Video Radar button (always reachable, shows live stream count)
+                    Surface(
+                        color = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = CircleShape,
+                        border = BorderStroke(
+                            1.dp,
+                            if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                            else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable {
+                                if (!showStartPage) triggerForceScan()
+                                showStreamsSheet = true
+                            }
+                            .testTag("browser_scan_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.VideoLibrary,
+                                contentDescription = "Scan videos",
+                                tint = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "${detectedStreams.size}",
+                                style = MonoMicroLabel,
+                                color = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
                     IconButton(
                         onClick = {
                             if (!showStartPage) {
@@ -480,9 +564,21 @@ fun MediaBrowserScreen(
                             }
 
                             val webViewInstance = this
+                            val cleanUa = settings.userAgentString.orEmpty()
                             CookieManager.getInstance().apply {
                                 setAcceptCookie(true)
                                 setAcceptThirdPartyCookies(webViewInstance, true)
+                            }
+
+                            // Inject deep sniffer into ALL frames (including cross-origin iframes) BEFORE any site script runs!
+                            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                                runCatching {
+                                    WebViewCompat.addDocumentStartJavaScript(
+                                        webViewInstance,
+                                        DEEP_MEDIA_SNIFFER_JS,
+                                        setOf("*")
+                                    )
+                                }
                             }
 
                             addJavascriptInterface(
@@ -683,15 +779,33 @@ fun MediaBrowserScreen(
                                         }
                                     }
 
-                                    // Deep network stream sniffing (HLS, DASH, MP4, WebM, embeds)
+                                    // Deep network stream sniffing (URL patterns + embeds)
                                     if (MediaUrlParser.isDirectVideoStreamUrl(reqUrlStr) ||
                                         MediaUrlParser.isKnownVideoEmbedUrl(reqUrlStr)
                                     ) {
                                         view?.post {
                                             addDetectedStream(reqUrlStr, currentPageTitle, "NET")
                                         }
+                                    } else if (StreamProbe.shouldProbeRequest(reqUrlStr, request.requestHeaders)) {
+                                        val ref = request.requestHeaders?.get("Referer").orEmpty().ifBlank { currentUrl }
+                                        scope.launch {
+                                            val sniffed = StreamProbe.probe(reqUrlStr, ref, cleanUa)
+                                            if (sniffed != null) {
+                                                addSniffedStream(sniffed, currentPageTitle)
+                                            }
+                                        }
                                     }
                                     return super.shouldInterceptRequest(view, request)
+                                }
+
+                                override fun onLoadResource(view: WebView?, url: String?) {
+                                    super.onLoadResource(view, url)
+                                    val safeUrl = url.orEmpty()
+                                    if (MediaUrlParser.isDirectVideoStreamUrl(safeUrl) ||
+                                        MediaUrlParser.isKnownVideoEmbedUrl(safeUrl)
+                                    ) {
+                                        view?.post { addDetectedStream(safeUrl, currentPageTitle, "RES") }
+                                    }
                                 }
 
                                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -973,11 +1087,43 @@ fun MediaBrowserScreen(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
-                        Text(
-                            text = "Ranked by quality",
-                            style = MonoMicroLabel,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        TextButton(
+                            onClick = { if (!showStartPage) triggerForceScan() },
+                            modifier = Modifier.testTag("browser_rescan_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Rescan")
+                        }
+                    }
+
+                    if (detectedStreams.isEmpty()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "No streams captured yet",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Tap Play on the video first so the player requests the stream, then tap Rescan. Deep sniffing runs inside embedded iframes and checks MIME & #EXTM3U headers automatically.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
 
                     LazyColumn(
