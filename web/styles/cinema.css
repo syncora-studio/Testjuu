@@ -130,7 +130,7 @@
 .mini-screen-top { display: flex; gap: 4px; padding: 4px 3px 7px; }
 .mini-screen-top i { height: 5px; width: 5px; background: #f4ba97; border-radius: 50%; }
 .mini-film, .phone-film, .card-screen div, .card-phone div {
-  background: #a36265 url("../assets/film-afterglow.svg") center 46% / cover;
+  background: #252a31 url("../assets/family-movie-night-900.webp") center 44% / cover;
 }
 .mini-film { aspect-ratio: 1.75; border-radius: 8px; }
 .mini-timeline { height: 3px; margin: 9px 2px 3px; background: #fff3; border-radius: 4px; }

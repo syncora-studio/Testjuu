@@ -146,3 +146,45 @@
     transition: transform .3s ease-out;
   }
 }
+/* Photography and product previews */
+.cinema-poster-art { object-position: center 42%; }
+.cinema-poster::after {
+  background: linear-gradient(0deg,#0d1017e8,transparent 46%),
+              linear-gradient(180deg,#0d101755,transparent 25%);
+}
+.poster-title strong { text-shadow: 0 1px 10px #0005; }
+#auth-view .cinema-card, #auth-view .dl-card {
+  background: var(--bg-surface);
+  border-color: var(--line-strong);
+  box-shadow: none;
+}
+#auth-view .cinema-card:hover, #auth-view .dl-card:hover {
+  border-color: #ffffff40;
+  box-shadow: 0 8px 22px #0002;
+}
+.art-screen, .art-chat, .art-mobile {
+  background: radial-gradient(ellipse at 55% 20%,#414b58,#242a32 65%,#1a2028);
+}
+.card-screen, .card-phone, .mini-phone, .mini-screen {
+  background: #242930;
+  border-color: #56616e;
+  color: #e2e7ed;
+  box-shadow: 0 12px 24px #0004;
+}
+.phone-notch { background: #535d69; }
+.card-phone i { background: #8c98a7; }
+.card-chat, .chat-bubble, .chat-wave {
+  background: #303943;
+  color: #e4e9ef;
+  border: 1px solid #ffffff26;
+  box-shadow: 0 8px 18px #0003;
+}
+.card-chat.second, .chat-two { background: #414c59; color: #f2f5f9; }
+.card-chat span, .chat-bubble small, .chat-two small { color: #c3cedb; }
+#auth-view .dl-card .cta-primary, #auth-view .dl-card .cta-secondary {
+  background: #d6dce5;
+  border-color: #d6dce5;
+  color: #17191d;
+}
+#auth-view .dl-link { color: var(--ink-secondary); }
+#auth-view :focus-visible { outline-color: #c5d2e3; }
