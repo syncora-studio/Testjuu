@@ -1,6 +1,7 @@
 import { STICKERS, LIBRARY_CATEGORIES, QUICK_PRESETS, SHOWCASE_CONTENT } from "./content.js";
 import { loadFirebaseServices, isMobileOrEmbeddedBrowser, isPopupFallbackError } from "./firebase-bridge.js";
 import { createVoiceIntercom } from "./voice-rtc.js";
+import { collectPageVideos } from "./video-explorer.js";
 
 // Lazy-loaded Firebase bindings (decoupled from static top-level CDN imports
 // so the landing UI, offline notice, and version checker still load if offline).
@@ -1926,6 +1927,7 @@ document.querySelectorAll(".lobby-tab").forEach((btn) => {
 // --- Built-in Web Video Browser ---
 const webBrowserHistory = [];
 let webBrowserDetected = null;
+let explorerPageVideos = [];
 
 function syncBrowserShieldUi() {
   const btn = $("browser-shield-btn");
@@ -2010,6 +2012,8 @@ function isFrameBlockedHost(host, fullUrl = "") {
 
 function setBrowserDetectedMedia(parsed) {
   webBrowserDetected = parsed || null;
+  if (!parsed) explorerPageVideos = [];
+  updateExplorerCount();
   const bar = $("browser-detected-bar");
   const thumb = $("browser-detected-thumb");
   const typeEl = $("browser-detected-type");
@@ -2036,6 +2040,79 @@ function setBrowserDetectedMedia(parsed) {
   bar.classList.remove("hidden");
 }
 
+function explorerCandidates() {
+  const candidates = [];
+  if (webBrowserDetected) candidates.push(webBrowserDetected);
+  for (const video of explorerPageVideos) {
+    if (candidates.some(item => item.normalizedUrl === video.url)) continue;
+    try {
+      candidates.push(parseMediaUrl(video.url, video.title));
+    } catch {
+      // The player does not support every media address.
+    }
+  }
+  return candidates;
+}
+
+function updateExplorerCount() {
+  const count = $("video-explorer-count");
+  if (count) count.textContent = String(explorerCandidates().length);
+}
+
+function readAccessiblePageVideos() {
+  const frame = $("browser-frame");
+  explorerPageVideos = [];
+  if (frame && !frame.classList.contains("hidden")) {
+    try {
+      const page = frame.contentDocument;
+      if (page && page.URL !== "about:blank") explorerPageVideos = collectPageVideos(page);
+    } catch {
+      // Cross-origin pages are not accessible to the web app.
+    }
+  }
+  updateExplorerCount();
+}
+
+function renderVideoExplorer() {
+  readAccessiblePageVideos();
+  const list = $("video-explorer-list");
+  const description = $("video-explorer-description");
+  if (!list) return;
+  list.replaceChildren();
+  const videos = explorerCandidates();
+  if (description) description.textContent = videos.length
+    ? "Choose a video to watch together."
+    : "No shareable video found. Open a supported video link or try a page that allows embedded playback.";
+  for (const video of videos) {
+    const row = document.createElement("div");
+    row.className = "video-explorer-item";
+    const info = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = video.suggestedTitle || "Video";
+    const kind = document.createElement("small");
+    kind.textContent = video.type || "VIDEO";
+    info.append(title, kind);
+    const watch = document.createElement("button");
+    watch.type = "button";
+    watch.className = "btn-solid btn-compact";
+    watch.textContent = "Watch together";
+    watch.addEventListener("click", () => {
+      setBrowserDetectedMedia(video);
+      $("video-explorer-dialog")?.close();
+      $("browser-watch-btn")?.click();
+    });
+    row.append(info, watch);
+    list.append(row);
+  }
+}
+
+$("browser-frame")?.addEventListener("load", readAccessiblePageVideos);
+$("video-explorer-btn")?.addEventListener("click", () => {
+  renderVideoExplorer();
+  $("video-explorer-dialog")?.showModal();
+});
+$("video-explorer-close")?.addEventListener("click", () => $("video-explorer-dialog")?.close());
+
 function destroyBrowserHls() {
   if (browserHlsInstance) {
     try { browserHlsInstance.destroy(); } catch {}
@@ -2048,6 +2125,7 @@ function navigateWebBrowser(rawInput, pushHistory = true) {
   destroyBrowserHls();
   const target = resolveWebBrowserUrl(rawInput);
   if (!target) return;
+  explorerPageVideos = [];
   const input = $("browser-url-input");
   const empty = $("browser-empty");
   const frame = $("browser-frame");

@@ -96,12 +96,12 @@ private data class StartPageTile(
 )
 
 private val START_PAGE_TILES = listOf(
-    StartPageTile("Google", "Web search", "https://www.google.com/?hl=en", Icons.Outlined.Public, Color(0xFF60A5FA)),
-    StartPageTile("YouTube", "Videos & live", "https://m.youtube.com", Icons.Outlined.PlayCircleOutline, Color(0xFFF87171)),
+    StartPageTile("Google", "Web search", "https://www.google.com/?hl=en", Icons.Outlined.Public, Color(0xFFC9D2DF)),
+    StartPageTile("YouTube", "Videos & live", "https://m.youtube.com", Icons.Outlined.PlayCircleOutline, Color(0xFFC9D2DF)),
     StartPageTile("Archive.org", "Open cinema", "https://archive.org/details/movies", Icons.Outlined.VideoLibrary, Color(0xFFC9D2DF)),
-    StartPageTile("Vimeo", "HD films", "https://vimeo.com/watch", Icons.Outlined.Movie, Color(0xFF38BDF8)),
-    StartPageTile("Dailymotion", "Clips & shows", "https://www.dailymotion.com", Icons.Outlined.Language, Color(0xFFA78BFA)),
-    StartPageTile("Sintel", "Direct MP4", "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4", Icons.Outlined.Movie, Color(0xFF34D399))
+    StartPageTile("Vimeo", "Explore films", "https://vimeo.com/watch", Icons.Outlined.Movie, Color(0xFFC9D2DF)),
+    StartPageTile("Dailymotion", "Clips & shows", "https://www.dailymotion.com", Icons.Outlined.Language, Color(0xFFC9D2DF)),
+    StartPageTile("Sintel", "Direct MP4", "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4", Icons.Outlined.Movie, Color(0xFFC9D2DF))
 )
 
 /**
@@ -175,13 +175,13 @@ fun BrowserStartPage(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Syncora Search",
+                    text = "Video browser",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Browse cleanly. Detect streams automatically. Watch together.",
+                    text = "Browse, open Video explorer, and choose a video to watch together.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

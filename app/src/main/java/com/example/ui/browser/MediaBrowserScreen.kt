@@ -85,6 +85,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -497,7 +499,7 @@ fun MediaBrowserScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.VideoLibrary,
-                                contentDescription = "Scan videos",
+                                contentDescription = "Video explorer",
                                 tint = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(15.dp)
                             )
@@ -1116,7 +1118,7 @@ fun MediaBrowserScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Detected streams (${detectedStreams.size})",
+                            text = "Video explorer (${detectedStreams.size})",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -1146,12 +1148,12 @@ fun MediaBrowserScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = "No streams captured yet",
+                                    text = "No videos found yet",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "Tap Play on the video first so the player requests the stream, then tap Rescan. Deep sniffing runs inside embedded iframes and checks MIME & #EXTM3U headers automatically.",
+                                    text = "Open a video on the page, then tap Rescan. Available videos will appear here.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1174,69 +1176,78 @@ fun MediaBrowserScreen(
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Surface(
-                                        color = DiscordGreen.copy(alpha = 0.14f),
-                                        shape = RoundedCornerShape(10.dp)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Text(
-                                            text = stream.quality,
-                                            style = MonoMicroLabel,
-                                            color = DiscordGreen,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                                        )
-                                    }
-
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stream.media.suggestedTitle,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = "${stream.host} · ${stream.sourceTag}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-
-                                    IconButton(
-                                        onClick = {
-                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                            cm?.setPrimaryClip(ClipData.newPlainText("Stream URL", stream.media.normalizedUrl))
+                                        Box(
+                                            modifier = Modifier.size(width = 64.dp, height = 40.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (posterUrl.isNotBlank()) {
+                                                AsyncImage(
+                                                    model = posterUrl,
+                                                    contentDescription = null,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            } else {
+                                                Icon(Icons.Outlined.PlayArrow, contentDescription = null)
+                                            }
                                         }
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.ContentCopy,
-                                            contentDescription = "Copy stream link",
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-
-                                    OutlinedButton(
-                                        onClick = {
-                                            showStreamsSheet = false
-                                            onWatchWithFriends(
-                                                stream.media.suggestedTitle.take(80),
-                                                stream.media.normalizedUrl,
-                                                posterUrl
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = stream.media.suggestedTitle,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
                                             )
-                                        },
-                                        shape = CircleShape,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                        modifier = Modifier.height(48.dp)
+                                            Text(
+                                                text = "${stream.host.ifBlank { stream.sourceTag }} · ${stream.quality}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("Watch")
+                                        IconButton(
+                                            onClick = {
+                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                cm?.setPrimaryClip(ClipData.newPlainText("Video link", stream.media.normalizedUrl))
+                                            }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.ContentCopy,
+                                                contentDescription = "Copy video link",
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Button(
+                                            onClick = {
+                                                showStreamsSheet = false
+                                                onWatchWithFriends(
+                                                    stream.media.suggestedTitle.take(80),
+                                                    stream.media.normalizedUrl,
+                                                    posterUrl
+                                                )
+                                            },
+                                            shape = CircleShape
+                                        ) {
+                                            Text("Watch together")
+                                        }
                                     }
                                 }
                             }
