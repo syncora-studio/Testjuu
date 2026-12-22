@@ -92,6 +92,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -156,7 +158,7 @@ fun FullscreenStageWithLiveChat(
     onCancelRecordVoice: () -> Unit,
     onTogglePlayVoice: (RoomMessage) -> Unit,
     onOpenLoadSheet: () -> Unit,
-    videoContent: (@Composable (Modifier) -> Unit)? = null
+    videoContent: (@Composable (Modifier, () -> Unit) -> Unit)? = null
 ) {
     val context = LocalContext.current
     var showHud by remember { mutableStateOf(true) }
@@ -313,25 +315,21 @@ fun FullscreenStageWithLiveChat(
             }
     ) {
         // FULL-BLEED VIDEO — split/custom keyboard floats transparently without shrinking playback
-        val stageModifier = Modifier
-            .fillMaxSize()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) {
-                if (showQuickComposerDialog) {
-                    showQuickComposerDialog = false
-                    lastInteractMs = System.currentTimeMillis()
-                    return@clickable
-                }
+        val onToggleHudFromStage = {
+            if (showQuickComposerDialog) {
+                showQuickComposerDialog = false
+                lastInteractMs = System.currentTimeMillis()
+            } else {
                 if (showStickerTray) {
                     showStickerTray = false
                 }
                 showHud = !showHud
                 lastInteractMs = System.currentTimeMillis()
             }
+        }
+        val stageModifier = Modifier.fillMaxSize()
         if (videoContent != null) {
-            videoContent(stageModifier)
+            videoContent(stageModifier, onToggleHudFromStage)
         } else {
             VideoStage(
                 room = room,
@@ -342,6 +340,7 @@ fun FullscreenStageWithLiveChat(
                 onUserSeeked = onUserSeeked,
                 onOpenLoadSheet = onOpenLoadSheet,
                 onEnterFullscreen = onExitFullscreen,
+                onStageTap = onToggleHudFromStage,
                 isFullscreen = true,
                 modifier = stageModifier
             )
@@ -836,6 +835,15 @@ private fun SplitFullscreenComposerOverlay(
     }
     var kbShift by remember { mutableStateOf(false) }
     val quickPhrases = listOf("Whoa", "Pause?", "Haha", "Wait", "10/10")
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(showSplitKb) {
+        if (showSplitKb) {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+        }
+    }
 
     val glassPanelFill = remember {
         Brush.verticalGradient(
@@ -960,36 +968,73 @@ private fun SplitFullscreenComposerOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedTextField(
-                            value = draft,
-                            onValueChange = { draft = it.take(500) },
-                            placeholder = {
-                                Text(
-                                    text = stringResource(R.string.fs_write_placeholder),
-                                    color = Color.White.copy(alpha = 0.56f)
-                                )
-                            },
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = Color(0xFFF7F6F3),
-                                fontWeight = FontWeight.Medium
-                            ),
-                            maxLines = 2,
-                            readOnly = showSplitKb,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            keyboardActions = KeyboardActions(
-                                onSend = { if (draft.isNotBlank()) onSendText(draft) }
-                            ),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color.White.copy(alpha = 0.42f),
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
-                                focusedContainerColor = Color(0x52060609),
-                                unfocusedContainerColor = Color(0x52060609)
-                            ),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("fullscreen_popup_chat_input")
-                        )
+                        if (showSplitKb) {
+                            // Non-focusable frosted preview prevents Android OEM IME from opening over split wings
+                            Surface(
+                                color = Color(0x52060609),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("fullscreen_popup_chat_input")
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    Text(
+                                        text = if (draft.isEmpty()) {
+                                            stringResource(R.string.fs_write_placeholder)
+                                        } else {
+                                            "$draft│"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            color = if (draft.isEmpty()) {
+                                                Color.White.copy(alpha = 0.56f)
+                                            } else {
+                                                Color(0xFFF7F6F3)
+                                            },
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        } else {
+                            OutlinedTextField(
+                                value = draft,
+                                onValueChange = { draft = it.take(500) },
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(R.string.fs_write_placeholder),
+                                        color = Color.White.copy(alpha = 0.56f)
+                                    )
+                                },
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = Color(0xFFF7F6F3),
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                maxLines = 2,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                keyboardActions = KeyboardActions(
+                                    onSend = { if (draft.isNotBlank()) onSendText(draft) }
+                                ),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color.White.copy(alpha = 0.42f),
+                                    unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
+                                    focusedContainerColor = Color(0x52060609),
+                                    unfocusedContainerColor = Color(0x52060609)
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("fullscreen_popup_chat_input")
+                            )
+                        }
                         Surface(
                             color = if (draft.isNotBlank()) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.14f),
                             shape = CircleShape,
@@ -1005,7 +1050,11 @@ private fun SplitFullscreenComposerOverlay(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Outlined.Send,
                                     contentDescription = stringResource(R.string.cd_send_message),
-                                    tint = Color.White
+                                    tint = if (draft.isNotBlank()) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        Color.White.copy(alpha = 0.65f)
+                                    }
                                 )
                             }
                         }
@@ -1232,14 +1281,14 @@ private fun SplitKbKey(
     onClick: () -> Unit
 ) {
     val bg = when {
-        isPrimary -> MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)
+        isPrimary -> MaterialTheme.colorScheme.primary.copy(alpha = 0.94f)
         active -> Color(0xDDF4F3EF)
         isFunction -> Color.White.copy(alpha = 0.08f)
         else -> Color.White.copy(alpha = 0.16f)
     }
     val fg = when {
         active -> Color(0xFF101014)
-        isPrimary -> Color.White
+        isPrimary -> MaterialTheme.colorScheme.onPrimary
         isFunction -> Color(0xFFE0DFDA)
         else -> Color(0xFFFAF9F6)
     }
@@ -1255,10 +1304,10 @@ private fun SplitKbKey(
         shape = RoundedCornerShape(9.dp),
         border = BorderStroke(
             0.75.dp,
-            if (isPrimary) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.16f)
+            if (isPrimary) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.16f)
         ),
         modifier = modifier
-            .height(37.dp)
+            .height(40.dp)
             .tvFocusHalo(RoundedCornerShape(9.dp))
             .clip(RoundedCornerShape(9.dp))
             .clickable(onClick = onClick)
@@ -1267,7 +1316,7 @@ private fun SplitKbKey(
             Text(
                 text = label,
                 style = (if (isFunction || isPrimary) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall).copy(
-                    shadow = if (active) null else shadow
+                    shadow = if (active || isPrimary) null else shadow
                 ),
                 fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.Medium,
                 color = fg,

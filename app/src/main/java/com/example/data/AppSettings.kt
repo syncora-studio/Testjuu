@@ -36,6 +36,7 @@ data class AppSettings(
         const val QUALITY_1080 = "hd1080"
         const val QUALITY_720 = "hd720"
         const val QUALITY_480 = "large"
+        const val QUALITY_360 = "medium"
 
         const val HUD_DELAY_FAST_MS = 2500L
         const val HUD_DELAY_MED_MS = 4000L
@@ -46,7 +47,7 @@ data class AppSettings(
 
         val supportedLanguages = listOf(LANG_SYSTEM, LANG_EN, LANG_AR, LANG_FR, LANG_ES)
         val supportedThemes = listOf(THEME_DARK, THEME_LIGHT, THEME_SYSTEM)
-        val supportedQualities = listOf(QUALITY_AUTO, QUALITY_1080, QUALITY_720, QUALITY_480)
+        val supportedQualities = listOf(QUALITY_AUTO, QUALITY_1080, QUALITY_720, QUALITY_480, QUALITY_360)
         val supportedHudDelays = listOf(HUD_DELAY_FAST_MS, HUD_DELAY_MED_MS, HUD_DELAY_SLOW_MS)
         val supportedKbLangs = listOf(KB_EN, KB_AR)
     }

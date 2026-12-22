@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.animateFloatAsState
@@ -40,13 +42,17 @@ fun ExoSyncPlayer(
     onUserSeeked: (positionMs: Long) -> Unit,
     isFullscreen: Boolean = false,
     fitModeCover: Boolean = false,
+    preferredQuality: String = "default",
     volumeMultiplier: Float = 1f,
+    onStageTap: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val currentOnTelemetry by rememberUpdatedState(onTelemetry)
     val currentOnUserPlay by rememberUpdatedState(onUserPlayStateChanged)
     val currentOnUserSeek by rememberUpdatedState(onUserSeeked)
+    val currentOnStageTap by rememberUpdatedState(onStageTap)
+    val currentIsFullscreen by rememberUpdatedState(isFullscreen)
 
     var lastHandledCommandId by remember { mutableLongStateOf(-1L) }
     var suppressEventsUntilMs by remember { mutableLongStateOf(0L) }
@@ -65,6 +71,19 @@ fun ExoSyncPlayer(
     )
     LaunchedEffect(exoPlayer, animatedVolume) {
         exoPlayer.volume = animatedVolume
+    }
+
+    // Real Data Saver cap: enforce max resolution & bitrate on HLS / adaptive streams
+    LaunchedEffect(exoPlayer, preferredQuality) {
+        val builder = exoPlayer.trackSelectionParameters.buildUpon()
+        when (preferredQuality) {
+            "medium" -> builder.setMaxVideoSize(640, 360).setMaxVideoBitrate(750_000)
+            "large" -> builder.setMaxVideoSize(854, 480).setMaxVideoBitrate(1_400_000)
+            "hd720" -> builder.setMaxVideoSize(1280, 720).setMaxVideoBitrate(2_800_000)
+            "hd1080" -> builder.setMaxVideoSize(1920, 1080).setMaxVideoBitrate(5_500_000)
+            else -> builder.clearVideoSizeConstraints().setMaxVideoBitrate(Int.MAX_VALUE)
+        }
+        exoPlayer.trackSelectionParameters = builder.build()
     }
 
     DisposableEffect(exoPlayer) {
@@ -231,6 +250,23 @@ fun ExoSyncPlayer(
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
                 setBackgroundColor("#0A0D12".toColorInt())
+                val tapDetector = GestureDetector(
+                    ctx,
+                    object : GestureDetector.SimpleOnGestureListener() {
+                        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                            if (currentIsFullscreen) {
+                                currentOnStageTap()
+                            }
+                            return false
+                        }
+                    }
+                )
+                setOnTouchListener { _, ev ->
+                    if (currentIsFullscreen) {
+                        tapDetector.onTouchEvent(ev)
+                    }
+                    false
+                }
             }
         },
         update = { view ->

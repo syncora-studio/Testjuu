@@ -28,6 +28,10 @@ service cloud.firestore {
       return code is string && code.matches('^[A-Z0-9]{6}$');
     }
 
+    function isValidFriendCode(code) {
+      return code is string && code.matches('^[A-Z0-9]{6,8}$');
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -63,6 +67,42 @@ service cloud.firestore {
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
         (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
         (!('lastRoomCode' in data) || (data.lastRoomCode is string && data.lastRoomCode.size() <= 6)) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 160)) &&
+        (!('friendCode' in data) || (data.friendCode is string && data.friendCode.matches('^$|^[A-Z0-9]{6,8}$'))) &&
+        isPastOrNow(data.createdAt) &&
+        isPastOrNow(data.updatedAt);
+    }
+
+    function isValidFriendCodeEntry(data, code) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        isValidFriendCode(data.code) && data.code == code &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 160)) &&
+        isPastOrNow(data.createdAt) &&
+        isPastOrNow(data.updatedAt);
+    }
+
+    function isValidFriendRecord(data, friendUid) {
+      return data.friendUid is string && data.friendUid.size() >= 1 && data.friendUid.size() <= 128 &&
+        data.friendUid == friendUid &&
+        (!('friendCode' in data) || (data.friendCode is string && data.friendCode.matches('^$|^[A-Z0-9]{6,8}$'))) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 160)) &&
+        isPastOrNow(data.createdAt) &&
+        isPastOrNow(data.updatedAt);
+    }
+
+    function isValidWatchHistoryEntry(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        isValidHttpUrl(data.mediaUrl, 1000) &&
+        isOptionalHttpUrl(data.posterUrl, 1000) &&
+        data.mediaType in ['YOUTUBE', 'DIRECT', 'HLS'] &&
+        data.youtubeId is string && data.youtubeId.size() <= 32 &&
+        data.roomCode is string && (data.roomCode.size() == 0 || isValidRoomCode(data.roomCode)) &&
+        data.positionMs is int && data.positionMs >= 0 && data.positionMs <= 86400000 &&
         isPastOrNow(data.createdAt) &&
         isPastOrNow(data.updatedAt);
     }
@@ -141,7 +181,7 @@ service cloud.firestore {
       return data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128 &&
         data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128 &&
         data.fromUid != data.toUid &&
-        data.signalType in ['offer', 'answer', 'ice', 'bye'] &&
+        data.signalType in ['offer', 'answer', 'ice', 'bye', 'renegotiate'] &&
         data.sdp is string && data.sdp.size() <= 20000 &&
         data.candidate is string && data.candidate.size() <= 4000 &&
         data.candidateMid is string && data.candidateMid.size() <= 64 &&
@@ -159,14 +199,14 @@ service cloud.firestore {
         isOwner(userId) &&
         incoming().userId == request.auth.uid &&
         incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'lastRoomCode', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'lastRoomCode', 'bio', 'friendCode', 'createdAt', 'updatedAt']) &&
         isValidUserProfile(incoming());
       allow update: if isValidUserProfile(incoming()) &&
         isValidId(userId) &&
         isOwner(userId) &&
         incoming().userId == existing().userId &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'lastRoomCode', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'lastRoomCode', 'bio', 'friendCode', 'updatedAt']);
       allow delete: if isValidId(userId) && isOwner(userId);
 
       // 1a. Personal Movie & Video Library with Posters (strictly owner-isolated)
@@ -189,6 +229,69 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mediaUrl', 'posterUrl', 'mediaType', 'youtubeId', 'category', 'note', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
       }
+
+      // 1b. Personal Friends List (strictly owner-isolated)
+      match /friends/{friendUid} {
+        allow get: if isValidId(userId) && isValidId(friendUid) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) &&
+          isValidId(friendUid) &&
+          friendUid != userId &&
+          isOwner(userId) &&
+          incoming().keys().hasAll(['friendUid', 'displayName', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['friendUid', 'friendCode', 'displayName', 'photoUrl', 'bio', 'createdAt', 'updatedAt']) &&
+          isValidFriendRecord(incoming(), friendUid);
+        allow update: if isValidFriendRecord(incoming(), friendUid) &&
+          isValidId(userId) &&
+          isValidId(friendUid) &&
+          isOwner(userId) &&
+          incoming().friendUid == existing().friendUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['friendCode', 'displayName', 'photoUrl', 'bio', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(friendUid) && isOwner(userId);
+      }
+
+      // 1c. Personal Watch History (strictly owner-isolated)
+      match /history/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) &&
+          isValidId(entryId) &&
+          isOwner(userId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().keys().hasAll(['ownerUid', 'title', 'mediaUrl', 'posterUrl', 'mediaType', 'youtubeId', 'roomCode', 'positionMs', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerUid', 'title', 'mediaUrl', 'posterUrl', 'mediaType', 'youtubeId', 'roomCode', 'positionMs', 'createdAt', 'updatedAt']) &&
+          isValidWatchHistoryEntry(incoming());
+        allow update: if isValidWatchHistoryEntry(incoming()) &&
+          isValidId(userId) &&
+          isValidId(entryId) &&
+          isOwner(userId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mediaUrl', 'posterUrl', 'mediaType', 'youtubeId', 'roomCode', 'positionMs', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+      }
+    }
+
+    // 1d. Friend Code Lookup Directory (exact get only, no enumeration)
+    match /friendCodes/{code} {
+      allow get: if isSignedIn() && isValidFriendCode(code);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        isValidFriendCode(code) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'code', 'displayName', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'code', 'displayName', 'photoUrl', 'bio', 'createdAt', 'updatedAt']) &&
+        isValidFriendCodeEntry(incoming(), code);
+      allow update: if isValidFriendCodeEntry(incoming(), code) &&
+        isSignedIn() &&
+        isValidFriendCode(code) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().code == existing().code &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'bio', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidFriendCode(code) && existing().userId == request.auth.uid;
     }
 
     // 2. Watch Rooms

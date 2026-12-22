@@ -230,4 +230,62 @@
     <string name="cd_close_settings">Close settings</string>
     <string name="settings_account_signed_in">Signed in · Cloud synced</string>
     <string name="settings_guest_preview">Pre-login preferences</string>
+
+    <!-- Profile, Friends & Watch History -->
+    <string name="cd_open_profile">Open your profile</string>
+    <string name="lobby_tab_friends">Friends</string>
+    <string name="lobby_tab_friends_count">Friends (%1$d)</string>
+    <string name="lobby_tab_history">History</string>
+    <string name="profile_title">Your Profile</string>
+    <string name="profile_subtitle">Identity &amp; personal friend code</string>
+    <string name="profile_friend_code_label">Your Friend Code</string>
+    <string name="profile_copy_friend_code">Copy friend code</string>
+    <string name="profile_display_name_label">Display Name</string>
+    <string name="profile_bio_label">Bio (Optional)</string>
+    <string name="profile_bio_hint">What are you watching lately?</string>
+    <string name="profile_save">Save profile</string>
+    <string name="friends_title">Friends</string>
+    <string name="friends_subtitle">Add friends using their 6-8 character code to stay connected.</string>
+    <string name="friends_code_hint">Friend code (e.g. X7K9P2)</string>
+    <string name="friends_add_cta">Add friend</string>
+    <string name="friends_added_fmt">%1$d friends</string>
+    <string name="friends_empty_title">No friends yet</string>
+    <string name="friends_empty_body">Share your friend code from your profile or enter a friend\'s code above.</string>
+    <string name="friends_in_network">Friends · Synced</string>
+    <string name="friends_remove_cd">Remove friend</string>
+    <string name="friends_already_added">Already in friends</string>
+    <string name="history_title">Watch History</string>
+    <string name="history_subtitle">Jump back into recently played videos and rooms.</string>
+    <string name="history_empty_title">No watch history yet</string>
+    <string name="history_empty_body">Videos you load or play inside a room appear here automatically.</string>
+    <string name="history_delete_cd">Remove from history</string>
+
+    <!-- Login Tutorial -->
+    <string name="auth_tut_kicker">%1$d / 3</string>
+    <string name="auth_tut_skip">Skip</string>
+    <string name="auth_tut_step1_title">Watch in sync</string>
+    <string name="auth_tut_step1_body">Open a room or enter a friend\'s code to watch together.</string>
+    <string name="auth_tut_step2_title">Clear voice calls</string>
+    <string name="auth_tut_step2_body">Video volume dips softly whenever someone speaks.</string>
+    <string name="auth_tut_step3_title">Clean fullscreen chat</string>
+    <string name="auth_tut_step3_body">Tap once for controls and reply without leaving the video.</string>
+    <string name="auth_tut_next">Next</string>
+    <string name="auth_tut_prev">Back</string>
+
+    <!-- In-app Browser -->
+    <string name="lobby_tab_browse">Browse</string>
+    <string name="browser_url_hint">Search or paste video site URL</string>
+    <string name="browser_go">Go</string>
+    <string name="browser_cd_back">Previous page</string>
+    <string name="browser_cd_forward">Next page</string>
+    <string name="browser_cd_reload">Reload page</string>
+    <string name="browser_shield_on">Shield on</string>
+    <string name="browser_shield_off">Shield off</string>
+    <string name="browser_shield_blocked">%1$d blocked</string>
+    <string name="browser_watch_with_friends">Watch with friends</string>
+    <string name="browser_video_detected">Supported video detected</string>
+    <string name="browser_empty_hint">Open a site below or paste any link. Syncora detects supported videos automatically.</string>
+    <string name="browser_quick_youtube">YouTube</string>
+    <string name="browser_quick_archive">Archive</string>
+    <string name="browser_quick_open_films">Open Films</string>
 </resources>

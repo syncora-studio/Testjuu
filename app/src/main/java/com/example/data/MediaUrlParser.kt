@@ -197,6 +197,49 @@ object MediaUrlParser {
         return builder.build().toString()
     }
 
+    fun isDirectVideoStreamUrl(rawUrl: String): Boolean {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty() || trimmed.length > 1000) return false
+        val uri = try {
+            trimmed.toUri()
+        } catch (_: Exception) {
+            return false
+        }
+        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
+        if (scheme != "http" && scheme != "https") return false
+        val host = uri.host ?: return false
+        if (isBlockedAdHost(host)) return false
+        val pathLower = uri.path?.lowercase(Locale.ROOT).orEmpty()
+        return pathLower.endsWith(".m3u8") ||
+            pathLower.endsWith(".mp4") ||
+            pathLower.endsWith(".webm") ||
+            pathLower.endsWith(".mov") ||
+            trimmed.contains(".m3u8?", ignoreCase = true) ||
+            trimmed.contains(".mp4?", ignoreCase = true)
+    }
+
+    fun detectSupportedPageMedia(rawUrl: String, pageTitle: String = ""): ParsedMedia? {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return null
+        val cleanTitle = pageTitle
+            .replace(Regex("""\s*[-|–]\s*YouTube\s*$""", RegexOption.IGNORE_CASE), "")
+            .trim()
+            .take(120)
+        val ytId = extractYoutubeId(trimmed)
+        if (ytId != null) {
+            return ParsedMedia(
+                normalizedUrl = "https://www.youtube.com/watch?v=$ytId",
+                type = MediaSourceType.YOUTUBE,
+                youtubeId = ytId,
+                suggestedTitle = cleanTitle.ifBlank { "YouTube · $ytId" }
+            )
+        }
+        if (isDirectVideoStreamUrl(trimmed)) {
+            return parse(trimmed, cleanTitle).getOrNull()
+        }
+        return null
+    }
+
     fun youtubeThumbnailUrl(youtubeId: String): String? =
         youtubeId.takeIf { youtubeIdRegex.matches(it) }
             ?.let { "https://img.youtube.com/vi/$it/hqdefault.jpg" }

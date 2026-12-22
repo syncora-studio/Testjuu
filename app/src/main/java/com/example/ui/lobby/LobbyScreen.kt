@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -36,7 +38,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,7 +48,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -56,8 +56,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,6 +81,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.R
@@ -94,11 +99,15 @@ import com.example.data.NetworkMonitor
 import com.example.data.UiState
 import com.example.data.WatchRoom
 import com.example.data.rememberIsOnline
+import com.example.ui.browser.MediaBrowserScreen
 import com.example.ui.components.AddLibraryItemSheet
 import com.example.ui.components.AppUpdateBanner
+import com.example.ui.components.FriendsPanel
+import com.example.ui.components.HistoryPanel
 import com.example.ui.components.IncomingMediaBanner
 import com.example.ui.components.LibraryGridPanel
 import com.example.ui.components.OfflineStatusBanner
+import com.example.ui.components.ProfileDialog
 import com.example.ui.components.SettingsSheet
 import com.example.ui.components.StatusPill
 import com.example.ui.components.liquidGlass
@@ -125,6 +134,9 @@ fun LobbyScreen(
 
     val roomsState by viewModel.roomsState.collectAsStateWithLifecycle()
     val libraryItems by viewModel.libraryItems.collectAsStateWithLifecycle()
+    val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val friends by viewModel.friends.collectAsStateWithLifecycle()
+    val watchHistory by viewModel.watchHistory.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val errorBanner by viewModel.errorBanner.collectAsStateWithLifecycle()
 
@@ -133,21 +145,42 @@ fun LobbyScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var showAddLibrarySheet by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showProfileDialog by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var dismissedUpdateKey by remember { mutableStateOf<String?>(null) }
+    var lastUpdateCheckMs by remember { mutableLongStateOf(0L) }
     val isOnline by rememberIsOnline()
     var retryTick by remember { mutableStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner, isOnline) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && isOnline) {
+                val now = System.currentTimeMillis()
+                if (now - lastUpdateCheckMs > 5 * 60 * 1000L) {
+                    retryTick += 1
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(isOnline, retryTick) {
         if (isOnline) {
-            availableUpdate = AppUpdateChecker.checkForUpdate()
+            lastUpdateCheckMs = System.currentTimeMillis()
+            val found = AppUpdateChecker.checkForUpdate()
+            val foundKey = found?.let { "${it.version}#${it.buildNumber}" }
+            availableUpdate = if (foundKey != null && foundKey != dismissedUpdateKey) found else null
         }
     }
 
     val currentUser = Firebase.auth.currentUser
-    val userName = currentUser?.displayName?.ifBlank { null }
+    val userName = userProfile?.displayName?.ifBlank { null }
+        ?: currentUser?.displayName?.ifBlank { null }
         ?: currentUser?.email?.substringBefore('@')
         ?: "Observer"
-    val photoUrl = currentUser?.photoUrl?.toString()
+    val photoUrl = userProfile?.photoUrl?.ifBlank { null } ?: currentUser?.photoUrl?.toString()
     val defaultRoomTitle = stringResource(R.string.room_default_title)
 
     BoxWithConstraints(
@@ -156,7 +189,7 @@ fun LobbyScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         val availWidth = maxWidth
-        val isWideHeader = availWidth >= 700.dp
+        val isWideHeader = availWidth >= 780.dp
         val isInlineHero = availWidth >= 680.dp
         val columnCount = when {
             availWidth >= 960.dp -> 3
@@ -170,7 +203,7 @@ fun LobbyScreen(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.safeDrawing,
             floatingActionButton = {
-                if (!isWideHeader) {
+                if (!isWideHeader && (activeTab == 0 || activeTab == 2)) {
                     FloatingActionButton(
                         onClick = {
                             if (activeTab == 0) showCreateDialog = true
@@ -243,6 +276,7 @@ fun LobbyScreen(
                                     LobbySegmentedNav(
                                         activeTab = activeTab,
                                         libraryCount = libraryItems.size,
+                                        friendsCount = friends.size,
                                         onSelectTab = { activeTab = it }
                                     )
                                 }
@@ -252,7 +286,7 @@ fun LobbyScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                if (isWideHeader) {
+                                if (isWideHeader && (activeTab == 0 || activeTab == 2)) {
                                     Button(
                                         onClick = {
                                             if (activeTab == 0) showCreateDialog = true
@@ -288,29 +322,36 @@ fun LobbyScreen(
                                     }
                                 }
 
-                                if (!photoUrl.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = photoUrl,
-                                        contentDescription = userName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = userName.take(1).uppercase(),
-                                            style = MonoReadoutSmall,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                IconButton(
+                                    onClick = { showProfileDialog = true },
+                                    modifier = Modifier
+                                        .tvFocusHalo(CircleShape)
+                                        .testTag("lobby_profile_button")
+                                ) {
+                                    if (!photoUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = photoUrl,
+                                            contentDescription = stringResource(R.string.cd_open_profile),
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                                         )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = userName.take(1).uppercase(),
+                                                style = MonoReadoutSmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
                                     }
                                 }
 
@@ -357,6 +398,7 @@ fun LobbyScreen(
                         LobbySegmentedNav(
                             activeTab = activeTab,
                             libraryCount = libraryItems.size,
+                            friendsCount = friends.size,
                             onSelectTab = { activeTab = it },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -384,7 +426,10 @@ fun LobbyScreen(
                                     context.startActivity(viewIntent)
                                 }
                             },
-                            onDismiss = { availableUpdate = null },
+                            onDismiss = {
+                                dismissedUpdateKey = "${updateInfo.version}#${updateInfo.buildNumber}"
+                                availableUpdate = null
+                            },
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                         )
                     }
@@ -409,6 +454,25 @@ fun LobbyScreen(
                     }
 
                     if (activeTab == 1) {
+                        MediaBrowserScreen(
+                            adShieldEnabled = settings.adShieldEnabled,
+                            busy = busy,
+                            onToggleAdShield = { enabled ->
+                                settingsStore?.setAdShieldEnabled(enabled)
+                            },
+                            onWatchWithFriends = { title, url, posterUrl ->
+                                viewModel.createRoom(
+                                    title = title.ifBlank { defaultRoomTitle },
+                                    initialMediaUrl = url,
+                                    initialPosterUrl = posterUrl,
+                                    onCreated = onOpenRoom
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        )
+                    } else if (activeTab == 2) {
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -425,6 +489,27 @@ fun LobbyScreen(
                                 onDelete = viewModel::deleteLibraryItem
                             )
                         }
+                    } else if (activeTab == 3) {
+                        FriendsPanel(
+                            myFriendCode = userProfile?.friendCode.orEmpty(),
+                            friends = friends,
+                            onAddFriendByCode = viewModel::addFriendByCode,
+                            onRemoveFriend = viewModel::removeFriend,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        )
+                    } else if (activeTab == 4) {
+                        HistoryPanel(
+                            entries = watchHistory,
+                            onWatchAgain = { entry ->
+                                viewModel.launchRoomFromHistory(entry, onOpenRoom)
+                            },
+                            onDeleteEntry = viewModel::deleteHistoryEntry,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        )
                     } else {
                         LazyColumn(
                             modifier = Modifier
@@ -676,12 +761,23 @@ fun LobbyScreen(
             onSignOut = { signOut(credentialManager, scope) }
         )
     }
+
+    if (showProfileDialog) {
+        ProfileDialog(
+            profile = userProfile,
+            fallbackName = userName,
+            fallbackPhotoUrl = photoUrl,
+            onDismiss = { showProfileDialog = false },
+            onSave = viewModel::saveProfile
+        )
+    }
 }
 
 @Composable
 private fun LobbySegmentedNav(
     activeTab: Int,
     libraryCount: Int,
+    friendsCount: Int,
     onSelectTab: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -692,7 +788,9 @@ private fun LobbySegmentedNav(
         modifier = modifier
     ) {
         Row(
-            modifier = Modifier.padding(4.dp),
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -700,9 +798,13 @@ private fun LobbySegmentedNav(
                 label = stringResource(R.string.lobby_tab_rooms),
                 selected = activeTab == 0,
                 onClick = { onSelectTab(0) },
-                modifier = Modifier
-                    .weight(1f, fill = modifier != Modifier)
-                    .testTag("lobby_tab_rooms")
+                modifier = Modifier.testTag("lobby_tab_rooms")
+            )
+            SegmentedNavPill(
+                label = stringResource(R.string.lobby_tab_browse),
+                selected = activeTab == 1,
+                onClick = { onSelectTab(1) },
+                modifier = Modifier.testTag("lobby_tab_browse")
             )
             SegmentedNavPill(
                 label = if (libraryCount == 0) {
@@ -710,11 +812,25 @@ private fun LobbySegmentedNav(
                 } else {
                     stringResource(R.string.lobby_tab_library_count, libraryCount)
                 },
-                selected = activeTab == 1,
-                onClick = { onSelectTab(1) },
-                modifier = Modifier
-                    .weight(1f, fill = modifier != Modifier)
-                    .testTag("lobby_tab_library")
+                selected = activeTab == 2,
+                onClick = { onSelectTab(2) },
+                modifier = Modifier.testTag("lobby_tab_library")
+            )
+            SegmentedNavPill(
+                label = if (friendsCount == 0) {
+                    stringResource(R.string.lobby_tab_friends)
+                } else {
+                    stringResource(R.string.lobby_tab_friends_count, friendsCount)
+                },
+                selected = activeTab == 3,
+                onClick = { onSelectTab(3) },
+                modifier = Modifier.testTag("lobby_tab_friends")
+            )
+            SegmentedNavPill(
+                label = stringResource(R.string.lobby_tab_history),
+                selected = activeTab == 4,
+                onClick = { onSelectTab(4) },
+                modifier = Modifier.testTag("lobby_tab_history")
             )
         }
     }
@@ -863,20 +979,13 @@ private fun LobbyHeroJoinStrip(
     } else {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = stringResource(R.string.lobby_your_rooms),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = stringResource(R.string.lobby_join_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = stringResource(R.string.lobby_your_rooms),
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
             if (tightPhone) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -949,8 +1058,8 @@ private fun RoomCard(
                     )
                     StatusPill(
                         label = statusText,
-                        color = if (room.playing) DiscordGreen else Color(0xFFD4D4D8),
-                        containerColor = Color(0xA6060608),
+                        color = if (room.playing) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.78f),
                         dotActive = true,
                         modifier = Modifier
                             .align(Alignment.TopEnd)

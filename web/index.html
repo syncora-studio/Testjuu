@@ -10,7 +10,6 @@
   <link rel="stylesheet" href="./styles/mobile.css" />
   <link rel="stylesheet" href="./styles/cinema.css" />
   <link rel="stylesheet" href="./styles/silver.css" />
-  <link rel="stylesheet" href="./styles/product-preview.css" />
   <link rel="icon" type="image/svg+xml" href="./assets/syncora-mark.svg" />
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
   <script src="https://www.youtube.com/iframe_api" defer></script>
@@ -49,28 +48,38 @@
 
     <section id="top" class="cinema-hero">
       <div class="cinema-intro">
-        <p class="cinema-eyebrow"><span></span> SYNCORA WATCH ROOMS</p>
-        <h1>Watch together.<br /><em>Feel closer.</em></h1>
-        <p class="cinema-lede">Watch movies and shows in sync with family and friends, wherever you are.</p>
+        <h1>Watch together.<br /><em>Stay in sync.</em></h1>
+        <p class="cinema-lede">Private rooms for video, voice, and live chat.</p>
         <div id="auth-error" class="error-box hidden" role="alert"></div>
-        <div class="cinema-actions">
-          <button id="google-signin-btn" class="cinema-primary" type="button">Get started <span aria-hidden="true">↗</span></button>
-          <a class="cinema-link" href="#features">Explore the app <span aria-hidden="true">↓</span></a>
+        <div class="tutorial-card" id="auth-tutorial-card" aria-live="polite">
+          <div class="tutorial-top">
+            <span class="tutorial-kicker" id="tut-kicker">1 / 3</span>
+            <div class="tutorial-dots" role="tablist" aria-label="Tutorial steps">
+              <button class="tut-dot active" data-tut-step="0" type="button" aria-label="Step 1"></button>
+              <button class="tut-dot" data-tut-step="1" type="button" aria-label="Step 2"></button>
+              <button class="tut-dot" data-tut-step="2" type="button" aria-label="Step 3"></button>
+            </div>
+            <button id="tut-skip-btn" class="tut-skip-btn" type="button">Skip</button>
+          </div>
+          <h3 id="tut-title">Watch in sync</h3>
+          <p id="tut-body">Open a room or enter a friend's code to watch together.</p>
+          <div class="tutorial-actions">
+            <button id="tut-prev-btn" class="btn-ghost" type="button" disabled>Back</button>
+            <button id="tut-next-btn" class="cinema-primary" type="button">Next →</button>
+          </div>
         </div>
-        <div class="cinema-platforms"><span>Available on</span><b>Web</b><i></i><b>Android</b></div>
+        <div class="cinema-actions">
+          <button id="google-signin-btn" class="cinema-link tut-direct-signin" type="button">Sign in with Google ↗</button>
+        </div>
       </div>
       <div class="cinema-poster-wrap">
         <div class="cinema-poster">
-          <img class="cinema-poster-art" src="./assets/friends-movie-night-1400.webp" srcset="./assets/friends-movie-night-760.webp 760w, ./assets/friends-movie-night-1400.webp 1400w" sizes="(max-width: 700px) 100vw, 52vw" width="1400" height="933" alt="Friends enjoying a movie night in a softly lit living room" fetchpriority="high" />
-          <div class="poster-top"><span><i></i> SCREENING ROOM</span><span>01 / 03</span></div>
-          <div class="poster-title"><small>NOW SHOWING</small><strong>Movie night</strong><span>Friends watching together</span></div>
+          <img class="cinema-poster-art" src="./assets/film-afterglow.svg" alt="Illustrated sunset over a coastal mountain range" fetchpriority="high" />
+          <div class="poster-title"><small>SYNCORA</small><strong>Simple screening rooms</strong></div>
           <div class="poster-progress"><i></i></div>
         </div>
-        <div class="poster-invite" aria-hidden="true"><span class="poster-avatars"><i>N</i><i>K</i><i>M</i></span><span><b>Watching together</b><small id="hero-sync-readout">Room in sync</small></span></div>
-        <button id="motion-toggle" class="poster-motion" type="button" aria-label="Pause animation" aria-pressed="false"><span aria-hidden="true">Ⅱ</span></button>
       </div>
     </section>
-    <div class="cinema-strip"><span><i>01</i> Create a room</span><span><i>02</i> Invite your people</span><span><i>03</i> Press play</span></div>
 
     <!-- INTERACTIVE ANIMATED FEATURE STAGE -->
     <section id="features" class="showcase-section" data-reveal>
@@ -80,61 +89,27 @@
       </div>
 
       <div class="showcase-tabs" role="tablist" aria-label="Product highlights">
-        <button class="showcase-tab active" data-showcase="sync" type="button" role="tab" aria-selected="true">Watch together</button>
-        <button class="showcase-tab" data-showcase="voice" type="button" role="tab" aria-selected="false">Voice &amp; Chat</button>
-        <button class="showcase-tab" data-showcase="mobile" type="button" role="tab" aria-selected="false">Android App</button>
+        <button class="showcase-tab active" data-showcase="sync" type="button" role="tab">Sync Engine</button>
+        <button class="showcase-tab" data-showcase="voice" type="button" role="tab">Voice &amp; Chat</button>
+        <button class="showcase-tab" data-showcase="mobile" type="button" role="tab">Android App</button>
       </div>
 
       <div class="showcase-stage-card" id="showcase-stage-card">
-        <div class="product-preview" id="showcase-art" data-mode="sync" aria-hidden="true">
-          <div class="preview-desktop">
-            <div class="preview-window-bar">
-              <span class="preview-brand"><img src="./assets/syncora-mark.svg" alt="" /> Syncora</span>
-              <span class="preview-divider"></span><span class="preview-room-name">Friday movie night</span>
-              <span class="preview-live"><i></i> In sync</span>
-            </div>
-            <div class="preview-window-body">
-              <div class="preview-player">
-                <div class="preview-screen">
-                  <img src="./assets/alpine-lake.webp" alt="" loading="lazy" />
-                  <span class="preview-play">▶</span>
-                </div>
-                <div class="preview-controls">
-                  <div class="preview-timeline"><i></i></div>
-                  <div class="preview-control-row"><span>▶ &nbsp; ◖))</span><span>12:48 / 48:20</span><span class="preview-control-end">1× &nbsp; ⛶</span></div>
-                </div>
-              </div>
-              <div class="preview-sidebar">
-                <div class="preview-sidebar-tabs"><span class="preview-people-tab">People</span><span class="preview-chat-tab">Chat</span><span>Voice</span></div>
-                <div class="preview-sidebar-content preview-sync-content">
-                  <p class="preview-sidebar-label">IN THIS ROOM</p>
-                  <div class="preview-person"><i>N</i><span>Noor<small>Host · In sync</small></span></div>
-                  <div class="preview-person"><i>K</i><span>Karim<small>In sync</small></span></div>
-                  <div class="preview-person"><i>M</i><span>Maya<small>In sync</small></span></div>
-                </div>
-                <div class="preview-sidebar-content preview-chat-content">
-                  <div class="preview-call-status"><i></i> Voice connected <small>3 people</small></div>
-                  <p class="preview-sidebar-label">ROOM CHAT</p>
-                  <div class="preview-message"><small>Noor · 8:42</small>That landscape is beautiful.</div>
-                  <div class="preview-message"><small>Karim · 8:43</small>Agreed! Keep watching.</div>
-                  <div class="preview-voice-note"><b>▶</b><span>▂ ▅ ▃ ▇ ▄ ▆ ▃</span><small>0:08</small></div>
-                </div>
-                <div class="preview-input">Message room… <span>↗</span></div>
-              </div>
-            </div>
+        <div class="cinema-stage" id="showcase-art" data-mode="sync" aria-hidden="true">
+          <div class="cinema-visual cinema-visual-sync">
+            <div class="mini-screen"><div class="mini-screen-top"><i></i><i></i><i></i></div><div class="mini-film"></div><div class="mini-timeline"><i></i></div></div>
+            <div class="mini-screen mini-screen-small"><div class="mini-film"></div><div class="mini-timeline"><i></i></div></div>
+            <span class="visual-badge">● &nbsp; In sync</span>
           </div>
-          <div class="preview-mobile">
-            <div class="preview-phone">
-              <div class="preview-phone-camera"></div>
-              <div class="preview-phone-header"><img src="./assets/syncora-mark.svg" alt="" /> Syncora</div>
-              <div class="preview-phone-title">Friday movie night</div>
-              <div class="preview-phone-screen"><img src="./assets/alpine-lake.webp" alt="" loading="lazy" /><span>▶</span></div>
-              <div class="preview-phone-timeline"><i></i></div>
-              <div class="preview-phone-status"><i></i> In sync</div>
-              <div class="preview-phone-chat">Room chat <span>3 members</span></div>
-              <div class="preview-message"><small>Noor</small>Ready for movie night?</div>
-            </div>
+          <div class="cinema-visual cinema-visual-voice">
+            <div class="chat-bubble chat-one"><small>NOOR</small> That scene was incredible.</div>
+            <div class="chat-bubble chat-two"><small>KARIM</small> Wait for the next one!</div>
+            <div class="chat-wave"><b>▶</b><span>▂ ▅ ▃ ▇ ▄ ▆ ▃ ▅ ▂ ▆ ▄</span><small>0:08</small></div>
           </div>
+          <div class="cinema-visual cinema-visual-mobile">
+            <div class="mini-phone"><div class="phone-notch"></div><small>SYNCORA</small><div class="phone-film"></div><b>Your screening room</b><span>● &nbsp; Ready to watch</span></div>
+          </div>
+          <div id="showcase-live-layer" class="studio-label" aria-hidden="true">01 / SHARED PLAYBACK</div>
         </div>
         <div class="showcase-copy-col" id="showcase-copy-col">
           <p id="showcase-eyebrow" class="hero-kicker">Shared playback</p>
@@ -222,7 +197,10 @@
         </button>
         <nav class="nav-seg" role="tablist" aria-label="Lobby sections">
           <button class="lobby-tab active" data-lobby-tab="labs" role="tab" type="button">Rooms</button>
+          <button class="lobby-tab" data-lobby-tab="browse" role="tab" type="button">Browse</button>
           <button class="lobby-tab" data-lobby-tab="library" role="tab" type="button">Library <span id="lobby-lib-badge" class="tab-count hidden">0</span></button>
+          <button class="lobby-tab" data-lobby-tab="friends" role="tab" type="button">Friends <span id="lobby-friends-badge" class="tab-count hidden">0</span></button>
+          <button class="lobby-tab" data-lobby-tab="history" role="tab" type="button">History</button>
         </nav>
       </div>
       <div class="topbar-right">
@@ -238,11 +216,11 @@
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           <span>New room</span>
         </button>
-        <div class="user-chip">
+        <button id="open-profile-btn" class="user-chip user-chip-btn" type="button" title="Open profile & friend code">
           <img id="lobby-avatar" class="avatar hidden" alt="" />
           <div id="lobby-avatar-fallback" class="avatar">G</div>
           <span id="lobby-user-name" class="user-label">Guest</span>
-        </div>
+        </button>
         <button id="signout-btn" class="btn-ghost" title="Sign out" type="button">Sign out</button>
       </div>
     </header>
@@ -269,6 +247,46 @@
         <section id="rooms-grid" class="rooms-grid"></section>
       </section>
 
+      <!-- BUILT-IN BROWSER PANE -->
+      <section id="lobby-browse-pane" class="lobby-pane hidden">
+        <div class="browser-shell">
+          <div class="browser-bar">
+            <button id="browser-back-btn" class="btn-ghost btn-compact" type="button" title="Previous site">←</button>
+            <input id="browser-url-input" class="browser-url-input" type="text" maxlength="1000" placeholder="Paste video URL or browse a site (YouTube, HLS, MP4)..." aria-label="Browser URL or video link" />
+            <button id="browser-go-btn" class="btn-outline btn-compact" type="button">Go</button>
+            <button id="browser-shield-btn" class="btn-shield active" type="button" title="Block known ad hosts and tracking params where supported">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span id="browser-shield-label">Shield on</span>
+            </button>
+          </div>
+          <div class="browser-quick-row">
+            <button class="btn-ghost btn-compact browser-quick-chip" data-browse-url="https://archive.org/details/movies" type="button">Archive.org</button>
+            <button class="btn-ghost btn-compact browser-quick-chip" data-browse-url="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4" type="button">Sintel (MP4)</button>
+            <button class="btn-ghost btn-compact browser-quick-chip" data-browse-url="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4" type="button">Big Buck Bunny</button>
+            <button class="btn-ghost btn-compact browser-quick-chip" data-browse-url="https://www.youtube.com/watch?v=fO9e9jnhYK8" type="button">NASA Live (YouTube)</button>
+          </div>
+
+          <div id="browser-detected-bar" class="browser-detected-bar hidden" aria-live="polite">
+            <img id="browser-detected-thumb" class="browser-detected-thumb hidden" alt="" />
+            <div class="browser-detected-meta">
+              <span id="browser-detected-type" class="meta-mono">YOUTUBE</span>
+              <strong id="browser-detected-title">Supported video detected</strong>
+            </div>
+            <button id="browser-watch-btn" class="cinema-primary browser-watch-cta" type="button">Watch with friends</button>
+          </div>
+
+          <div class="browser-stage">
+            <div id="browser-empty" class="browser-empty">
+              <p>Browse video sites or paste any YouTube, HLS (.m3u8), or MP4 link. Syncora detects supported videos and shows <strong>Watch with friends</strong>.</p>
+              <small>Note: Some sites block embedded iframes in web browsers. The Android app includes a full WebView browser with built-in Ad Shield.</small>
+            </div>
+            <iframe id="browser-frame" class="browser-frame hidden" title="Syncora video browser" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer"></iframe>
+            <video id="browser-video-preview" class="browser-video-preview hidden" controls playsinline referrerpolicy="no-referrer"></video>
+          </div>
+          <div id="browser-error" class="error-box hidden"></div>
+        </div>
+      </section>
+
       <!-- LIBRARY PANE -->
       <section id="lobby-library-pane" class="lobby-pane hidden">
         <div class="lobby-hero-strip">
@@ -280,6 +298,42 @@
         </div>
         <div id="lobby-lib-filters" class="filter-chips"></div>
         <div id="lobby-library-grid" class="poster-grid"></div>
+      </section>
+
+      <!-- FRIENDS PANE -->
+      <section id="lobby-friends-pane" class="lobby-pane hidden">
+        <div class="lobby-hero-strip">
+          <div>
+            <h2 class="section-display">Friends</h2>
+            <p class="section-sub">Add friends using their 6-8 character personal code.</p>
+          </div>
+          <div class="friend-code-pill">
+            <span class="meta-label">My code</span>
+            <strong id="friends-my-code">------</strong>
+            <button id="friends-copy-code-btn" class="btn-ghost btn-compact" type="button">Copy</button>
+          </div>
+        </div>
+        <form id="add-friend-form" class="friends-toolbar" onsubmit="return false;">
+          <input id="friend-code-input" class="input-code friend-code-input" type="text" maxlength="8" placeholder="FRIEND CODE" aria-label="Friend code" />
+          <button id="add-friend-btn" class="btn-solid btn-compact" type="button">Add friend</button>
+        </form>
+        <div id="friends-error" class="error-box hidden"></div>
+        <div class="section-head">
+          <span class="meta-label">Connected</span>
+          <span id="friends-count" class="meta-mono">0</span>
+        </div>
+        <section id="friends-list" class="friends-grid"></section>
+      </section>
+
+      <!-- WATCH HISTORY PANE -->
+      <section id="lobby-history-pane" class="lobby-pane hidden">
+        <div class="lobby-hero-strip">
+          <div>
+            <h2 class="section-display">Watch history</h2>
+            <p class="section-sub">Jump back into recently played videos and rooms.</p>
+          </div>
+        </div>
+        <section id="history-list" class="history-list"></section>
       </section>
     </main>
   </div>
@@ -663,6 +717,30 @@
       <div class="modal-actions">
         <button id="lib-cancel-btn" class="btn-ghost" type="button">Cancel</button>
         <button id="lib-save-btn" class="btn-solid btn-compact" type="button">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PROFILE MODAL -->
+  <div id="profile-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div>
+        <h3>Your profile</h3>
+        <span class="modal-sub">Identity &amp; personal friend code synced with Android.</span>
+      </div>
+      <div class="friend-code-pill profile-code-box">
+        <div>
+          <span class="meta-label">Friend code</span>
+          <strong id="profile-friend-code">------</strong>
+        </div>
+        <button id="profile-copy-code-btn" class="btn-outline btn-compact" type="button">Copy code</button>
+      </div>
+      <input id="profile-name-input" type="text" maxlength="60" placeholder="Display name" />
+      <textarea id="profile-bio-input" maxlength="160" rows="3" placeholder="Bio (optional — what are you watching lately?)"></textarea>
+      <div id="profile-error" class="error-box hidden"></div>
+      <div class="modal-actions">
+        <button id="profile-cancel-btn" class="btn-ghost" type="button">Cancel</button>
+        <button id="profile-save-btn" class="btn-solid btn-compact" type="button">Save profile</button>
       </div>
     </div>
   </div>

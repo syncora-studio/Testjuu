@@ -221,4 +221,62 @@
     <string name="cd_close_settings">إغلاق الإعدادات</string>
     <string name="settings_account_signed_in">مسجّل الدخول · مزامنة سحابية</string>
     <string name="settings_guest_preview">تفضيلات ما قبل الدخول</string>
+
+    <!-- Profile, Friends & Watch History -->
+    <string name="cd_open_profile">فتح ملفك الشخصي</string>
+    <string name="lobby_tab_friends">الأصدقاء</string>
+    <string name="lobby_tab_friends_count">الأصدقاء (%1$d)</string>
+    <string name="lobby_tab_history">السجل</string>
+    <string name="profile_title">ملفك الشخصي</string>
+    <string name="profile_subtitle">الهوية ورمز الصداقة الشخصي</string>
+    <string name="profile_friend_code_label">رمز الصداقة الخاص بك</string>
+    <string name="profile_copy_friend_code">نسخ رمز الصداقة</string>
+    <string name="profile_display_name_label">الاسم الظاهر</string>
+    <string name="profile_bio_label">النبذة (اختياري)</string>
+    <string name="profile_bio_hint">ماذا تشاهد مؤخراً؟</string>
+    <string name="profile_save">حفظ الملف</string>
+    <string name="friends_title">الأصدقاء</string>
+    <string name="friends_subtitle">أضف أصدقاءك عبر رمزهم المكوّن من 6–8 أحرف.</string>
+    <string name="friends_code_hint">رمز الصديق (مثال X7K9P2)</string>
+    <string name="friends_add_cta">إضافة صديق</string>
+    <string name="friends_added_fmt">%1$d أصدقاء</string>
+    <string name="friends_empty_title">لا يوجد أصدقاء بعد</string>
+    <string name="friends_empty_body">شارك رمز صداقتك من ملفك الشخصي أو أدخل رمز صديق في الأعلى.</string>
+    <string name="friends_in_network">صديق · متزامن</string>
+    <string name="friends_remove_cd">إزالة الصديق</string>
+    <string name="friends_already_added">مضاف مسبقاً</string>
+    <string name="history_title">سجل المشاهدة</string>
+    <string name="history_subtitle">ارجع بسرعة إلى الفيديوهات والغرف التي شاهدتها مؤخراً.</string>
+    <string name="history_empty_title">لا يوجد سجل مشاهدة بعد</string>
+    <string name="history_empty_body">أي فيديو تقوم بتحميله أو تشغيله في الغرف سيظهر هنا تلقائياً.</string>
+    <string name="history_delete_cd">إزالة من السجل</string>
+
+    <!-- Login Tutorial -->
+    <string name="auth_tut_kicker">%1$d / 3</string>
+    <string name="auth_tut_skip">تخطي</string>
+    <string name="auth_tut_step1_title">شاهدوا معاً بنفس اللحظة</string>
+    <string name="auth_tut_step1_body">افتح غرفة أو أدخل رمز صديقك وابدأ المشاهدة فوراً.</string>
+    <string name="auth_tut_step2_title">صوت واضح وهادئ</string>
+    <string name="auth_tut_step2_body">ينخفض صوت الفيديو تلقائياً عندما يتحدث أحد.</string>
+    <string name="auth_tut_step3_title">دردشة بسيطة بملء الشاشة</string>
+    <string name="auth_tut_step3_body">المس الشاشة للأزرار ورد دون الخروج من الفيديو.</string>
+    <string name="auth_tut_next">التالي</string>
+    <string name="auth_tut_prev">السابق</string>
+
+    <!-- In-app Browser -->
+    <string name="lobby_tab_browse">تصفح</string>
+    <string name="browser_url_hint">ابحث أو الصق رابط موقع فيديو</string>
+    <string name="browser_go">انتقال</string>
+    <string name="browser_cd_back">الصفحة السابقة</string>
+    <string name="browser_cd_forward">الصفحة التالية</string>
+    <string name="browser_cd_reload">إعادة التحميل</string>
+    <string name="browser_shield_on">منع الإعلانات مفعّل</string>
+    <string name="browser_shield_off">منع الإعلانات متوقف</string>
+    <string name="browser_shield_blocked">تم حظر %1$d</string>
+    <string name="browser_watch_with_friends">شاهد مع الأصدقاء</string>
+    <string name="browser_video_detected">تم التعرف على فيديو مدعوم</string>
+    <string name="browser_empty_hint">اختر موقعاً بالأسفل أو الصق أي رابط، وسيظهر زر المشاهدة تلقائياً عند العثور على فيديو مدعوم.</string>
+    <string name="browser_quick_youtube">YouTube</string>
+    <string name="browser_quick_archive">Archive</string>
+    <string name="browser_quick_open_films">أفلام مفتوحة</string>
 </resources>

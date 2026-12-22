@@ -41,6 +41,8 @@ import androidx.compose.material.icons.outlined.HeadsetOff
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MicOff
+import androidx.compose.material.icons.outlined.PersonAddAlt1
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Schedule
@@ -575,7 +577,7 @@ fun ChatPanel(
                         Icon(
                             imageVector = Icons.Outlined.Mic,
                             contentDescription = stringResource(R.string.cd_record_voice),
-                            tint = MaterialTheme.colorScheme.error,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -614,6 +616,8 @@ fun VoiceIntercomPanel(
     onToggleDeafen: () -> Unit,
     onToggleSpeaker: () -> Unit,
     onReconnectVoice: (() -> Unit)? = null,
+    friendUids: Set<String> = emptySet(),
+    onAddFriend: ((Participant) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -955,6 +959,26 @@ fun VoiceIntercomPanel(
                             tint = if (muted) MaterialTheme.colorScheme.error else DiscordGreen,
                             modifier = Modifier.size(18.dp)
                         )
+                    }
+
+                    if (!isSelf && onAddFriend != null && peer.userId.isNotBlank()) {
+                        val isFriend = peer.userId in friendUids
+                        IconButton(
+                            onClick = { if (!isFriend) onAddFriend(peer) },
+                            enabled = !isFriend,
+                            modifier = Modifier
+                                .tvFocusHalo(CircleShape)
+                                .testTag("add_friend_${peer.userId}")
+                        ) {
+                            Icon(
+                                imageVector = if (isFriend) Icons.Outlined.Check else Icons.Outlined.PersonAddAlt1,
+                                contentDescription = stringResource(
+                                    if (isFriend) R.string.friends_already_added else R.string.friends_add_cta
+                                ),
+                                tint = if (isFriend) DiscordGreen else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }

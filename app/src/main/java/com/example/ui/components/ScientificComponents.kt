@@ -95,16 +95,21 @@ fun PhaseLockWaveCanvas(
     status: SyncLockStatus,
     modifier: Modifier = Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "phase_wave")
-    val animPhase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isPlaying) 2200 else 5200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "wave_phase"
-    )
+    val animPhase = if (isPlaying && status != SyncLockStatus.STANDBY) {
+        val transition = rememberInfiniteTransition(label = "phase_wave")
+        val phase by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "wave_phase"
+        )
+        phase
+    } else {
+        0f
+    }
 
     val refColor = MaterialTheme.colorScheme.primary
     val peerColor = when (status) {
@@ -187,7 +192,7 @@ fun VoiceLevelMeter(
 ) {
     val activeColor = MaterialTheme.colorScheme.secondary
     val peakColor = MaterialTheme.colorScheme.tertiary
-    val mutedColor = MaterialTheme.colorScheme.error
+    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
     val idleColor = MaterialTheme.colorScheme.outline
 
     val bars = 12

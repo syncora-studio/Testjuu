@@ -9,10 +9,60 @@
         "displayName": { "type": "string", "description": "User display name (1..60 chars)." },
         "photoUrl": { "type": "string", "description": "Optional avatar URL (0..500 chars)." },
         "lastRoomCode": { "type": "string", "description": "Optional most recently joined room code." },
+        "bio": { "type": "string", "description": "Optional user bio (0..160 chars)." },
+        "friendCode": { "type": "string", "description": "Unique shareable friend code (6..8 uppercase alphanumeric)." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
       },
       "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "FriendCodeEntry": {
+      "title": "FriendCodeEntry",
+      "description": "Publicly queryable by exact friend code for signed-in friend requests.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "code": { "type": "string", "description": "Friend code matching document ID (6..8 chars)." },
+        "displayName": { "type": "string", "description": "Owner display name (1..60 chars)." },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL (0..500 chars)." },
+        "bio": { "type": "string", "description": "Optional bio (0..160 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "code", "displayName", "createdAt", "updatedAt"]
+    },
+    "FriendRecord": {
+      "title": "FriendRecord",
+      "description": "Owner-private friend entry stored under a user's friends list.",
+      "type": "object",
+      "properties": {
+        "friendUid": { "type": "string", "description": "Friend Firebase Auth UID." },
+        "friendCode": { "type": "string", "description": "Optional friend code (0..8 chars)." },
+        "displayName": { "type": "string", "description": "Friend display name (1..60 chars)." },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL (0..500 chars)." },
+        "bio": { "type": "string", "description": "Optional bio (0..160 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["friendUid", "displayName", "createdAt", "updatedAt"]
+    },
+    "WatchHistoryEntry": {
+      "title": "WatchHistoryEntry",
+      "description": "Owner-private watch history entry recording recently watched media.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Video or movie title (1..120 chars)." },
+        "mediaUrl": { "type": "string", "description": "Video URL (1..1000 chars)." },
+        "posterUrl": { "type": "string", "description": "Optional poster image URL (0..1000 chars)." },
+        "mediaType": { "type": "string", "enum": ["YOUTUBE", "DIRECT", "HLS"] },
+        "youtubeId": { "type": "string", "description": "Extracted YouTube ID or empty string." },
+        "roomCode": { "type": "string", "description": "Optional room code (6 chars or empty)." },
+        "positionMs": { "type": "integer", "description": "Last known position in ms." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["ownerUid", "title", "mediaUrl", "posterUrl", "mediaType", "youtubeId", "roomCode", "positionMs", "createdAt", "updatedAt"]
     },
     "LibraryItem": {
       "title": "LibraryItem",
@@ -118,7 +168,7 @@
       "properties": {
         "fromUid": { "type": "string", "description": "Sender UID." },
         "toUid": { "type": "string", "description": "Recipient UID." },
-        "signalType": { "type": "string", "enum": ["offer", "answer", "ice", "bye"] },
+        "signalType": { "type": "string", "enum": ["offer", "answer", "ice", "bye", "renegotiate"] },
         "sdp": { "type": "string", "description": "SDP payload (0..20000 chars)." },
         "candidate": { "type": "string", "description": "ICE candidate string (0..4000 chars)." },
         "candidateMid": { "type": "string", "description": "ICE sdpMid (0..64 chars)." },
@@ -136,6 +186,18 @@
     "/users/{userId}/library/{itemId}": {
       "schema": { "$ref": "#/entities/LibraryItem" },
       "description": "Owner-only movie and video library with custom poster URLs."
+    },
+    "/users/{userId}/friends/{friendUid}": {
+      "schema": { "$ref": "#/entities/FriendRecord" },
+      "description": "Owner-only saved friends list."
+    },
+    "/users/{userId}/history/{entryId}": {
+      "schema": { "$ref": "#/entities/WatchHistoryEntry" },
+      "description": "Owner-only watch history log."
+    },
+    "/friendCodes/{code}": {
+      "schema": { "$ref": "#/entities/FriendCodeEntry" },
+      "description": "Friend code lookup index (get-only for signed-in users, owner write)."
     },
     "/rooms/{roomCode}": {
       "schema": { "$ref": "#/entities/WatchRoom" },

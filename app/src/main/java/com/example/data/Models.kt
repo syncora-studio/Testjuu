@@ -32,9 +32,63 @@ data class UserProfile(
     val displayName: String = "",
     val photoUrl: String = "",
     val lastRoomCode: String = "",
+    val bio: String = "",
+    val friendCode: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+@Keep
+@IgnoreExtraProperties
+data class FriendCodeEntry(
+    @DocumentId val code: String = "",
+    val userId: String = "",
+    val displayName: String = "",
+    val photoUrl: String = "",
+    val bio: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class FriendRecord(
+    @DocumentId val friendUid: String = "",
+    val friendCode: String = "",
+    val displayName: String = "",
+    val photoUrl: String = "",
+    val bio: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class WatchHistoryEntry(
+    @DocumentId val id: String = "",
+    val ownerUid: String = "",
+    val title: String = "",
+    val mediaUrl: String = "",
+    val posterUrl: String = "",
+    val mediaType: String = MediaSourceType.YOUTUBE.wire,
+    val youtubeId: String = "",
+    val roomCode: String = "",
+    val positionMs: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val parsedMediaType: MediaSourceType
+        get() = MediaSourceType.fromWire(mediaType)
+
+    val resolvedPosterUrl: String
+        get() = posterUrl.ifBlank {
+            if (parsedMediaType == MediaSourceType.YOUTUBE && youtubeId.isNotBlank()) {
+                MediaUrlParser.youtubeThumbnailUrl(youtubeId).orEmpty()
+            } else {
+                ""
+            }
+        }
+}
 
 @Keep
 @IgnoreExtraProperties

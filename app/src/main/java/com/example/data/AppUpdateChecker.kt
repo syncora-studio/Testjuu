@@ -25,10 +25,12 @@ object AppUpdateChecker {
 
     const val VERSION_FEED_URL = "https://syncora-studio.github.io/syncora/version.json"
     const val RELEASE_VERSION_FEED_URL = "https://github.com/syncora-studio/syncora/releases/latest/download/version.json"
+    const val GITHUB_RELEASES_API_URL = "https://api.github.com/repos/syncora-studio/syncora/releases/latest"
     const val RELEASES_PAGE_URL = "https://github.com/syncora-studio/syncora/releases/latest"
     private const val ALLOWED_HOST_GITHUB = "github.com"
-    private const val ALLOWED_HOST_PAGES = "vedir12.github.io"
-    private const val ALLOWED_REPO_PREFIX = "/vedir12/Testjuu"
+    private const val ALLOWED_HOST_PAGES = "syncora-studio.github.io"
+    private const val ALLOWED_GITHUB_REPO_PREFIX = "/syncora-studio/syncora"
+    private const val ALLOWED_PAGES_REPO_PREFIX = "/syncora"
 
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(6, TimeUnit.SECONDS)
@@ -40,9 +42,6 @@ object AppUpdateChecker {
         localVersionName: String = BuildConfig.VERSION_NAME,
         forceManualCheck: Boolean = false
     ): AppUpdateInfo? = withContext(Dispatchers.IO) {
-        if (!forceManualCheck && localBuildNumber <= 0 && BuildConfig.VERSION_CODE <= 1) {
-            return@withContext null
-        }
         val effectiveLocalBuild = if (localBuildNumber > 0) {
             localBuildNumber
         } else if (BuildConfig.VERSION_CODE > 1) {
@@ -55,7 +54,7 @@ object AppUpdateChecker {
             val found = fetchFeed(feedUrl, ts, effectiveLocalBuild, localVersionName, forceManualCheck)
             if (found != null) return@withContext found
         }
-        null
+        fetchGitHubReleaseApi(effectiveLocalBuild, localVersionName, forceManualCheck)
     }
 
     private fun fetchFeed(
@@ -115,6 +114,82 @@ object AppUpdateChecker {
         )
     }
 
+    private fun fetchGitHubReleaseApi(
+        localBuildNumber: Int,
+        localVersionName: String,
+        forceManualCheck: Boolean
+    ): AppUpdateInfo? = try {
+        val req = Request.Builder()
+            .url(GITHUB_RELEASES_API_URL)
+            .header("Accept", "application/vnd.github+json")
+            .header("Cache-Control", "no-cache")
+            .build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            val body = resp.body?.string()?.takeIf { it.isNotBlank() } ?: return null
+            parseGitHubReleaseJson(body, localBuildNumber, localVersionName, forceManualCheck)
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    internal fun parseGitHubReleaseJson(
+        jsonText: String,
+        localBuildNumber: Int,
+        localVersionName: String,
+        forceManualCheck: Boolean = false
+    ): AppUpdateInfo? {
+        val obj = try {
+            JSONObject(jsonText)
+        } catch (_: Exception) {
+            return null
+        }
+        val title = obj.optString("name", "").trim()
+        val tagName = obj.optString("tag_name", "").trim()
+        val versionMatch = Regex("""v?(\d+\.\d+(?:\.\d+)?)""").find(title)
+            ?: Regex("""^v?(\d+\.\d+(?:\.\d+)?)$""").find(tagName)
+        val remoteVersion = versionMatch?.groupValues?.get(1).orEmpty().ifBlank { localVersionName }
+        val buildMatch = Regex("""Build\s*#(\d+)""", RegexOption.IGNORE_CASE).find(title)
+        val remoteBuild = buildMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
+
+        val isNewer = when {
+            remoteBuild > 0 && localBuildNumber > 0 ->
+                remoteBuild > localBuildNumber || compareSemver(remoteVersion, localVersionName) > 0
+            forceManualCheck && remoteBuild > 0 && localBuildNumber <= 0 -> true
+            remoteVersion.isNotBlank() && localVersionName.isNotBlank() ->
+                compareSemver(remoteVersion, localVersionName) > 0
+            else -> false
+        }
+        if (!isNewer) return null
+
+        val safeReleaseUrl = sanitizeAllowedUrl(obj.optString("html_url", "").trim()) ?: RELEASES_PAGE_URL
+        var preferredApkUrl: String? = null
+        var fallbackApkUrl: String? = null
+        val assets = obj.optJSONArray("assets")
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val asset = assets.optJSONObject(i) ?: continue
+                val name = asset.optString("name", "")
+                val url = sanitizeAllowedUrl(asset.optString("browser_download_url", "").trim()) ?: continue
+                if (name.equals("Syncora-release.apk", ignoreCase = true)) {
+                    preferredApkUrl = url
+                    break
+                } else if (name.equals("Syncora-debug.apk", ignoreCase = true) && fallbackApkUrl == null) {
+                    fallbackApkUrl = url
+                }
+            }
+        }
+        val safeDownloadUrl = preferredApkUrl ?: fallbackApkUrl ?: safeReleaseUrl
+
+        return AppUpdateInfo(
+            version = remoteVersion,
+            buildNumber = remoteBuild,
+            downloadUrl = safeDownloadUrl,
+            releaseUrl = safeReleaseUrl,
+            notes = obj.optString("body", "").trim().take(240)
+        )
+    }
+
     internal fun sanitizeAllowedUrl(raw: String): String? {
         if (raw.isBlank()) return null
         val uri = try {
@@ -125,8 +200,8 @@ object AppUpdateChecker {
         if (!"https".equals(uri.scheme, ignoreCase = true)) return null
         val host = uri.host?.lowercase() ?: return null
         val path = uri.path.orEmpty()
-        val allowed = (host == ALLOWED_HOST_GITHUB && path.startsWith(ALLOWED_REPO_PREFIX, ignoreCase = true)) ||
-            (host == ALLOWED_HOST_PAGES && path.startsWith(ALLOWED_REPO_PREFIX, ignoreCase = true))
+        val allowed = (host == ALLOWED_HOST_GITHUB && path.startsWith(ALLOWED_GITHUB_REPO_PREFIX, ignoreCase = true)) ||
+            (host == ALLOWED_HOST_PAGES && path.startsWith(ALLOWED_PAGES_REPO_PREFIX, ignoreCase = true))
         return if (allowed) raw else null
     }
 

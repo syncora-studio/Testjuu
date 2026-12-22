@@ -545,3 +545,125 @@ test("Hardened rules: leave room, URL schemes, message payload bounds, signal ta
   );
 });
 
+test("WebRTC renegotiate signal, profile bio/friendCode, friendCodes, friends, and watch history", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB).firestore();
+  const ts = pastDate(500);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("rooms").doc(ROOM).set(
+      validRoomPayload(ALICE, { memberUids: [ALICE, BOB] })
+    );
+  });
+
+  // WebRTC renegotiate signal allowed for room members
+  await assertSucceeds(
+    bobDb.collection("rooms").doc(ROOM).collection("signals").doc("sig_reneg").set({
+      fromUid: BOB,
+      toUid: ALICE,
+      signalType: "renegotiate",
+      sdp: "",
+      candidate: "",
+      candidateMid: "",
+      candidateIndex: -1,
+      createdAt: ts,
+    })
+  );
+
+  // Extended UserProfile with bio and friendCode (still owner-private)
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE).set({
+      userId: ALICE,
+      displayName: "Alice",
+      photoUrl: "",
+      bio: "Sci-Fi & documentaries.",
+      friendCode: "SYN7742",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(bobDb.collection("users").doc(ALICE).get());
+
+  // FriendCode index: owner create/update, signed-in exact get allowed, collection list denied, cross-user tamper denied
+  await assertSucceeds(
+    aliceDb.collection("friendCodes").doc("SYN7742").set({
+      userId: ALICE,
+      code: "SYN7742",
+      displayName: "Alice",
+      photoUrl: "",
+      bio: "Sci-Fi & documentaries.",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(bobDb.collection("friendCodes").doc("SYN7742").get());
+  await assertFails(unauthDb.collection("friendCodes").doc("SYN7742").get());
+  await assertFails(bobDb.collection("friendCodes").get());
+  await assertFails(
+    bobDb.collection("friendCodes").doc("SYN7742").update({
+      displayName: "Hijack",
+      updatedAt: pastDate(100),
+    })
+  );
+
+  // Owner-only Friends CRUD (cannot add self)
+  await assertFails(
+    bobDb.collection("users").doc(BOB).collection("friends").doc(BOB).set({
+      friendUid: BOB,
+      friendCode: "BOB1122",
+      displayName: "Self",
+      photoUrl: "",
+      bio: "",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB).collection("friends").doc(ALICE).set({
+      friendUid: ALICE,
+      friendCode: "SYN7742",
+      displayName: "Alice",
+      photoUrl: "",
+      bio: "Sci-Fi & documentaries.",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(aliceDb.collection("users").doc(BOB).collection("friends").get());
+  await assertSucceeds(bobDb.collection("users").doc(BOB).collection("friends").get());
+  await assertSucceeds(bobDb.collection("users").doc(BOB).collection("friends").doc(ALICE).delete());
+
+  // Owner-only Watch History CRUD
+  const histPayload = {
+    ownerUid: ALICE,
+    title: "Big Buck Bunny",
+    mediaUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+    posterUrl: "",
+    mediaType: "DIRECT",
+    youtubeId: "",
+    roomCode: ROOM,
+    positionMs: 45000,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE).collection("history").doc("hist_1").set(histPayload)
+  );
+  await assertFails(bobDb.collection("users").doc(ALICE).collection("history").get());
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE).collection("history").doc("hist_1").update({
+      positionMs: 90000,
+      updatedAt: pastDate(100),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE).collection("history").doc("hist_bad").set({
+      ...histPayload,
+      mediaUrl: "javascript:alert(1)",
+    })
+  );
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE).collection("history").doc("hist_1").delete());
+});
+
+

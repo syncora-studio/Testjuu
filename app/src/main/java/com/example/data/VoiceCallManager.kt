@@ -1,7 +1,11 @@
 package com.example.data
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.Build
 import android.util.Log
 import com.example.BuildConfig
 import kotlinx.coroutines.CoroutineScope
@@ -70,6 +74,8 @@ class VoiceCallManager(
     private val pendingIce = ConcurrentHashMap<String, MutableList<IceCandidate>>()
     private val remoteDescSet = ConcurrentHashMap<String, Boolean>()
     private val iceRestartInFlight = ConcurrentHashMap<String, Boolean>()
+    private val iceRestartCounts = ConcurrentHashMap<String, Int>()
+    private val natErrorTimers = ConcurrentHashMap<String, Job>()
     private val remotePeerAudioTimestamps = ConcurrentHashMap<String, Long>()
     private val processedSignalIds = LinkedHashSet<String>()
     private val signalIdLock = Any()
@@ -79,6 +85,7 @@ class VoiceCallManager(
     private var lastSyncedSpeaking = false
     private var previousAudioMode = AudioManager.MODE_NORMAL
     private var previousSpeakerOn = false
+    private var audioFocusRequest: AudioFocusRequest? = null
 
     // Default public STUN servers plus optional TURN relay servers from BuildConfig / caller.
     private val iceServers: List<PeerConnection.IceServer> = listOf(
@@ -217,6 +224,9 @@ class VoiceCallManager(
 
     fun reconnectVoice() {
         if (!_state.value.connected) return
+        natErrorTimers.values.forEach { it.cancel() }
+        natErrorTimers.clear()
+        iceRestartCounts.clear()
         _state.value = _state.value.copy(
             statusText = "RECONNECTING...",
             errorMessage = null
@@ -278,22 +288,94 @@ class VoiceCallManager(
     private fun configureAudioForVoice(speakerOn: Boolean) {
         previousAudioMode = audioManager.mode
         previousSpeakerOn = audioManager.isSpeakerphoneOn
+        requestVoiceAudioFocus()
         audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
         applySpeakerphone(speakerOn)
+    }
+
+    private fun hasExternalAudioHeadset(): Boolean {
+        return try {
+            audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { dev ->
+                dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    dev.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                    dev.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                    dev.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        (dev.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                            dev.type == AudioDeviceInfo.TYPE_BLE_SPEAKER))
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     @Suppress("DEPRECATION")
     private fun applySpeakerphone(speakerOn: Boolean) {
         try {
-            audioManager.isSpeakerphoneOn = speakerOn
+            val useSpeaker = speakerOn && !hasExternalAudioHeadset()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val outputs = audioManager.availableCommunicationDevices
+                val targetDevice = if (useSpeaker) {
+                    outputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                } else {
+                    outputs.firstOrNull {
+                        it.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                            it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                            it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+                    } ?: outputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+                }
+                if (targetDevice != null) {
+                    audioManager.setCommunicationDevice(targetDevice)
+                }
+            }
+            audioManager.isSpeakerphoneOn = useSpeaker
         } catch (e: Exception) {
             Log.w(TAG, "Unable to toggle speakerphone", e)
         }
     }
 
     @Suppress("DEPRECATION")
+    private fun requestVoiceAudioFocus() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .setAcceptsDelayedFocusGain(true)
+                    .setOnAudioFocusChangeListener { }
+                    .build()
+                audioFocusRequest = req
+                audioManager.requestAudioFocus(req)
+            } else {
+                audioManager.requestAudioFocus(
+                    null,
+                    AudioManager.STREAM_VOICE_CALL,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                )
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to request voice audio focus", e)
+        }
+    }
+
+    @Suppress("DEPRECATION")
     private fun restoreAudioMode() {
         try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+                audioFocusRequest = null
+            } else {
+                audioManager.abandonAudioFocus(null)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                audioManager.clearCommunicationDevice()
+            }
             audioManager.isSpeakerphoneOn = previousSpeakerOn
             audioManager.mode = previousAudioMode
         } catch (_: Exception) {
@@ -408,6 +490,7 @@ class VoiceCallManager(
         peerConnections[remoteUid]?.let { return it }
         val rtcConfig = PeerConnection.RTCConfiguration(iceServers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            iceTransportsType = PeerConnection.IceTransportsType.ALL
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
             tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.ENABLED
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
@@ -441,20 +524,24 @@ class VoiceCallManager(
                     PeerConnection.PeerConnectionState.CONNECTED -> {
                         updated.add(remoteUid)
                         iceRestartInFlight.remove(remoteUid)
+                        iceRestartCounts.remove(remoteUid)
+                        natErrorTimers.remove(remoteUid)?.cancel()
                         nextError = null
                     }
                     PeerConnection.PeerConnectionState.FAILED -> {
                         updated.remove(remoteUid)
-                        requestIceRecovery(remoteUid, immediate = false)
-                        if (configuredTurnIceServers().isEmpty()) {
-                            nextError = "Network firewall may block direct P2P voice; retrying ICE..."
-                        }
+                        requestIceRecovery(remoteUid, immediate = true)
+                        scheduleNatFailureBanner(remoteUid)
                     }
                     PeerConnection.PeerConnectionState.DISCONNECTED -> {
                         updated.remove(remoteUid)
-                        requestIceRecovery(remoteUid, immediate = false, delayMs = 3500L)
+                        requestIceRecovery(remoteUid, immediate = false, delayMs = 2500L)
                     }
-                    PeerConnection.PeerConnectionState.CLOSED -> updated.remove(remoteUid)
+                    PeerConnection.PeerConnectionState.CLOSED -> {
+                        updated.remove(remoteUid)
+                        natErrorTimers.remove(remoteUid)?.cancel()
+                        iceRestartCounts.remove(remoteUid)
+                    }
                     else -> {}
                 }
                 val label = when {
@@ -490,11 +577,20 @@ class VoiceCallManager(
                 val selfPc = factoryPcRef
                 if (selfPc != null && peerConnections[remoteUid] !== selfPc) return
                 when (state) {
+                    PeerConnection.IceConnectionState.CONNECTED,
+                    PeerConnection.IceConnectionState.COMPLETED -> {
+                        natErrorTimers.remove(remoteUid)?.cancel()
+                        iceRestartCounts.remove(remoteUid)
+                        if (_state.value.errorMessage != null) {
+                            _state.value = _state.value.copy(errorMessage = null)
+                        }
+                    }
                     PeerConnection.IceConnectionState.DISCONNECTED -> {
-                        requestIceRecovery(remoteUid, immediate = false, delayMs = 3500L)
+                        requestIceRecovery(remoteUid, immediate = false, delayMs = 2500L)
                     }
                     PeerConnection.IceConnectionState.FAILED -> {
-                        requestIceRecovery(remoteUid, immediate = false, delayMs = 1200L)
+                        requestIceRecovery(remoteUid, immediate = false, delayMs = 900L)
+                        scheduleNatFailureBanner(remoteUid)
                     }
                     else -> {}
                 }
@@ -518,22 +614,53 @@ class VoiceCallManager(
         return pc
     }
 
-    private fun requestIceRecovery(remoteUid: String, immediate: Boolean, delayMs: Long = 1200L) {
+    private fun scheduleNatFailureBanner(remoteUid: String) {
+        if (natErrorTimers[remoteUid]?.isActive == true) return
+        natErrorTimers[remoteUid] = scope.launch {
+            delay(3000L)
+            val pcFirst = peerConnections[remoteUid]
+            val firstConnected = pcFirst?.connectionState() == PeerConnection.PeerConnectionState.CONNECTED ||
+                pcFirst?.iceConnectionState() == PeerConnection.IceConnectionState.CONNECTED ||
+                pcFirst?.iceConnectionState() == PeerConnection.IceConnectionState.COMPLETED
+            if (!_state.value.connected || pcFirst == null || firstConnected) return@launch
+
+            val attempt = iceRestartCounts[remoteUid] ?: 0
+            if (attempt < 2) {
+                requestIceRecovery(remoteUid, immediate = true)
+            }
+            delay(3500L)
+            val pcFinal = peerConnections[remoteUid]
+            val finalConnected = pcFinal?.connectionState() == PeerConnection.PeerConnectionState.CONNECTED ||
+                pcFinal?.iceConnectionState() == PeerConnection.IceConnectionState.CONNECTED ||
+                pcFinal?.iceConnectionState() == PeerConnection.IceConnectionState.COMPLETED
+            if (_state.value.connected && pcFinal != null && !finalConnected && configuredTurnIceServers().isEmpty()) {
+                _state.value = _state.value.copy(
+                    errorMessage = "Direct P2P voice is blocked by your network firewall. Tap Reconnect or configure TURN."
+                )
+            }
+        }
+    }
+
+    private fun requestIceRecovery(remoteUid: String, immediate: Boolean, delayMs: Long = 1000L) {
         if (!_state.value.connected) return
         val activePc = peerConnections[remoteUid] ?: return
         if (iceRestartInFlight.putIfAbsent(remoteUid, true) != null) return
         scope.launch {
-            if (!immediate && delayMs > 0L) delay(delayMs)
-            val stillSame = peerConnections[remoteUid] === activePc && _state.value.connected
-            val state = activePc.connectionState()
-            if (stillSame && (immediate || state != PeerConnection.PeerConnectionState.CONNECTED)) {
-                if (selfUid < remoteUid) {
-                    createAndSendOffer(remoteUid, iceRestart = true)
-                } else {
-                    repository.sendSignal(roomCode, remoteUid, signalType = "renegotiate")
+            try {
+                if (!immediate && delayMs > 0L) delay(delayMs)
+                val stillSame = peerConnections[remoteUid] === activePc && _state.value.connected
+                val state = activePc.connectionState()
+                if (stillSame && (immediate || state != PeerConnection.PeerConnectionState.CONNECTED)) {
+                    iceRestartCounts[remoteUid] = (iceRestartCounts[remoteUid] ?: 0) + 1
+                    if (selfUid < remoteUid) {
+                        createAndSendOffer(remoteUid, iceRestart = true)
+                    } else {
+                        repository.sendSignal(roomCode, remoteUid, signalType = "renegotiate")
+                    }
                 }
+            } finally {
+                iceRestartInFlight.remove(remoteUid)
             }
-            iceRestartInFlight.remove(remoteUid)
         }
     }
 
@@ -552,10 +679,11 @@ class VoiceCallManager(
         pc.createOffer(object : SimpleSdpObserver("createOffer") {
             override fun onCreateSuccess(sdp: SessionDescription?) {
                 if (sdp == null || peerConnections[remoteUid] !== pc || !_state.value.connected) return
+                val tuned = SessionDescription(sdp.type, tuneOpusForLowBandwidth(sdp.description))
                 pc.setLocalDescription(object : SimpleSdpObserver("setLocalOffer") {
                     override fun onSetSuccess() {
                         if (peerConnections[remoteUid] !== pc || !_state.value.connected) return
-                        val localSdp = pc.localDescription?.description ?: sdp.description
+                        val localSdp = pc.localDescription?.description ?: tuned.description
                         scope.launch {
                             repository.sendSignal(
                                 roomCode = roomCode,
@@ -565,9 +693,35 @@ class VoiceCallManager(
                             )
                         }
                     }
-                }, sdp)
+                }, tuned)
             }
         }, constraints)
+    }
+
+    private fun tuneOpusForLowBandwidth(sdp: String): String {
+        if (sdp.isBlank()) return sdp
+        val lines = sdp.split("\r\n").toMutableList()
+        val opusPayload = Regex("""^a=rtpmap:(\d+)\s+opus/48000""", RegexOption.IGNORE_CASE)
+            .let { rx -> lines.firstNotNullOfOrNull { rx.find(it)?.groupValues?.getOrNull(1) } }
+        var hasBandwidth = false
+        var audioLineIdx = -1
+        for (i in lines.indices) {
+            val line = lines[i]
+            if (line.startsWith("m=audio ")) audioLineIdx = i
+            if (audioLineIdx >= 0 && line.startsWith("b=AS:")) hasBandwidth = true
+            if (opusPayload != null && line.startsWith("a=fmtp:$opusPayload ")) {
+                var updated = line
+                if (!updated.contains("maxaveragebitrate=")) updated += ";maxaveragebitrate=24000"
+                if (!updated.contains("usedtx=")) updated += ";usedtx=1"
+                if (!updated.contains("useinbandfec=")) updated += ";useinbandfec=1"
+                if (!updated.contains("stereo=")) updated += ";stereo=0"
+                lines[i] = updated
+            }
+        }
+        if (audioLineIdx >= 0 && !hasBandwidth) {
+            lines.add(audioLineIdx + 1, "b=AS:24")
+        }
+        return lines.joinToString("\r\n")
     }
 
     private fun handleSignal(sig: VoiceSignal) {
@@ -596,10 +750,14 @@ class VoiceCallManager(
                             pc.createAnswer(object : SimpleSdpObserver("createAnswer") {
                                 override fun onCreateSuccess(answerSdp: SessionDescription?) {
                                     if (answerSdp == null || peerConnections[remoteUid] !== pc || !_state.value.connected) return
+                                    val tuned = SessionDescription(
+                                        answerSdp.type,
+                                        tuneOpusForLowBandwidth(answerSdp.description)
+                                    )
                                     pc.setLocalDescription(object : SimpleSdpObserver("setLocalAnswer") {
                                         override fun onSetSuccess() {
                                             if (peerConnections[remoteUid] !== pc || !_state.value.connected) return
-                                            val localSdp = pc.localDescription?.description ?: answerSdp.description
+                                            val localSdp = pc.localDescription?.description ?: tuned.description
                                             scope.launch {
                                                 repository.sendSignal(
                                                     roomCode = roomCode,
@@ -609,7 +767,7 @@ class VoiceCallManager(
                                                 )
                                             }
                                         }
-                                    }, answerSdp)
+                                    }, tuned)
                                 }
                             }, constraints)
                         }
@@ -683,6 +841,8 @@ class VoiceCallManager(
         remoteDescSet.remove(remoteUid)
         pendingIce.remove(remoteUid)
         iceRestartInFlight.remove(remoteUid)
+        iceRestartCounts.remove(remoteUid)
+        natErrorTimers.remove(remoteUid)?.cancel()
         remotePeerAudioTimestamps.remove(remoteUid)
         val updated = _state.value.connectedPeerUids - remoteUid
         _state.value = _state.value.copy(
@@ -702,6 +862,9 @@ class VoiceCallManager(
         signalCollectorJob = null
         statsJob?.cancel()
         statsJob = null
+        natErrorTimers.values.forEach { it.cancel() }
+        natErrorTimers.clear()
+        iceRestartCounts.clear()
         peerConnections.keys.toList().forEach { uid ->
             peerConnections.remove(uid)?.let { pc ->
                 try {

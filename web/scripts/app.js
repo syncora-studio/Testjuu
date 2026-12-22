@@ -60,9 +60,15 @@ const BLOCKED_AD_HOSTS = [
 
 // --- App State ---
 let currentUser = null;
+let userProfile = null;
 let unsubRooms = null;
 let unsubLibrary = null;
+let unsubFriends = null;
+let unsubHistory = null;
 let libraryItems = [];
+let friendsList = [];
+let historyList = [];
+let lastRecordedHistoryKey = "";
 let lobbyTab = "labs";
 let lobbyLibFilter = "ALL";
 let roomLibFilter = "ALL";
@@ -119,7 +125,7 @@ let isFullscreenActive = false;
 let fsChatVisible = true;
 let fsHistoryMode = false;
 let fsComposerOpen = false;
-let fsKbVisible = true;
+let fsKbVisible = isMobileOrEmbeddedBrowser().isMobile;
 let fsKbLang = "en"; // "en" | "ar" | "num"
 let fsKbShift = false;
 let fsHoveringChrome = false;
@@ -507,6 +513,63 @@ document.querySelectorAll(".showcase-tab").forEach((btn) => {
 renderShowcaseLiveDemo("sync");
 initShowcaseMotion();
 
+// Interactive 3-step Auth Tutorial leading directly into Google Sign-In
+const AUTH_TUTORIAL_STEPS = [
+  {
+    title: "Watch in sync",
+    body: "Open a room or enter a friend's code to watch together.",
+  },
+  {
+    title: "Clear voice calls",
+    body: "Video volume dips softly whenever someone speaks.",
+  },
+  {
+    title: "Clean fullscreen chat",
+    body: "Tap once for controls and reply without leaving the video.",
+  },
+];
+let authTutStep = 0;
+
+function renderAuthTutorial() {
+  const step = AUTH_TUTORIAL_STEPS[authTutStep] || AUTH_TUTORIAL_STEPS[0];
+  const isLast = authTutStep === AUTH_TUTORIAL_STEPS.length - 1;
+  if ($("tut-kicker")) $("tut-kicker").textContent = `${authTutStep + 1} / ${AUTH_TUTORIAL_STEPS.length}`;
+  if ($("tut-title")) $("tut-title").textContent = step.title;
+  if ($("tut-body")) $("tut-body").textContent = step.body;
+  if ($("tut-prev-btn")) $("tut-prev-btn").disabled = authTutStep === 0;
+  if ($("tut-skip-btn")) $("tut-skip-btn").classList.toggle("hidden", isLast);
+  if ($("tut-next-btn")) $("tut-next-btn").textContent = isLast ? "Sign in with Google" : "Next →";
+  document.querySelectorAll(".tut-dot").forEach((dot) => {
+    dot.classList.toggle("active", Number(dot.dataset.tutStep) === authTutStep);
+  });
+}
+
+$("tut-prev-btn")?.addEventListener("click", () => {
+  if (authTutStep > 0) {
+    authTutStep -= 1;
+    renderAuthTutorial();
+  }
+});
+$("tut-skip-btn")?.addEventListener("click", () => {
+  authTutStep = AUTH_TUTORIAL_STEPS.length - 1;
+  renderAuthTutorial();
+});
+$("tut-next-btn")?.addEventListener("click", () => {
+  if (authTutStep < AUTH_TUTORIAL_STEPS.length - 1) {
+    authTutStep += 1;
+    renderAuthTutorial();
+  } else {
+    $("google-signin-btn")?.click();
+  }
+});
+document.querySelectorAll(".tut-dot").forEach((dot) => {
+  dot.addEventListener("click", () => {
+    authTutStep = Number(dot.dataset.tutStep) || 0;
+    renderAuthTutorial();
+  });
+});
+renderAuthTutorial();
+
 $("shield-toggle-btn")?.addEventListener("click", () => {
   shieldEnabled = !shieldEnabled;
   try {
@@ -561,6 +624,9 @@ async function handleAuthUserChanged(user) {
   if (!user) {
     cleanupLobby();
     cleanupLibrary();
+    cleanupFriends();
+    cleanupHistory();
+    userProfile = null;
     await exitRoom();
     showView("auth");
     return;
@@ -580,6 +646,8 @@ async function handleAuthUserChanged(user) {
 
   await upsertUserProfile();
   startLibraryListener();
+  startFriendsListener();
+  startHistoryListener();
   const urlRoom = normalizeCode(new URLSearchParams(location.search).get("room"));
   if (urlRoom.length === 6) {
     await joinAndOpenRoom(urlRoom);
@@ -730,7 +798,10 @@ $("brand-overview-btn")?.addEventListener("click", () => {
 $("signout-btn").addEventListener("click", async () => {
   await exitRoom();
   cleanupLibrary();
+  cleanupFriends();
+  cleanupHistory();
   cleanupLobby();
+  userProfile = null;
   if (auth && signOut) {
     await signOut(auth);
   }
@@ -780,34 +851,499 @@ if (navigator.onLine === false) {
 }
 initBackend();
 
+function normalizeFriendCode(raw) {
+  return String(raw || "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 8);
+}
+
+function generateFriendCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const arr = new Uint8Array(6);
+  crypto.getRandomValues(arr);
+  return Array.from(arr, (b) => chars[b % chars.length]).join("");
+}
+
+function applyProfileHeaderUi() {
+  const name = (userProfile?.displayName || displayName()).trim();
+  const photo = safeHttpUrl(userProfile?.photoUrl || photoUrl());
+  if ($("lobby-user-name")) $("lobby-user-name").textContent = name;
+  if (photo) {
+    $("lobby-avatar").src = photo;
+    $("lobby-avatar").classList.remove("hidden");
+    $("lobby-avatar-fallback").classList.add("hidden");
+  } else {
+    $("lobby-avatar").classList.add("hidden");
+    $("lobby-avatar-fallback").textContent = name.charAt(0).toUpperCase() || "G";
+    $("lobby-avatar-fallback").classList.remove("hidden");
+  }
+  const code = userProfile?.friendCode || "------";
+  if ($("friends-my-code")) $("friends-my-code").textContent = code;
+  if ($("profile-friend-code")) $("profile-friend-code").textContent = code;
+}
+
+async function syncFriendCodeEntry(code, name, photo, bio) {
+  if (!currentUser || !/^[A-Z0-9]{6,8}$/.test(code)) return;
+  try {
+    const codeRef = doc(db, "friendCodes", code);
+    const snap = await getDoc(codeRef);
+    const safeName = String(name || displayName()).trim().slice(0, 60) || "Observer";
+    const safeBio = String(bio || "").trim().slice(0, 160);
+    const safePhoto = safeHttpUrl(photo || photoUrl());
+    if (snap.exists() && snap.data()?.userId === currentUser.uid) {
+      await updateDoc(codeRef, {
+        displayName: safeName,
+        photoUrl: safePhoto,
+        bio: safeBio,
+        updatedAt: serverTimestamp(),
+      });
+    } else if (!snap.exists()) {
+      await setDoc(codeRef, {
+        userId: currentUser.uid,
+        code,
+        displayName: safeName,
+        photoUrl: safePhoto,
+        bio: safeBio,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    console.warn("Friend code sync error:", err);
+  }
+}
+
+async function allocateUniqueFriendCode() {
+  for (let i = 0; i < 6; i += 1) {
+    const candidate = generateFriendCode();
+    try {
+      const snap = await getDoc(doc(db, "friendCodes", candidate));
+      if (!snap.exists() || snap.data()?.userId === currentUser?.uid) return candidate;
+    } catch {
+      return candidate;
+    }
+  }
+  return generateFriendCode();
+}
+
 async function upsertUserProfile(lastRoomCode = null) {
   if (!currentUser) return;
   try {
     const ref = doc(db, "users", currentUser.uid);
     const snap = await getDoc(ref);
     if (snap.exists()) {
+      const existing = snap.data() || {};
+      const existingName = String(existing.displayName || "").trim();
+      const existingBio = String(existing.bio || "").slice(0, 160);
+      const existingPhoto = safeHttpUrl(existing.photoUrl || photoUrl());
+      let friendCode = normalizeFriendCode(existing.friendCode || "");
+      if (friendCode.length < 6) {
+        friendCode = await allocateUniqueFriendCode();
+      }
+      const nextName = existingName || displayName();
       const payload = {
-        displayName: displayName(),
-        photoUrl: photoUrl(),
+        displayName: nextName.slice(0, 60),
+        photoUrl: existingPhoto,
+        bio: existingBio,
+        friendCode,
         updatedAt: serverTimestamp(),
       };
       if (lastRoomCode) payload.lastRoomCode = lastRoomCode;
       await updateDoc(ref, payload);
+      userProfile = { userId: currentUser.uid, ...existing, ...payload };
+      await syncFriendCodeEntry(friendCode, nextName, existingPhoto, existingBio);
     } else {
+      const friendCode = await allocateUniqueFriendCode();
+      const nextName = displayName().slice(0, 60);
+      const nextPhoto = safeHttpUrl(photoUrl());
       const payload = {
         userId: currentUser.uid,
-        displayName: displayName(),
-        photoUrl: photoUrl(),
+        displayName: nextName,
+        photoUrl: nextPhoto,
+        bio: "",
+        friendCode,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
       if (lastRoomCode) payload.lastRoomCode = lastRoomCode;
       await setDoc(ref, payload);
+      userProfile = { ...payload };
+      await syncFriendCodeEntry(friendCode, nextName, nextPhoto, "");
     }
+    applyProfileHeaderUi();
   } catch (err) {
     console.warn("Profile sync error:", err);
   }
 }
+
+async function saveUserProfile(nextNameRaw, nextBioRaw) {
+  if (!currentUser) return;
+  const nextName = String(nextNameRaw || "").trim().slice(0, 60);
+  const nextBio = String(nextBioRaw || "").trim().slice(0, 160);
+  if (!nextName) throw new Error("Display name is required.");
+  const ref = doc(db, "users", currentUser.uid);
+  const friendCode = normalizeFriendCode(userProfile?.friendCode || "") || (await allocateUniqueFriendCode());
+  const nextPhoto = safeHttpUrl(userProfile?.photoUrl || photoUrl());
+  await updateDoc(ref, {
+    displayName: nextName,
+    bio: nextBio,
+    friendCode,
+    updatedAt: serverTimestamp(),
+  });
+  userProfile = { ...(userProfile || {}), displayName: nextName, bio: nextBio, friendCode };
+  await syncFriendCodeEntry(friendCode, nextName, nextPhoto, nextBio);
+  applyProfileHeaderUi();
+}
+
+// --- Friends & Watch History (synced with Android) ---
+function cleanupFriends() {
+  if (unsubFriends) {
+    unsubFriends();
+    unsubFriends = null;
+  }
+  friendsList = [];
+  updateFriendsBadge();
+}
+
+function updateFriendsBadge() {
+  const badge = $("lobby-friends-badge");
+  if (badge) {
+    badge.textContent = String(friendsList.length);
+    badge.classList.toggle("hidden", friendsList.length === 0);
+  }
+  if ($("friends-count")) $("friends-count").textContent = String(friendsList.length);
+}
+
+function startFriendsListener() {
+  cleanupFriends();
+  if (!currentUser) return;
+  const q = collection(db, "users", currentUser.uid, "friends");
+  unsubFriends = onSnapshot(
+    q,
+    (snap) => {
+      friendsList = snap.docs
+        .map((d) => ({ friendUid: d.id, ...d.data() }))
+        .sort((a, b) => String(a.displayName || "").localeCompare(String(b.displayName || "")));
+      updateFriendsBadge();
+      renderFriendsList();
+      if (activeRoomCode) voiceIntercom.renderParticipants(currentParticipants);
+    },
+    (err) => console.warn("Friends listener error:", err)
+  );
+}
+
+function renderFriendsList() {
+  const host = $("friends-list");
+  if (!host) return;
+  host.replaceChildren();
+  if (friendsList.length === 0) {
+    const empty = el("div", "console-card");
+    empty.style.gridColumn = "1 / -1";
+    empty.style.alignItems = "center";
+    empty.style.textAlign = "center";
+    empty.appendChild(el("div", "micro", "NO FRIENDS YET"));
+    empty.appendChild(el("p", "auth-desc", "Share your friend code from your profile or enter a friend's code above."));
+    host.appendChild(empty);
+    return;
+  }
+  for (const friend of friendsList) {
+    const card = el("article", "friend-card");
+    const safePhoto = safeHttpUrl(friend.photoUrl || "");
+    if (safePhoto) {
+      const img = el("img", "avatar");
+      img.src = safePhoto;
+      img.alt = friend.displayName || "Friend";
+      card.appendChild(img);
+    } else {
+      card.appendChild(el("div", "avatar", (friend.displayName || "F").charAt(0).toUpperCase()));
+    }
+    const meta = el("div", "friend-card-meta");
+    meta.appendChild(el("strong", "", friend.displayName || "Friend"));
+    meta.appendChild(el("span", "", friend.bio || friend.friendCode || "Connected"));
+    card.appendChild(meta);
+    const rmBtn = el("button", "btn-ghost btn-compact", "Remove");
+    rmBtn.type = "button";
+    rmBtn.addEventListener("click", () => removeFriend(friend.friendUid));
+    card.appendChild(rmBtn);
+    host.appendChild(card);
+  }
+}
+
+function isFriendUid(uid) {
+  return Boolean(uid) && friendsList.some((f) => f.friendUid === uid);
+}
+
+async function addFriendByCode(rawCode) {
+  showErrorBox("friends-error", "");
+  if (!currentUser) return;
+  const code = normalizeFriendCode(rawCode);
+  if (code.length < 6 || code.length > 8) {
+    showErrorBox("friends-error", "Enter a valid 6-8 character friend code.");
+    return;
+  }
+  if (code === userProfile?.friendCode) {
+    showErrorBox("friends-error", "That is your own friend code.");
+    return;
+  }
+  const snap = await getDoc(doc(db, "friendCodes", code));
+  if (!snap.exists()) {
+    showErrorBox("friends-error", `No user found for code ${code}.`);
+    return;
+  }
+  const entry = snap.data() || {};
+  if (!entry.userId || entry.userId === currentUser.uid) {
+    showErrorBox("friends-error", "Cannot add yourself as a friend.");
+    return;
+  }
+  const fRef = doc(db, "users", currentUser.uid, "friends", entry.userId);
+  const fSnap = await getDoc(fRef);
+  const basePayload = {
+    friendCode: code,
+    displayName: String(entry.displayName || "Friend").slice(0, 60),
+    photoUrl: safeHttpUrl(entry.photoUrl || ""),
+    bio: String(entry.bio || "").slice(0, 160),
+    updatedAt: serverTimestamp(),
+  };
+  if (fSnap.exists()) {
+    await updateDoc(fRef, basePayload);
+  } else {
+    await setDoc(fRef, {
+      friendUid: entry.userId,
+      ...basePayload,
+      createdAt: serverTimestamp(),
+    });
+  }
+  $("friend-code-input").value = "";
+  showToast(`Added ${basePayload.displayName} as a friend`);
+}
+
+async function addParticipantAsFriend(peer) {
+  if (!currentUser || !peer?.userId || peer.userId === currentUser.uid) return;
+  try {
+    const fRef = doc(db, "users", currentUser.uid, "friends", peer.userId);
+    const fSnap = await getDoc(fRef);
+    const basePayload = {
+      friendCode: "",
+      displayName: String(peer.displayName || "Friend").slice(0, 60),
+      photoUrl: safeHttpUrl(peer.photoUrl || ""),
+      bio: "",
+      updatedAt: serverTimestamp(),
+    };
+    if (fSnap.exists()) {
+      await updateDoc(fRef, basePayload);
+    } else {
+      await setDoc(fRef, {
+        friendUid: peer.userId,
+        ...basePayload,
+        createdAt: serverTimestamp(),
+      });
+    }
+    showToast(`Added ${basePayload.displayName}`);
+  } catch (err) {
+    showToast(err?.message || "Unable to add friend.");
+  }
+}
+
+async function removeFriend(friendUid) {
+  if (!currentUser || !friendUid) return;
+  try {
+    await deleteDoc(doc(db, "users", currentUser.uid, "friends", friendUid));
+    showToast("Friend removed");
+  } catch (err) {
+    showToast(err?.message || "Unable to remove friend.");
+  }
+}
+
+function cleanupHistory() {
+  if (unsubHistory) {
+    unsubHistory();
+    unsubHistory = null;
+  }
+  historyList = [];
+}
+
+function startHistoryListener() {
+  cleanupHistory();
+  if (!currentUser) return;
+  const q = collection(db, "users", currentUser.uid, "history");
+  unsubHistory = onSnapshot(
+    q,
+    (snap) => {
+      historyList = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => (b.updatedAt?.toMillis?.() || 0) - (a.updatedAt?.toMillis?.() || 0))
+        .slice(0, 40);
+      renderHistoryList();
+    },
+    (err) => console.warn("History listener error:", err)
+  );
+}
+
+function computeHistoryEntryId(mediaUrl) {
+  let h = 2166136261;
+  const s = String(mediaUrl || "");
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `h_${(h >>> 0).toString(36)}`;
+}
+
+async function recordWatchHistory(room) {
+  if (!currentUser || !room || !room.mediaUrl || room.mediaType === "NONE") return;
+  const safeUrl = safeHttpUrl(room.mediaUrl);
+  if (!safeUrl || safeUrl.length < 8) return;
+  const allowedTypes = new Set(["YOUTUBE", "DIRECT", "HLS"]);
+  const mediaType = allowedTypes.has(room.mediaType) ? room.mediaType : "DIRECT";
+  const dedupeKey = `${room.roomCode || ""}|${safeUrl}`;
+  if (dedupeKey === lastRecordedHistoryKey) return;
+  lastRecordedHistoryKey = dedupeKey;
+  try {
+    const entryId = computeHistoryEntryId(safeUrl);
+    const hRef = doc(db, "users", currentUser.uid, "history", entryId);
+    const snap = await getDoc(hRef);
+    const poster = resolvedPosterUrl(room);
+    const safePoster = poster && poster.length >= 8 ? poster.slice(0, 1000) : "";
+    const pos = Math.max(0, Math.min(86400000, Math.round(Number(room.positionMs) || 0)));
+    const mutablePayload = {
+      title: String(room.mediaTitle || room.title || "Watch Party").slice(0, 120),
+      mediaUrl: safeUrl.slice(0, 1000),
+      posterUrl: safePoster,
+      mediaType,
+      youtubeId: String(room.youtubeId || "").slice(0, 32),
+      roomCode: String(room.roomCode || activeRoomCode || "").slice(0, 16),
+      positionMs: pos,
+      updatedAt: serverTimestamp(),
+    };
+    if (snap.exists()) {
+      await updateDoc(hRef, mutablePayload);
+    } else {
+      await setDoc(hRef, {
+        ownerUid: currentUser.uid,
+        ...mutablePayload,
+        createdAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    console.warn("History record error:", err);
+  }
+}
+
+async function deleteHistoryEntry(entryId) {
+  if (!currentUser || !entryId) return;
+  try {
+    await deleteDoc(doc(db, "users", currentUser.uid, "history", entryId));
+  } catch (err) {
+    showToast(err?.message || "Unable to remove history item.");
+  }
+}
+
+function renderHistoryList() {
+  const host = $("history-list");
+  if (!host) return;
+  host.replaceChildren();
+  if (historyList.length === 0) {
+    const empty = el("div", "console-card");
+    empty.style.alignItems = "center";
+    empty.style.textAlign = "center";
+    empty.appendChild(el("div", "micro", "NO WATCH HISTORY YET"));
+    empty.appendChild(el("p", "auth-desc", "Videos you load or play inside a room appear here automatically."));
+    host.appendChild(empty);
+    return;
+  }
+  for (const item of historyList) {
+    const row = el("article", "history-card");
+    const poster = resolvedPosterUrl(item);
+    if (poster) {
+      const img = el("img", "history-thumb");
+      img.src = poster;
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.alt = item.title || "Video";
+      row.appendChild(img);
+    } else {
+      row.appendChild(el("div", "history-thumb", item.mediaType || "VIDEO"));
+    }
+    const meta = el("div", "history-meta");
+    meta.appendChild(el("strong", "", item.title || "Watch Party"));
+    const bits = [item.mediaType || "VIDEO"];
+    if (item.positionMs > 0) bits.push(formatTimecode(item.positionMs));
+    if (item.roomCode) bits.push(item.roomCode);
+    meta.appendChild(el("span", "", bits.join(" · ")));
+    row.appendChild(meta);
+    const watchBtn = el("button", "btn-outline btn-compact", "Watch");
+    watchBtn.type = "button";
+    watchBtn.addEventListener("click", () => {
+      if (item.roomCode && /^[A-Z0-9]{6}$/.test(item.roomCode)) {
+        joinAndOpenRoom(item.roomCode);
+      } else {
+        $("create-title-input").value = item.title || "";
+        $("create-url-input").value = item.mediaUrl || "";
+        $("create-poster-input").value = poster || "";
+        $("create-modal").classList.remove("hidden");
+      }
+    });
+    row.appendChild(watchBtn);
+    const delBtn = el("button", "btn-ghost btn-compact", "Remove");
+    delBtn.type = "button";
+    delBtn.addEventListener("click", () => deleteHistoryEntry(item.id));
+    row.appendChild(delBtn);
+    host.appendChild(row);
+  }
+}
+
+// Profile modal & Friends UI bindings
+function openProfileModal() {
+  applyProfileHeaderUi();
+  showErrorBox("profile-error", "");
+  $("profile-name-input").value = userProfile?.displayName || displayName();
+  $("profile-bio-input").value = userProfile?.bio || "";
+  $("profile-modal").classList.remove("hidden");
+}
+$("open-profile-btn")?.addEventListener("click", openProfileModal);
+$("profile-cancel-btn")?.addEventListener("click", () => $("profile-modal").classList.add("hidden"));
+$("profile-copy-code-btn")?.addEventListener("click", async () => {
+  const code = userProfile?.friendCode || "";
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code);
+    showToast(`Copied friend code ${code}`);
+  } catch {
+    showToast(`Friend code: ${code}`);
+  }
+});
+$("friends-copy-code-btn")?.addEventListener("click", async () => {
+  const code = userProfile?.friendCode || "";
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code);
+    showToast(`Copied friend code ${code}`);
+  } catch {
+    showToast(`Friend code: ${code}`);
+  }
+});
+$("profile-save-btn")?.addEventListener("click", async () => {
+  showErrorBox("profile-error", "");
+  try {
+    await saveUserProfile($("profile-name-input").value, $("profile-bio-input").value);
+    $("profile-modal").classList.add("hidden");
+    showToast("Profile saved");
+  } catch (err) {
+    showErrorBox("profile-error", err?.message || "Unable to save profile.");
+  }
+});
+$("add-friend-btn")?.addEventListener("click", () => {
+  addFriendByCode($("friend-code-input").value).catch((err) => {
+    showErrorBox("friends-error", err?.message || "Unable to add friend.");
+  });
+});
+$("add-friend-form")?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  addFriendByCode($("friend-code-input").value).catch((err) => {
+    showErrorBox("friends-error", err?.message || "Unable to add friend.");
+  });
+});
 
 // --- Personal Movie/Video Library (synced with Android) ---
 function cleanupLibrary() {
@@ -1109,10 +1645,194 @@ document.querySelectorAll(".lobby-tab").forEach((btn) => {
     lobbyTab = btn.dataset.lobbyTab;
     document.querySelectorAll(".lobby-tab").forEach((b) => b.classList.toggle("active", b === btn));
     $("lobby-labs-pane").classList.toggle("hidden", lobbyTab !== "labs");
+    $("lobby-browse-pane")?.classList.toggle("hidden", lobbyTab !== "browse");
     $("lobby-library-pane").classList.toggle("hidden", lobbyTab !== "library");
+    $("lobby-friends-pane")?.classList.toggle("hidden", lobbyTab !== "friends");
+    $("lobby-history-pane")?.classList.toggle("hidden", lobbyTab !== "history");
     $("open-add-library-btn").classList.toggle("hidden", lobbyTab !== "library");
+    if (lobbyTab === "friends") renderFriendsList();
+    if (lobbyTab === "history") renderHistoryList();
+    if (lobbyTab === "browse") syncBrowserShieldUi();
   });
 });
+
+// --- Built-in Web Video Browser ---
+const webBrowserHistory = [];
+let webBrowserDetected = null;
+
+function syncBrowserShieldUi() {
+  const btn = $("browser-shield-btn");
+  const lbl = $("browser-shield-label");
+  if (btn) btn.classList.toggle("active", shieldEnabled);
+  if (lbl) lbl.textContent = shieldEnabled ? "Shield on" : "Shield off";
+}
+
+function resolveWebBrowserUrl(raw) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.includes(".") && !trimmed.includes(" ")) return `https://${trimmed}`;
+  return `https://archive.org/search?query=${encodeURIComponent(trimmed)}`;
+}
+
+function setBrowserDetectedMedia(parsed) {
+  webBrowserDetected = parsed || null;
+  const bar = $("browser-detected-bar");
+  const thumb = $("browser-detected-thumb");
+  const typeEl = $("browser-detected-type");
+  const titleEl = $("browser-detected-title");
+  if (!bar) return;
+  if (!webBrowserDetected) {
+    bar.classList.add("hidden");
+    return;
+  }
+  const poster = resolvedPosterUrl({
+    ...webBrowserDetected,
+    mediaType: webBrowserDetected.mediaType || webBrowserDetected.type,
+  });
+  if (thumb) {
+    if (poster) {
+      thumb.src = poster;
+      thumb.classList.remove("hidden");
+    } else {
+      thumb.classList.add("hidden");
+    }
+  }
+  if (typeEl) typeEl.textContent = webBrowserDetected.type || "VIDEO";
+  if (titleEl) titleEl.textContent = webBrowserDetected.suggestedTitle || "Supported video";
+  bar.classList.remove("hidden");
+}
+
+function navigateWebBrowser(rawInput, pushHistory = true) {
+  showErrorBox("browser-error", "");
+  const target = resolveWebBrowserUrl(rawInput);
+  if (!target) return;
+  const input = $("browser-url-input");
+  const empty = $("browser-empty");
+  const frame = $("browser-frame");
+  const video = $("browser-video-preview");
+  if (input) input.value = target;
+
+  let host = "";
+  try {
+    host = new URL(target).hostname.toLowerCase();
+  } catch {
+    showErrorBox("browser-error", "Enter a valid http:// or https:// address.");
+    return;
+  }
+  if (shieldEnabled && BLOCKED_AD_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))) {
+    showErrorBox("browser-error", "Blocked known ad or redirect host by Clean Shield.");
+    return;
+  }
+
+  if (pushHistory && webBrowserHistory[webBrowserHistory.length - 1] !== target) {
+    webBrowserHistory.push(target);
+  }
+
+  let parsed = null;
+  try {
+    parsed = parseMediaUrl(target);
+  } catch {
+    parsed = null;
+  }
+  const isDirectVideo = /\.(mp4|webm|mov)(\?|$)/i.test(target);
+  const isHls = /\.m3u8(\?|$)/i.test(target);
+  const isYoutube = Boolean(parsed?.youtubeId);
+
+  if (isYoutube || isDirectVideo || isHls) {
+    setBrowserDetectedMedia(parsed);
+  } else {
+    setBrowserDetectedMedia(null);
+  }
+
+  empty?.classList.add("hidden");
+  if (isDirectVideo && video && frame) {
+    frame.classList.add("hidden");
+    frame.src = "about:blank";
+    video.src = parsed?.normalizedUrl || target;
+    video.classList.remove("hidden");
+  } else if (isYoutube && frame && video) {
+    video.pause();
+    video.src = "";
+    video.classList.add("hidden");
+    frame.src = `https://www.youtube-nocookie.com/embed/${parsed.youtubeId}?rel=0`;
+    frame.classList.remove("hidden");
+  } else if (frame && video) {
+    video.pause();
+    video.src = "";
+    video.classList.add("hidden");
+    frame.src = target;
+    frame.classList.remove("hidden");
+  }
+}
+
+$("browser-go-btn")?.addEventListener("click", () => navigateWebBrowser($("browser-url-input")?.value || ""));
+$("browser-url-input")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    navigateWebBrowser($("browser-url-input")?.value || "");
+  }
+});
+$("browser-back-btn")?.addEventListener("click", () => {
+  if (webBrowserHistory.length > 1) {
+    webBrowserHistory.pop();
+    navigateWebBrowser(webBrowserHistory[webBrowserHistory.length - 1], false);
+  }
+});
+$("browser-shield-btn")?.addEventListener("click", () => {
+  shieldEnabled = !shieldEnabled;
+  try {
+    localStorage.setItem("ps_shield_enabled", String(shieldEnabled));
+  } catch {}
+  updateShieldUi();
+  syncBrowserShieldUi();
+  showToast(shieldEnabled ? "Clean Shield enabled" : "Clean Shield paused");
+});
+document.querySelectorAll(".browser-quick-chip").forEach((chip) => {
+  chip.addEventListener("click", () => navigateWebBrowser(chip.dataset.browseUrl || ""));
+});
+$("browser-watch-btn")?.addEventListener("click", async () => {
+  if (!currentUser || !webBrowserDetected) return;
+  showErrorBox("browser-error", "");
+  const btn = $("browser-watch-btn");
+  if (btn) btn.disabled = true;
+  try {
+    const parsed = webBrowserDetected;
+    const posterUrl = resolvedPosterUrl({
+      ...parsed,
+      mediaType: parsed.mediaType || parsed.type,
+    });
+    const title = (parsed.suggestedTitle || "Watch Party").slice(0, 80);
+    const code = await allocateRoomCode();
+    await setDoc(doc(db, "rooms", code), {
+      hostUid: currentUser.uid,
+      title,
+      memberUids: [currentUser.uid],
+      mediaUrl: parsed.normalizedUrl,
+      mediaTitle: parsed.suggestedTitle,
+      mediaType: parsed.type,
+      youtubeId: parsed.youtubeId || "",
+      posterUrl: posterUrl.slice(0, 1000),
+      playing: false,
+      positionMs: 0,
+      playbackRate: 1.0,
+      syncSeq: 1,
+      stateUpdatedBy: currentUser.uid,
+      stateUpdatedAt: serverTimestamp(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await sendSystemMessage(code, `Created Watch Room ${code}`);
+    await sendSystemMessage(code, `Loaded ${parsed.suggestedTitle}`);
+    await upsertUserProfile(code);
+    enterRoom(code);
+  } catch (err) {
+    showErrorBox("browser-error", err?.message || "Unable to open watch room.");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+syncBrowserShieldUi();
 
 // --- Lobby ---
 function cleanupLobby() {
@@ -1170,6 +1890,7 @@ function renderRoomsGrid(rooms) {
       img.src = posterUrl;
       img.alt = room.mediaTitle || room.title;
       img.loading = "lazy";
+      img.decoding = "async";
       cover.appendChild(img);
       const overlay = el("div", "room-card-poster-overlay");
       const livePill = el("span", `sync-badge ${room.playing ? "emerald" : ""}`);
@@ -2302,6 +3023,7 @@ function handleRoomStateUpdate(room) {
     updateTelemetryUi();
     return;
   }
+  recordWatchHistory(room);
   if (!syncLockEnabled) {
     syncStatus = "DECOUPLED";
     isNudgingRate = false;
@@ -2347,17 +3069,37 @@ function applyTargetState(room) {
   updateTelemetryUi();
 }
 
+let lastSyncWriteAtMs = 0;
+let lastSyncWritePlaying = null;
+let lastSyncWriteRate = 1.0;
+let lastSyncWritePosMs = -1;
+
 async function pushPlaybackState(playing, positionMs, rate) {
   if (!activeRoomCode || !activeRoom || !currentUser) return;
+  const safePlaying = Boolean(playing);
+  const safePos = Math.max(0, Math.min(86400000, Math.round(positionMs || 0)));
+  const safeRate = Math.max(0.25, Math.min(4.0, Number(rate) || 1.0));
+  const nowMs = Date.now();
+  const elapsed = nowMs - lastSyncWriteAtMs;
+  const sameMode = lastSyncWritePlaying === safePlaying && Math.abs(lastSyncWriteRate - safeRate) < 0.01;
+  const expectedPrev = safePlaying && lastSyncWritePosMs >= 0 ? lastSyncWritePosMs + elapsed * safeRate : lastSyncWritePosMs;
+  const posDelta = expectedPrev >= 0 ? Math.abs(safePos - expectedPrev) : Infinity;
+  if (sameMode && elapsed < 1200 && posDelta < 450) return;
+
+  lastSyncWriteAtMs = nowMs;
+  lastSyncWritePlaying = safePlaying;
+  lastSyncWriteRate = safeRate;
+  lastSyncWritePosMs = safePos;
+
   const prevSeq = lastAppliedSeq;
   const nextSeq = Math.floor(Number(activeRoom.syncSeq) || 0) + 1;
   lastAppliedSeq = nextSeq;
   const sendStartMs = Date.now();
   try {
     await updateDoc(doc(db, "rooms", activeRoomCode), {
-      playing: Boolean(playing),
-      positionMs: Math.max(0, Math.min(86400000, Math.round(positionMs || 0))),
-      playbackRate: Math.max(0.25, Math.min(4.0, Number(rate) || 1.0)),
+      playing: safePlaying,
+      positionMs: safePos,
+      playbackRate: safeRate,
       syncSeq: Math.min(100000000, nextSeq),
       stateUpdatedBy: currentUser.uid,
       stateUpdatedAt: serverTimestamp(),
@@ -2426,13 +3168,13 @@ function recomputeAudioDucking() {
     (p) => p.inVoice && p.userId !== currentUser?.uid && p.speaking && !p.micMuted
   );
   if (isRecordingVoiceNote || Boolean(playingVoiceMsgId)) {
-    target = 0.18;
+    target = 0.15;
   } else if (
     voiceIntercom.isConnected() &&
     !voiceIntercom.isDeafened() &&
     (voiceIntercom.isRemoteSpeaking() || remoteFirestoreSpeaking)
   ) {
-    target = 0.28;
+    target = 0.22;
   }
 
   if (target < audioDuckFactor - 0.01) {
@@ -2774,14 +3516,14 @@ function drawPhaseWave(now = 0) {
       ctx.globalAlpha = 1;
     };
 
-    strokeWave("#e54836", 0, Math.abs(localDriftMs) < 120 ? 0.45 : 0.8);
+    strokeWave("#c9d2df", 0, Math.abs(localDriftMs) < 120 ? 0.35 : 0.72);
     const peerColor =
       syncStatus === "LOCKED"
         ? "#34b26c"
         : syncStatus === "DRIFT"
           ? "#dca53c"
           : syncStatus === "NUDGING" || syncStatus === "SYNCING"
-            ? "#e54836"
+            ? "#c9d2df"
             : "#6e6c73";
     strokeWave(peerColor, phaseShift, 1);
   }
@@ -2918,6 +3660,15 @@ async function loadMediaLink(rawUrl, customTitle = "", customPoster = "") {
   pendingWriteRttMs = ackMs - sendStartMs;
   pendingWriteMidpointMs = Math.round((sendStartMs + ackMs) / 2);
   await sendSystemMessage(activeRoomCode, `Loaded [${parsed.type}] ${parsed.suggestedTitle}`);
+  recordWatchHistory({
+    roomCode: activeRoomCode,
+    mediaUrl: parsed.normalizedUrl,
+    mediaTitle: parsed.suggestedTitle,
+    mediaType: parsed.type,
+    youtubeId: parsed.youtubeId,
+    posterUrl,
+    positionMs: 0,
+  });
   showToast(`Loaded ${parsed.suggestedTitle}`);
 }
 
@@ -3686,6 +4437,8 @@ const voiceIntercom = createVoiceIntercom({
     displayName,
     photoUrl,
     getParticipants: () => currentParticipants,
+    isFriend: isFriendUid,
+    onAddFriend: addParticipantAsFriend,
   }),
 });
 voiceIntercom.bindUiEvents();
@@ -3704,10 +4457,11 @@ let dismissedWebBuildKey = null;
 function isSafeReleaseUrl(raw) {
   try {
     const u = new URL(String(raw || ""));
+    const path = u.pathname.toLowerCase();
     return (
       u.protocol === "https:" &&
-      (u.hostname === "github.com" || u.hostname === "vedir12.github.io") &&
-      u.pathname.toLowerCase().startsWith("/vedir12/testjuu")
+      (u.hostname === "github.com" || u.hostname === "syncora-studio.github.io" || u.hostname === "vedir12.github.io") &&
+      (path.startsWith("/syncora-studio/syncora") || path.startsWith("/vedir12/testjuu"))
     );
   } catch {
     return false;

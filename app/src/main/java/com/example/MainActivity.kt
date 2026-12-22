@@ -34,6 +34,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import coil.Coil
+import coil.ImageLoader
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import com.example.auth.AuthScreen
 import com.example.data.AppSettings
 import com.example.data.AppSettingsStore
@@ -63,6 +67,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Coil.setImageLoader {
+            ImageLoader.Builder(applicationContext)
+                .memoryCache {
+                    MemoryCache.Builder(applicationContext)
+                        .maxSizePercent(0.15)
+                        .build()
+                }
+                .diskCache {
+                    DiskCache.Builder()
+                        .directory(applicationContext.cacheDir.resolve("image_cache"))
+                        .maxSizeBytes(20L * 1024L * 1024L)
+                        .build()
+                }
+                .respectCacheHeaders(false)
+                .build()
+        }
         enableEdgeToEdge()
         captureIncomingIntent(intent)
         val settingsStore = AppSettingsStore(applicationContext)
@@ -114,6 +134,13 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         captureIncomingIntent(intent)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            runCatching { Coil.imageLoader(applicationContext).memoryCache?.clear() }
+        }
     }
 
     private fun captureIncomingIntent(intent: Intent?) {

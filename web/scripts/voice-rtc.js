@@ -53,6 +53,8 @@ export function createVoiceIntercom(ctx) {
   const remoteAnalysers = new Map();
   const pendingIce = new Map();
   const iceRestartTimers = new Map();
+  const natFailureTimers = new Map();
+  const iceRestartCounts = new Map();
   const iceRestartInFlight = new Set();
   const processedSignals = new Set();
 
@@ -169,7 +171,7 @@ export function createVoiceIntercom(ctx) {
 
   function renderParticipants(list) {
     updateCommsVoiceDock(list);
-    const { currentUser } = getSession();
+    const { currentUser, isFriend, onAddFriend } = getSession();
     const label = $("observers-label");
     if (label) label.textContent = `People (${list.length})`;
     const host = $("participants-list");
@@ -207,6 +209,20 @@ export function createVoiceIntercom(ctx) {
             : "var(--ink-secondary)";
       meta.appendChild(statusEl);
       row.appendChild(meta);
+
+      if (!isSelf && typeof onAddFriend === "function") {
+        const already = typeof isFriend === "function" && isFriend(peer.userId);
+        const fBtn = el("button", already ? "btn-ghost btn-compact peer-friend-btn added" : "btn-outline btn-compact peer-friend-btn", already ? "✓" : "+ Friend");
+        fBtn.type = "button";
+        fBtn.disabled = already;
+        fBtn.title = already ? "Already friends" : "Add friend";
+        fBtn.setAttribute("aria-label", already ? "Already friends" : `Add ${peer.displayName} as friend`);
+        if (!already) {
+          fBtn.addEventListener("click", () => onAddFriend(peer));
+        }
+        row.appendChild(fBtn);
+      }
+
       host.appendChild(row);
     }
   }
@@ -249,10 +265,48 @@ export function createVoiceIntercom(ctx) {
     }
   }
 
+  function clearNatFailureTimer(remoteUid) {
+    const t = natFailureTimers.get(remoteUid);
+    if (t) {
+      clearTimeout(t);
+      natFailureTimers.delete(remoteUid);
+    }
+  }
+
+  function scheduleNatFailureBanner(remoteUid) {
+    if (!voiceConnected || natFailureTimers.has(remoteUid)) return;
+    const timer = setTimeout(() => {
+      natFailureTimers.delete(remoteUid);
+      const pc = peerConnections.get(remoteUid);
+      if (!voiceConnected || !pc) return;
+      const connected =
+        pc.connectionState === "connected" ||
+        pc.iceConnectionState === "connected" ||
+        pc.iceConnectionState === "completed";
+      if (connected) return;
+      if ((iceRestartCounts.get(remoteUid) || 0) < 2) {
+        triggerIceRecovery(remoteUid);
+      }
+      setTimeout(() => {
+        const pcLater = peerConnections.get(remoteUid);
+        if (!voiceConnected || !pcLater) return;
+        const okLater =
+          pcLater.connectionState === "connected" ||
+          pcLater.iceConnectionState === "connected" ||
+          pcLater.iceConnectionState === "completed";
+        if (!okLater && !hasTurn) {
+          showErrorBox("voice-error", "Direct P2P voice is blocked by your network firewall. Tap Reconnect or configure TURN.");
+        }
+      }, 3000);
+    }, 3000);
+    natFailureTimers.set(remoteUid, timer);
+  }
+
   function triggerIceRecovery(remoteUid) {
     const { currentUser } = getSession();
     if (!voiceConnected || !currentUser || iceRestartInFlight.has(remoteUid)) return;
     iceRestartInFlight.add(remoteUid);
+    iceRestartCounts.set(remoteUid, (iceRestartCounts.get(remoteUid) || 0) + 1);
     if (currentUser.uid < remoteUid) {
       createOffer(remoteUid, true).finally(() => {
         setTimeout(() => iceRestartInFlight.delete(remoteUid), 2500);
@@ -327,17 +381,21 @@ export function createVoiceIntercom(ctx) {
 
     const handleStateTransition = () => {
       updateVoiceUi(connectedPeersLabel());
-      if (pc.connectionState === "connected" || pc.iceConnectionState === "connected") {
+      if (
+        pc.connectionState === "connected" ||
+        pc.iceConnectionState === "connected" ||
+        pc.iceConnectionState === "completed"
+      ) {
         clearIceRecoveryTimer(remoteUid);
+        clearNatFailureTimer(remoteUid);
+        iceRestartCounts.delete(remoteUid);
         iceRestartInFlight.delete(remoteUid);
         showErrorBox("voice-error", "");
       } else if (pc.connectionState === "failed" || pc.iceConnectionState === "failed") {
-        if (!hasTurn) {
-          showErrorBox("voice-error", "Strict NAT/firewall blocked direct audio. Retrying ICE — tap Reconnect if needed.");
-        }
-        scheduleIceRecovery(remoteUid, 1000);
+        scheduleIceRecovery(remoteUid, 700);
+        scheduleNatFailureBanner(remoteUid);
       } else if (pc.connectionState === "disconnected" || pc.iceConnectionState === "disconnected") {
-        scheduleIceRecovery(remoteUid, 3500);
+        scheduleIceRecovery(remoteUid, 2500);
       }
     };
 
@@ -346,6 +404,33 @@ export function createVoiceIntercom(ctx) {
 
     peerConnections.set(remoteUid, pc);
     return pc;
+  }
+
+  function tuneOpusSdp(sdp) {
+    if (!sdp) return sdp;
+    const lines = sdp.split("\r\n");
+    let opusPt = null;
+    for (const line of lines) {
+      const m = /^a=rtpmap:(\d+)\s+opus\/48000/i.exec(line);
+      if (m) {
+        opusPt = m[1];
+        break;
+      }
+    }
+    let audioIdx = -1;
+    let hasBw = false;
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].startsWith("m=audio ")) audioIdx = i;
+      if (audioIdx >= 0 && lines[i].startsWith("b=AS:")) hasBw = true;
+      if (opusPt && lines[i].startsWith(`a=fmtp:${opusPt} `)) {
+        if (!lines[i].includes("maxaveragebitrate=")) lines[i] += ";maxaveragebitrate=24000";
+        if (!lines[i].includes("usedtx=")) lines[i] += ";usedtx=1";
+        if (!lines[i].includes("useinbandfec=")) lines[i] += ";useinbandfec=1";
+        if (!lines[i].includes("stereo=")) lines[i] += ";stereo=0";
+      }
+    }
+    if (audioIdx >= 0 && !hasBw) lines.splice(audioIdx + 1, 0, "b=AS:24");
+    return lines.join("\r\n");
   }
 
   async function createOffer(remoteUid, iceRestart = false) {
@@ -362,8 +447,9 @@ export function createVoiceIntercom(ctx) {
         offerToReceiveVideo: false,
         iceRestart: Boolean(iceRestart),
       });
-      await pc.setLocalDescription(offer);
-      await sendSignal(remoteUid, "offer", pc.localDescription?.sdp || offer.sdp || "");
+      const tunedOffer = { type: offer.type, sdp: tuneOpusSdp(offer.sdp || "") };
+      await pc.setLocalDescription(tunedOffer);
+      await sendSignal(remoteUid, "offer", pc.localDescription?.sdp || tunedOffer.sdp || "");
     } catch (err) {
       console.warn("WebRTC createOffer failed:", err);
     }
@@ -377,6 +463,8 @@ export function createVoiceIntercom(ctx) {
 
   function closePeer(uid) {
     clearIceRecoveryTimer(uid);
+    clearNatFailureTimer(uid);
+    iceRestartCounts.delete(uid);
     iceRestartInFlight.delete(uid);
     remoteAnalysers.delete(uid);
     const pc = peerConnections.get(uid);
@@ -416,9 +504,10 @@ export function createVoiceIntercom(ctx) {
         if (peerConnections.get(remoteUid) !== pc || !voiceConnected) return;
         const ans = await pc.createAnswer();
         if (peerConnections.get(remoteUid) !== pc || !voiceConnected) return;
-        await pc.setLocalDescription(ans);
+        const tunedAns = { type: ans.type, sdp: tuneOpusSdp(ans.sdp || "") };
+        await pc.setLocalDescription(tunedAns);
         if (peerConnections.get(remoteUid) !== pc || !voiceConnected) return;
-        await sendSignal(remoteUid, "answer", pc.localDescription?.sdp || ans.sdp || "");
+        await sendSignal(remoteUid, "answer", pc.localDescription?.sdp || tunedAns.sdp || "");
         flushIce(remoteUid, pc);
       } else if (sig.signalType === "answer") {
         const pc = peerConnections.get(remoteUid);
@@ -543,7 +632,7 @@ export function createVoiceIntercom(ctx) {
               const bh = h * (0.28 + 0.72 * thresh);
               c2d.fillStyle =
                 micMuted && i < 3
-                  ? "#e54836"
+                  ? "#6b7280"
                   : lit && i >= 9
                     ? "#dca53c"
                     : lit
@@ -593,6 +682,8 @@ export function createVoiceIntercom(ctx) {
     updateVoiceUi("Reconnecting...");
     unlockBlockedAudios();
     for (const uid of Array.from(peerConnections.keys())) {
+      clearNatFailureTimer(uid);
+      iceRestartCounts.delete(uid);
       iceRestartInFlight.delete(uid);
       triggerIceRecovery(uid);
     }

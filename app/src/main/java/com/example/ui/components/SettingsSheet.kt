@@ -84,8 +84,6 @@ import com.example.ui.theme.DiscordGreen
 import com.example.ui.theme.DriftAmber
 import com.example.ui.theme.MonoMicroLabel
 import com.example.ui.theme.MonoReadoutSmall
-import com.example.ui.theme.SyncoraAqua
-import com.example.ui.theme.SyncoraLavender
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
@@ -325,9 +323,10 @@ fun SettingsSheet(
                     label = stringResource(R.string.settings_quality),
                     options = listOf(
                         AppSettings.QUALITY_AUTO to stringResource(R.string.settings_quality_auto),
-                        AppSettings.QUALITY_1080 to "1080p",
+                        AppSettings.QUALITY_360 to "360p",
+                        AppSettings.QUALITY_480 to "480p",
                         AppSettings.QUALITY_720 to "720p",
-                        AppSettings.QUALITY_480 to "480p"
+                        AppSettings.QUALITY_1080 to "1080p"
                     ),
                     selected = settings.preferredQuality,
                     tagPrefix = "settings_quality",
@@ -351,7 +350,7 @@ fun SettingsSheet(
 
                 SettingsToggleRow(
                     icon = Icons.Outlined.Sync,
-                    accent = SyncoraAqua,
+                    accent = MaterialTheme.colorScheme.primary,
                     title = stringResource(R.string.settings_auto_sync),
                     subtitle = stringResource(R.string.settings_auto_sync_sub),
                     checked = settings.autoSyncDefault,
@@ -376,7 +375,7 @@ fun SettingsSheet(
             SettingsSectionCard(title = stringResource(R.string.settings_section_fullscreen)) {
                 SettingsToggleRow(
                     icon = Icons.Outlined.ChatBubbleOutline,
-                    accent = SyncoraLavender,
+                    accent = MaterialTheme.colorScheme.primary,
                     title = stringResource(R.string.settings_fs_chat),
                     subtitle = stringResource(R.string.settings_fs_chat_sub),
                     checked = settings.fullscreenLiveChatDefault,

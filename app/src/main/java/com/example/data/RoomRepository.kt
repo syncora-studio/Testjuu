@@ -87,7 +87,93 @@ class RoomRepository(private val db: FirebaseFirestore) {
     fun normalizeRoomCode(raw: String): String =
         raw.trim().uppercase(Locale.ROOT).filter { it in 'A'..'Z' || it in '0'..'9' }.take(6)
 
-    // --- User Profile ---
+    private fun generateFriendCode(): String {
+        val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        return buildString(7) {
+            append("SYN")
+            repeat(4) { append(alphabet[random.nextInt(alphabet.length)]) }
+        }
+    }
+
+    fun normalizeFriendCode(raw: String): String =
+        raw.trim().uppercase(Locale.ROOT).filter { it in 'A'..'Z' || it in '0'..'9' }.take(8)
+
+    private fun computeHistoryEntryId(parsed: ParsedMedia): String {
+        if (parsed.type == MediaSourceType.YOUTUBE && parsed.youtubeId.isNotBlank()) {
+            val clean = parsed.youtubeId.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' || it == '-' }.take(32)
+            if (clean.isNotEmpty()) return "yt_$clean"
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(parsed.normalizedUrl.toByteArray(Charsets.UTF_8))
+        val hex = digest.take(10).joinToString("") { "%02x".format(it) }
+        return "url_$hex"
+    }
+
+    // --- User Profile, Friend Codes, Friends & Watch History ---
+
+    fun observeUserProfile(currentUserId: String): Flow<UserProfile?> = flow {
+        require(currentUserId.isNotBlank()) { "Authenticated UID required." }
+        val path = "users/$currentUserId"
+        emitAll(
+            db.collection("users").document(currentUserId)
+                .snapshots()
+                .map { snap ->
+                    if (snap.exists()) {
+                        snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    } else null
+                }
+                .catch { error ->
+                    logStreamErrorIfActive(error, currentUserId, OperationType.GET, path)
+                    throw error
+                }
+        )
+    }
+
+    private suspend fun allocateUniqueFriendCode(): String {
+        var code = generateFriendCode()
+        repeat(5) {
+            val snap = db.collection("friendCodes").document(code).get().await()
+            if (!snap.exists()) return code
+            code = generateFriendCode()
+        }
+        return code
+    }
+
+    private suspend fun syncFriendCodeEntry(
+        uid: String,
+        code: String,
+        displayName: String,
+        photoUrl: String,
+        bio: String
+    ) {
+        if (!code.matches(Regex("^[A-Z0-9]{6,8}$"))) return
+        val codeRef = db.collection("friendCodes").document(code)
+        val snap = codeRef.get().await()
+        if (snap.exists()) {
+            if (snap.getString("userId") == uid) {
+                codeRef.update(
+                    mapOf(
+                        "displayName" to displayName.take(60),
+                        "photoUrl" to photoUrl.take(500),
+                        "bio" to bio.take(160),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+        } else {
+            codeRef.set(
+                mapOf(
+                    "userId" to uid,
+                    "code" to code,
+                    "displayName" to displayName.take(60),
+                    "photoUrl" to photoUrl.take(500),
+                    "bio" to bio.take(160),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        }
+    }
 
     suspend fun upsertCurrentUserProfile(lastRoomCode: String? = null): Result<Unit> {
         var path = "users/unknown"
@@ -96,33 +182,329 @@ class RoomRepository(private val db: FirebaseFirestore) {
             val ref = db.collection("users").document(uid)
             path = ref.path
             val snap = ref.get().await()
-            val safeName = currentDisplayName()
+            val authName = currentDisplayName()
             val safePhoto = currentPhotoUrl()
-            val cleanCode = lastRoomCode?.let(::normalizeRoomCode)?.takeIf { it.length == 6 }
+            val cleanRoomCode = lastRoomCode?.let(::normalizeRoomCode)?.takeIf { it.length == 6 }
             if (snap.exists()) {
+                val existingName = snap.getString("displayName")?.trim()?.takeIf { it.isNotEmpty() }?.take(60) ?: authName
+                val existingBio = snap.getString("bio")?.trim()?.take(160).orEmpty()
+                val existingCode = normalizeFriendCode(snap.getString("friendCode").orEmpty())
+                val resolvedCode = if (existingCode.matches(Regex("^[A-Z0-9]{6,8}$"))) {
+                    existingCode
+                } else {
+                    allocateUniqueFriendCode()
+                }
                 val updates = mutableMapOf<String, Any>(
-                    "displayName" to safeName,
+                    "displayName" to existingName,
                     "photoUrl" to safePhoto,
+                    "friendCode" to resolvedCode,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                if (cleanCode != null) updates["lastRoomCode"] = cleanCode
+                if (cleanRoomCode != null) updates["lastRoomCode"] = cleanRoomCode
                 ref.update(updates).await()
+                runCatching { syncFriendCodeEntry(uid, resolvedCode, existingName, safePhoto, existingBio) }
             } else {
+                val friendCode = allocateUniqueFriendCode()
                 val payload = mutableMapOf<String, Any>(
                     "userId" to uid,
-                    "displayName" to safeName,
+                    "displayName" to authName,
                     "photoUrl" to safePhoto,
+                    "bio" to "",
+                    "friendCode" to friendCode,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                if (cleanCode != null) payload["lastRoomCode"] = cleanCode
+                if (cleanRoomCode != null) payload["lastRoomCode"] = cleanRoomCode
                 ref.set(payload).await()
+                runCatching { syncFriendCodeEntry(uid, friendCode, authName, safePhoto, "") }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateProfile(displayName: String, bio: String): Result<Unit> {
+        var path = "users/unknown"
+        return try {
+            val uid = requireUserId()
+            val safeName = displayName.trim().take(60)
+            if (safeName.isEmpty()) {
+                return Result.failure(IllegalArgumentException("Display name cannot be empty."))
+            }
+            val safeBio = bio.trim().take(160)
+            val safePhoto = currentPhotoUrl()
+            val ref = db.collection("users").document(uid)
+            path = ref.path
+            val snap = ref.get().await()
+            val existingCode = normalizeFriendCode(snap.getString("friendCode").orEmpty())
+            val resolvedCode = if (existingCode.matches(Regex("^[A-Z0-9]{6,8}$"))) {
+                existingCode
+            } else {
+                allocateUniqueFriendCode()
+            }
+            if (snap.exists()) {
+                ref.update(
+                    mapOf(
+                        "displayName" to safeName,
+                        "bio" to safeBio,
+                        "photoUrl" to safePhoto,
+                        "friendCode" to resolvedCode,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                ref.set(
+                    mapOf(
+                        "userId" to uid,
+                        "displayName" to safeName,
+                        "bio" to safeBio,
+                        "photoUrl" to safePhoto,
+                        "friendCode" to resolvedCode,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            syncFriendCodeEntry(uid, resolvedCode, safeName, safePhoto, safeBio)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeFriends(currentUserId: String): Flow<List<FriendRecord>> = flow {
+        require(currentUserId.isNotBlank()) { "Authenticated UID required." }
+        val path = "users/$currentUserId/friends"
+        emitAll(
+            db.collection("users").document(currentUserId).collection("friends")
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(FriendRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .catch { error ->
+                    logStreamErrorIfActive(error, currentUserId, OperationType.LIST, path)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun addFriendByCode(rawCode: String): Result<FriendRecord> {
+        val code = normalizeFriendCode(rawCode)
+        if (!code.matches(Regex("^[A-Z0-9]{6,8}$"))) {
+            return Result.failure(IllegalArgumentException("Enter a valid 6-8 character friend code."))
+        }
+        var path = "friendCodes/$code"
+        return try {
+            val uid = requireUserId()
+            val codeSnap = db.collection("friendCodes").document(code).get().await()
+            if (!codeSnap.exists()) {
+                return Result.failure(IllegalArgumentException("Friend code $code not found."))
+            }
+            val targetUid = codeSnap.getString("userId").orEmpty().trim()
+            if (targetUid.isEmpty() || targetUid == uid) {
+                return Result.failure(IllegalArgumentException("Cannot add yourself as a friend."))
+            }
+            val friendName = codeSnap.getString("displayName")?.trim()?.ifBlank { "Observer" }?.take(60) ?: "Observer"
+            val friendPhoto = codeSnap.getString("photoUrl").orEmpty().take(500)
+            val friendBio = codeSnap.getString("bio").orEmpty().take(160)
+
+            val friendRef = db.collection("users").document(uid).collection("friends").document(targetUid)
+            path = friendRef.path
+            val existing = friendRef.get().await()
+            if (existing.exists()) {
+                friendRef.update(
+                    mapOf(
+                        "friendCode" to code,
+                        "displayName" to friendName,
+                        "photoUrl" to friendPhoto,
+                        "bio" to friendBio,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                friendRef.set(
+                    mapOf(
+                        "friendUid" to targetUid,
+                        "friendCode" to code,
+                        "displayName" to friendName,
+                        "photoUrl" to friendPhoto,
+                        "bio" to friendBio,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(
+                FriendRecord(
+                    friendUid = targetUid,
+                    friendCode = code,
+                    displayName = friendName,
+                    photoUrl = friendPhoto,
+                    bio = friendBio
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addFriendFromParticipant(peer: Participant): Result<Unit> {
+        var path = "users/unknown/friends"
+        return try {
+            val uid = requireUserId()
+            val targetUid = peer.userId.trim()
+            if (targetUid.isEmpty() || targetUid == uid) {
+                return Result.failure(IllegalArgumentException("Invalid friend user."))
+            }
+            val safeName = peer.displayName.trim().ifBlank { "Observer" }.take(60)
+            val safePhoto = peer.photoUrl.trim().take(500)
+            val friendRef = db.collection("users").document(uid).collection("friends").document(targetUid)
+            path = friendRef.path
+            val existing = friendRef.get().await()
+            if (existing.exists()) {
+                friendRef.update(
+                    mapOf(
+                        "displayName" to safeName,
+                        "photoUrl" to safePhoto,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                friendRef.set(
+                    mapOf(
+                        "friendUid" to targetUid,
+                        "friendCode" to "",
+                        "displayName" to safeName,
+                        "photoUrl" to safePhoto,
+                        "bio" to "",
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun removeFriend(friendUid: String): Result<Unit> {
+        var path = "users/unknown/friends/$friendUid"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("users").document(uid).collection("friends").document(friendUid)
+            path = ref.path
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeWatchHistory(currentUserId: String): Flow<List<WatchHistoryEntry>> = flow {
+        require(currentUserId.isNotBlank()) { "Authenticated UID required." }
+        val path = "users/$currentUserId/history"
+        emitAll(
+            db.collection("users").document(currentUserId).collection("history")
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .limit(40)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(WatchHistoryEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .catch { error ->
+                    logStreamErrorIfActive(error, currentUserId, OperationType.LIST, path)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun recordWatchHistory(room: WatchRoom, positionMs: Long = 0L): Result<Unit> {
+        val type = room.parsedMediaType
+        if (type != MediaSourceType.YOUTUBE && type != MediaSourceType.DIRECT && type != MediaSourceType.HLS) {
+            return Result.success(Unit)
+        }
+        val parsed = MediaUrlParser.parse(room.mediaUrl, room.mediaTitle).getOrElse {
+            return Result.success(Unit)
+        }
+        val entryId = computeHistoryEntryId(parsed)
+        var path = "users/unknown/history/$entryId"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("users").document(uid).collection("history").document(entryId)
+            path = ref.path
+            val cleanTitle = room.mediaTitle.trim().ifBlank { parsed.suggestedTitle }.take(120)
+            val cleanPoster = sanitizePosterUrl(room.resolvedPosterUrl, parsed)
+            val cleanRoomCode = normalizeRoomCode(room.roomCode).takeIf { it.length == 6 }.orEmpty()
+            val safePos = positionMs.coerceIn(0L, 86_400_000L)
+            val snap = ref.get().await()
+            if (snap.exists()) {
+                ref.update(
+                    mapOf(
+                        "title" to cleanTitle,
+                        "mediaUrl" to parsed.normalizedUrl.take(1000),
+                        "posterUrl" to cleanPoster,
+                        "mediaType" to parsed.type.wire,
+                        "youtubeId" to parsed.youtubeId.take(32),
+                        "roomCode" to cleanRoomCode,
+                        "positionMs" to safePos,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                ref.set(
+                    mapOf(
+                        "ownerUid" to uid,
+                        "title" to cleanTitle,
+                        "mediaUrl" to parsed.normalizedUrl.take(1000),
+                        "posterUrl" to cleanPoster,
+                        "mediaType" to parsed.type.wire,
+                        "youtubeId" to parsed.youtubeId.take(32),
+                        "roomCode" to cleanRoomCode,
+                        "positionMs" to safePos,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteWatchHistoryEntry(entryId: String): Result<Unit> {
+        var path = "users/unknown/history/$entryId"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("users").document(uid).collection("history").document(entryId)
+            path = ref.path
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }

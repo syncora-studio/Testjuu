@@ -3,6 +3,8 @@ package com.example.ui.components
 import android.annotation.SuppressLint
 import android.os.Handler
 import android.os.Looper
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -76,6 +78,7 @@ fun YouTubeSyncPlayer(
     adShieldEnabled: Boolean = true,
     preferredQuality: String = "default",
     volumeMultiplier: Float = 1f,
+    onStageTap: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val sanitizedId = youtubeId.takeIf { safeYoutubeIdRegex.matches(it) }.orEmpty()
@@ -96,6 +99,7 @@ fun YouTubeSyncPlayer(
     val currentOnUserPlay by rememberUpdatedState(onUserPlayStateChanged)
     val currentOnUserSeek by rememberUpdatedState(onUserSeeked)
     val currentAdShield by rememberUpdatedState(adShieldEnabled)
+    val currentOnStageTap by rememberUpdatedState(onStageTap)
 
     val animatedVolume by animateFloatAsState(
         targetValue = volumeMultiplier.coerceIn(0f, 1f),
@@ -188,6 +192,19 @@ fun YouTubeSyncPlayer(
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
                 setBackgroundColor("#0A0D12".toColorInt())
+                val tapDetector = GestureDetector(
+                    context,
+                    object : GestureDetector.SimpleOnGestureListener() {
+                        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                            currentOnStageTap()
+                            return false
+                        }
+                    }
+                )
+                setOnTouchListener { _, ev ->
+                    tapDetector.onTouchEvent(ev)
+                    false
+                }
                 settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true

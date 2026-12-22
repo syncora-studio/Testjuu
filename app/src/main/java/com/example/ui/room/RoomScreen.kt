@@ -15,6 +15,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -162,6 +163,7 @@ fun RoomScreen(
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val queue by viewModel.queue.collectAsStateWithLifecycle()
     val libraryItems by viewModel.libraryItems.collectAsStateWithLifecycle()
+    val friendUids by viewModel.friendUids.collectAsStateWithLifecycle()
     val telemetry by viewModel.localTelemetry.collectAsStateWithLifecycle()
     val syncLockEnabled by viewModel.syncLockEnabled.collectAsStateWithLifecycle()
     val driftMs by viewModel.driftMs.collectAsStateWithLifecycle()
@@ -265,6 +267,7 @@ fun RoomScreen(
                 fitModeCover = slot.fitModeCover,
                 volumeMultiplier = slot.volumeMultiplier,
                 maxHeightDp = slot.maxHeightDp,
+                onStageTap = slot.onStageTap,
                 modifier = slot.modifier
             )
         }
@@ -302,7 +305,7 @@ fun RoomScreen(
             onCancelRecordVoice = viewModel::cancelVoiceNoteRecording,
             onTogglePlayVoice = viewModel::toggleVoiceNotePlayback,
             onOpenLoadSheet = { showLoadSheet = true },
-            videoContent = { stageMod ->
+            videoContent = { stageMod, onStageTap ->
                 sharedVideoStage(
                     VideoStageSlotState(
                         isFullscreen = true,
@@ -313,6 +316,7 @@ fun RoomScreen(
                         preferredQuality = settings.preferredQuality,
                         fitModeCover = settings.fitModeCover,
                         volumeMultiplier = volumeMultiplier,
+                        onStageTap = onStageTap,
                         modifier = stageMod
                     )
                 )
@@ -754,7 +758,9 @@ fun RoomScreen(
                                 onToggleMute = viewModel::toggleMute,
                                 onToggleDeafen = viewModel::toggleDeafen,
                                 onToggleSpeaker = viewModel::toggleSpeakerphone,
-                                onReconnectVoice = viewModel::reconnectVoice
+                                onReconnectVoice = viewModel::reconnectVoice,
+                                friendUids = friendUids,
+                                onAddFriend = viewModel::addParticipantAsFriend
                             )
                             2 -> QueuePanel(
                                 queue = queue,
@@ -854,6 +860,7 @@ private data class VideoStageSlotState(
     val fitModeCover: Boolean,
     val volumeMultiplier: Float = 1f,
     val maxHeightDp: Dp = Dp.Unspecified,
+    val onStageTap: () -> Unit = {},
     val modifier: Modifier
 )
 
@@ -873,6 +880,7 @@ internal fun VideoStage(
     fitModeCover: Boolean = false,
     volumeMultiplier: Float = 1f,
     maxHeightDp: Dp = Dp.Unspecified,
+    onStageTap: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val type = room?.parsedMediaType ?: MediaSourceType.NONE
@@ -893,6 +901,7 @@ internal fun VideoStage(
                         adShieldEnabled = adShieldEnabled,
                         preferredQuality = preferredQuality,
                         volumeMultiplier = volumeMultiplier,
+                        onStageTap = onStageTap,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -906,27 +915,42 @@ internal fun VideoStage(
                         onUserSeeked = onUserSeeked,
                         isFullscreen = isFullscreen,
                         fitModeCover = fitModeCover,
+                        preferredQuality = preferredQuality,
                         volumeMultiplier = volumeMultiplier,
+                        onStageTap = onStageTap,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
 
                 else -> {
-                    val poster = room?.resolvedPosterUrl.orEmpty()
-                    if (poster.isNotBlank()) {
-                        AsyncImage(
-                            model = poster,
-                            contentDescription = room?.mediaTitle,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.65f))
-                        )
+                    val emptyMod = if (isFullscreen) {
+                        Modifier
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onStageTap
+                            )
                     } else {
-                        CoordinateGridOverlay(modifier = Modifier.fillMaxSize())
+                        Modifier.fillMaxSize()
+                    }
+                    Box(modifier = emptyMod, contentAlignment = Alignment.Center) {
+                        val poster = room?.resolvedPosterUrl.orEmpty()
+                        if (poster.isNotBlank()) {
+                            AsyncImage(
+                                model = poster,
+                                contentDescription = room?.mediaTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.65f))
+                            )
+                        } else {
+                            CoordinateGridOverlay(modifier = Modifier.fillMaxSize())
+                        }
                     }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,

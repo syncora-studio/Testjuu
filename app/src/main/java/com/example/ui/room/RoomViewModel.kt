@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
@@ -96,9 +97,9 @@ class RoomViewModel(
             )
         val selfTalkingInCall = vs.connected && !vs.micMuted && vs.localSpeaking
         when {
-            voiceNoteBusy -> 0.18f
-            remotePeerTalking -> 0.28f
-            selfTalkingInCall -> 0.42f
+            voiceNoteBusy -> 0.15f
+            remotePeerTalking -> 0.22f
+            selfTalkingInCall -> 0.38f
             else -> 1.0f
         }
     }
@@ -139,6 +140,16 @@ class RoomViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    val friendUids: StateFlow<Set<String>> = repository.observeFriends(currentUserId)
+        .map { list -> list.mapTo(mutableSetOf()) { it.friendUid } }
+        .catch { err ->
+            val fsErr = generateSequence(err) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (fsErr == null && err is CancellationException) throw err
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptySet())
+
     private val _localTelemetry = MutableStateFlow(LocalPlayerTelemetry())
     val localTelemetry: StateFlow<LocalPlayerTelemetry> = _localTelemetry.asStateFlow()
 
@@ -159,7 +170,12 @@ class RoomViewModel(
 
     private val commandCounter = AtomicLong(1L)
     private var lastAppliedSeq = -1L
+    private var lastRecordedHistoryKey = ""
     private var lastAutoCorrectAtMs = 0L
+    private var lastSyncWriteAtMs = 0L
+    private var lastSyncWritePlaying: Boolean? = null
+    private var lastSyncWriteRate: Double = 1.0
+    private var lastSyncWritePosMs: Long = -1L
     private var isNudgingRate = false
     private var isSendingChat = false
     private var isSendingSticker = false
@@ -205,6 +221,13 @@ class RoomViewModel(
             _syncStatus.value = SyncLockStatus.STANDBY
             _driftMs.value = 0L
             return
+        }
+        val mediaKey = "${incoming.parsedMediaType.wire}|${incoming.youtubeId}|${incoming.mediaUrl}"
+        if (mediaKey != lastRecordedHistoryKey && incoming.mediaUrl.isNotBlank()) {
+            lastRecordedHistoryKey = mediaKey
+            viewModelScope.launch {
+                repository.recordWatchHistory(incoming, incoming.positionMs)
+            }
         }
         if (!_syncLockEnabled.value) {
             _syncStatus.value = SyncLockStatus.DECOUPLED
@@ -288,9 +311,30 @@ class RoomViewModel(
         }
     }
 
+    private fun shouldEmitSyncWrite(playing: Boolean, positionMs: Long, rate: Double): Boolean {
+        val now = System.currentTimeMillis()
+        val elapsed = now - lastSyncWriteAtMs
+        val sameMode = lastSyncWritePlaying == playing && abs(lastSyncWriteRate - rate) < 0.01
+        val expectedPrevPos = if (playing && lastSyncWritePosMs >= 0L) {
+            lastSyncWritePosMs + (elapsed.coerceAtLeast(0L) * rate).toLong()
+        } else {
+            lastSyncWritePosMs
+        }
+        val posDelta = if (expectedPrevPos >= 0L) abs(positionMs - expectedPrevPos) else Long.MAX_VALUE
+        if (sameMode && elapsed < 1200L && posDelta < 450L) {
+            return false
+        }
+        lastSyncWriteAtMs = now
+        lastSyncWritePlaying = playing
+        lastSyncWriteRate = rate
+        lastSyncWritePosMs = positionMs
+        return true
+    }
+
     fun onUserPlayStateChanged(playing: Boolean, positionMs: Long, rate: Double) {
         val currentRoom = _room.value ?: return
         if (!_syncLockEnabled.value || currentRoom.parsedMediaType == MediaSourceType.NONE) return
+        if (!shouldEmitSyncWrite(playing, positionMs, rate)) return
         val prevSeq = lastAppliedSeq
         val nextSeq = currentRoom.syncSeq + 1L
         lastAppliedSeq = nextSeq
@@ -305,15 +349,18 @@ class RoomViewModel(
     fun onUserSeeked(positionMs: Long) {
         val currentRoom = _room.value ?: return
         if (!_syncLockEnabled.value || currentRoom.parsedMediaType == MediaSourceType.NONE) return
+        val playing = _localTelemetry.value.playing
+        val rate = _localTelemetry.value.playbackRate
+        if (!shouldEmitSyncWrite(playing, positionMs, rate)) return
         val prevSeq = lastAppliedSeq
         val nextSeq = currentRoom.syncSeq + 1L
         lastAppliedSeq = nextSeq
         viewModelScope.launch {
             repository.syncPlaybackState(
                 roomCode = roomCode,
-                playing = _localTelemetry.value.playing,
+                playing = playing,
                 positionMs = positionMs,
-                playbackRate = _localTelemetry.value.playbackRate,
+                playbackRate = rate,
                 nextSeq = nextSeq
             ).onFailure {
                 if (lastAppliedSeq == nextSeq) lastAppliedSeq = prevSeq
@@ -431,6 +478,16 @@ class RoomViewModel(
             onResult(res)
             res.onSuccess {
                 _toastMessage.value = "Loaded ${parsed.suggestedTitle}"
+                val snapshotRoom = WatchRoom(
+                    roomCode = roomCode,
+                    mediaUrl = parsed.normalizedUrl,
+                    mediaTitle = parsed.suggestedTitle,
+                    mediaType = parsed.type.wire,
+                    youtubeId = parsed.youtubeId,
+                    posterUrl = posterUrl
+                )
+                lastRecordedHistoryKey = "${parsed.type.wire}|${parsed.youtubeId}|${parsed.normalizedUrl}"
+                repository.recordWatchHistory(snapshotRoom, 0L)
             }.onFailure { err ->
                 if (lastAppliedSeq == nextSeq) lastAppliedSeq = prevSeq
                 _toastMessage.value = extractFirestoreMessage(err, "Failed to load link.")
@@ -590,6 +647,17 @@ class RoomViewModel(
             audioData = message.audioData,
             onError = { err -> _toastMessage.value = err }
         )
+    }
+
+    fun addParticipantAsFriend(peer: Participant) {
+        if (peer.userId.isBlank() || peer.userId == currentUserId) return
+        viewModelScope.launch {
+            repository.addFriendFromParticipant(peer)
+                .onSuccess { _toastMessage.value = "${peer.displayName} added to Friends" }
+                .onFailure { err ->
+                    _toastMessage.value = extractFirestoreMessage(err, "Unable to add friend.")
+                }
+        }
     }
 
     fun joinVoice() = voiceManager.joinVoice()

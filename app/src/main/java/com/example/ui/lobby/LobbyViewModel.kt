@@ -2,10 +2,13 @@ package com.example.ui.lobby
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.FriendRecord
 import com.example.data.LibraryCategory
 import com.example.data.LibraryItem
 import com.example.data.RoomRepository
 import com.example.data.UiState
+import com.example.data.UserProfile
+import com.example.data.WatchHistoryEntry
 import com.example.data.WatchRoom
 import com.example.data.extractFirestoreMessage
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -53,6 +56,45 @@ class LobbyViewModel(
             initialValue = emptyList()
         )
 
+    val userProfile: StateFlow<UserProfile?> = repository.observeUserProfile(currentUserId)
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = null
+        )
+
+    val friends: StateFlow<List<FriendRecord>> = repository.observeFriends(currentUserId)
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = emptyList()
+        )
+
+    val watchHistory: StateFlow<List<WatchHistoryEntry>> = repository.observeWatchHistory(currentUserId)
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = emptyList()
+        )
+
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
@@ -67,6 +109,51 @@ class LobbyViewModel(
 
     fun clearError() {
         _errorBanner.value = null
+    }
+
+    fun saveProfile(displayName: String, bio: String, onDone: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            val res = repository.updateProfile(displayName, bio)
+            res.onFailure { err ->
+                _errorBanner.value = extractFirestoreMessage(err, "Unable to save profile.")
+            }
+            onDone(res)
+        }
+    }
+
+    fun addFriendByCode(rawCode: String, onDone: (Result<FriendRecord>) -> Unit = {}) {
+        viewModelScope.launch {
+            val res = repository.addFriendByCode(rawCode)
+            res.onFailure { err ->
+                _errorBanner.value = extractFirestoreMessage(err, "Unable to add friend.")
+            }
+            onDone(res)
+        }
+    }
+
+    fun removeFriend(friendUid: String) {
+        viewModelScope.launch {
+            repository.removeFriend(friendUid).onFailure { err ->
+                _errorBanner.value = extractFirestoreMessage(err, "Unable to remove friend.")
+            }
+        }
+    }
+
+    fun deleteHistoryEntry(entryId: String) {
+        viewModelScope.launch {
+            repository.deleteWatchHistoryEntry(entryId).onFailure { err ->
+                _errorBanner.value = extractFirestoreMessage(err, "Unable to remove history entry.")
+            }
+        }
+    }
+
+    fun launchRoomFromHistory(entry: WatchHistoryEntry, onCreated: (String) -> Unit) {
+        createRoom(
+            title = entry.title.take(80),
+            initialMediaUrl = entry.mediaUrl,
+            initialPosterUrl = entry.resolvedPosterUrl,
+            onCreated = onCreated
+        )
     }
 
     fun createRoom(
