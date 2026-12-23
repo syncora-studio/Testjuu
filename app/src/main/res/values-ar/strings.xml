@@ -56,6 +56,14 @@
     <string name="update_open_release">تنزيل التحديث</string>
     <string name="update_available_title">تحديث متوفر · v%1$s</string>
     <string name="update_available_title_build">تحديث متوفر · v%1$s (#%2$d)</string>
+    <string name="play_update_title">تحديث سريع داخل التطبيق · #%1$d</string>
+    <string name="play_update_subtitle">تحديث تفاضلي عبر Google Play — ينزّل التغييرات الجديدة فقط.</string>
+    <string name="play_update_action">تحديث الآن</string>
+    <string name="play_update_downloading">جاري تنزيل التحديث&#8230;</string>
+    <string name="play_update_downloading_pct">جاري تنزيل التحديث&#8230; %1$d%%</string>
+    <string name="play_update_ready_title">التحديث جاهز للتطبيق</string>
+    <string name="play_update_ready_sub">أعد تشغيل Syncora لتطبيق الإصدار الجديد فوراً.</string>
+    <string name="play_update_restart">إعادة التشغيل والتحديث</string>
 
     <string name="auth_watch_together">شاهد معاً</string>
     <string name="auth_live_pill">جاهز للمزامنة</string>
@@ -279,4 +287,17 @@
     <string name="browser_quick_youtube">YouTube</string>
     <string name="browser_quick_archive">Archive</string>
     <string name="browser_quick_open_films">أفلام مفتوحة</string>
+    <string name="browser_log_title">سجل التشخيص (%1$d)</string>
+    <string name="browser_log_hint">يعرض كل رابط مكتشف وفحص HTTP وسبب الرفض وأخطاء التشغيل وإعادة التوجيه. انسخه أو شاركه لإصلاح أي موقع.</string>
+    <string name="browser_log_copy">نسخ</string>
+    <string name="browser_log_copied">تم النسخ</string>
+    <string name="browser_log_share">مشاركة السجل</string>
+    <string name="browser_log_clear">مسح السجل</string>
+    <string name="browser_log_empty">لا توجد سجلات مطابقة لهذا الفلتر بعد. افتح صفحة فيديو أو اضغط إعادة الفحص.</string>
+    <string name="browser_log_open">السجل</string>
+    <string name="browser_log_copy_short">نسخ السجل</string>
+    <string name="browser_log_copied_toast">تم نسخ سجل التشخيص</string>
+    <string name="browser_extract_stream">استخراج</string>
+    <string name="browser_extracting_title">جاري استخراج الفيديو من %1$s</string>
+    <string name="browser_extracting_hint">النوافذ الإعلانية محظورة. إذا انتظر المشغل ضغطة، اضغط تشغيل بالأعلى لالتقاط رابط البث المباشر.</string>
 </resources>

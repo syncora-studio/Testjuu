@@ -70,6 +70,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -116,6 +117,7 @@ import com.example.data.WatchRoom
 import com.example.data.formatDriftMs
 import com.example.data.formatTimecode
 import com.example.data.rememberIsOnline
+import com.example.ui.browser.BrowserDiagnosticLog
 import com.example.ui.components.AddLibraryItemSheet
 import com.example.ui.components.CoordinateGridOverlay
 import com.example.ui.components.ExoSyncPlayer
@@ -1004,20 +1006,42 @@ internal fun VideoStage(
             }
 
             telemetry.errorMessage?.let { err ->
-                Box(
+                val errorContext = LocalContext.current
+                val errorClipboard = LocalClipboardManager.current
+                val copiedMsg = stringResource(R.string.browser_log_copied_toast)
+                Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f))
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.94f))
+                        .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = err,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    TextButton(
+                        onClick = {
+                            val report = BrowserDiagnosticLog.buildReport(
+                                currentPageUrl = room?.mediaUrl.orEmpty()
+                            )
+                            errorClipboard.setText(AnnotatedString(report))
+                            android.widget.Toast.makeText(errorContext, copiedMsg, android.widget.Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.testTag("room_error_copy_log_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.browser_log_copy_short),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

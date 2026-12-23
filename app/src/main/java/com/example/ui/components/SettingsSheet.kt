@@ -448,11 +448,16 @@ fun SettingsSheet(
                             checkingUpdate = true
                             updateStatusText = null
                             scope.launch {
-                                val found = AppUpdateChecker.checkForUpdate(forceManualCheck = true)
+                                val found = AppUpdateChecker.checkForUpdate(
+                                    context = context,
+                                    forceManualCheck = true
+                                )
                                 checkingUpdate = false
                                 updateResult = found
                                 updateStatusText = if (found != null) {
-                                    updateFoundTemplate.replace("__VER__", found.version)
+                                    val sizeLabel = AppUpdateChecker.formatApkSize(found.apkSizeBytes)
+                                    val base = updateFoundTemplate.replace("__VER__", found.version)
+                                    if (sizeLabel.isNotBlank()) "$base ($sizeLabel)" else base
                                 } else {
                                     upToDateText
                                 }

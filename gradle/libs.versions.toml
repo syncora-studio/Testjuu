@@ -43,6 +43,7 @@ googleid = "1.1.1"
 media3 = "1.5.1"
 streamWebrtc = "1.3.8"
 webkit = "1.18.0"
+playAppUpdate = "2.1.0"
 
 
 [libraries]
@@ -102,6 +103,7 @@ androidx-media3-exoplayer-hls = { group = "androidx.media3", name = "media3-exop
 androidx-media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
 stream-webrtc-android = { group = "io.getstream", name = "stream-webrtc-android", version.ref = "streamWebrtc" }
 androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "webkit" }
+play-app-update-ktx = { group = "com.google.android.play", name = "app-update-ktx", version.ref = "playAppUpdate" }
 
 
 [plugins]

@@ -131,34 +131,52 @@ object StreamProbe {
         referer: String,
         userAgent: String
     ): SniffedMediaResult? = withContext(Dispatchers.IO) {
-        if (pageProbeCount.get() >= MAX_PROBES_PER_PAGE) return@withContext null
+        if (pageProbeCount.get() >= MAX_PROBES_PER_PAGE) {
+            BrowserDiagnosticLog.record(
+                DiagCategory.PROBE,
+                DiagLevel.WARN,
+                "Skipped probe: page cap reached ($MAX_PROBES_PER_PAGE)",
+                url = url
+            )
+            return@withContext null
+        }
         if (!probedUrls.add(url)) return@withContext null
-        pageProbeCount.incrementAndGet()
+        val probeIndex = pageProbeCount.incrementAndGet()
 
-        val firstAttempt = executeProbe(url, referer, userAgent, useRange = true)
+        val firstAttempt = executeProbe(url, referer, userAgent, useRange = true, probeIndex = probeIndex)
         if (firstAttempt.result != null) return@withContext firstAttempt.result
         if (firstAttempt.retryWithoutRange) {
-            return@withContext executeProbe(url, referer, userAgent, useRange = false).result
+            BrowserDiagnosticLog.record(
+                DiagCategory.PROBE,
+                DiagLevel.INFO,
+                "Probe #$probeIndex retrying without Range header",
+                url = url,
+                detail = firstAttempt.detail
+            )
+            return@withContext executeProbe(url, referer, userAgent, useRange = false, probeIndex = probeIndex).result
         }
         null
     }
 
-    private data class ProbeOutcome(val result: SniffedMediaResult?, val retryWithoutRange: Boolean)
+    private data class ProbeOutcome(
+        val result: SniffedMediaResult?,
+        val retryWithoutRange: Boolean,
+        val detail: String = ""
+    )
+
+    private fun snippetOf(text: String): String =
+        text.replace(Regex("""\s+"""), " ").trim().take(90)
 
     private fun executeProbe(
         url: String,
         referer: String,
         userAgent: String,
-        useRange: Boolean
+        useRange: Boolean,
+        probeIndex: Int
     ): ProbeOutcome {
+        val mode = if (useRange) "Range" else "GET"
         return try {
             client.newCall(buildProbeRequest(url, referer, userAgent, useRange)).execute().use { resp ->
-                if (useRange && (resp.code == 403 || resp.code == 405 || resp.code == 416 || resp.code == 501)) {
-                    return ProbeOutcome(null, retryWithoutRange = true)
-                }
-                if (!resp.isSuccessful && resp.code != 206) {
-                    return ProbeOutcome(null, retryWithoutRange = false)
-                }
                 val contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
                 val contentRange = resp.header("Content-Range")
                 val hasFullTotal = !contentRange.isNullOrBlank() && !contentRange.trim().endsWith("/*")
@@ -166,6 +184,23 @@ object StreamProbe {
                     contentRange,
                     if (resp.code == 206 && !hasFullTotal) null else resp.header("Content-Length")
                 )
+                val baseDetail = "mode=$mode http=${resp.code} ct=${contentType.ifBlank { "-" }} " +
+                    "bytes=$totalBytes range=${contentRange ?: "-"} ref=${referer.take(80).ifBlank { "-" }}"
+
+                if (useRange && (resp.code == 403 || resp.code == 405 || resp.code == 416 || resp.code == 501)) {
+                    return ProbeOutcome(null, retryWithoutRange = true, detail = baseDetail)
+                }
+                if (!resp.isSuccessful && resp.code != 206) {
+                    BrowserDiagnosticLog.record(
+                        DiagCategory.PROBE,
+                        DiagLevel.WARN,
+                        "Probe #$probeIndex HTTP ${resp.code}",
+                        url = url,
+                        detail = baseDetail
+                    )
+                    return ProbeOutcome(null, retryWithoutRange = false, detail = baseDetail)
+                }
+
                 val peekBytes = ByteArray(512)
                 val readCount = resp.body?.byteStream()?.read(peekBytes) ?: 0
                 val headText = if (readCount > 0) {
@@ -173,37 +208,62 @@ object StreamProbe {
                 } else ""
                 val headTrimmed = headText.removePrefix("\uFEFF").trimStart()
 
-                // 1) HLS playlist detection (catches disguised .txt / .jpg / .bin playlists!)
+                // 1) HLS playlist detection
                 if (contentType.contains("mpegurl") ||
                     contentType.contains("x-mpegurl") ||
                     headTrimmed.startsWith("#EXTM3U")
                 ) {
                     val quality = if (headTrimmed.contains("EXT-X-STREAM-INF")) "MASTER" else "HLS"
+                    BrowserDiagnosticLog.recordReferer(url, referer)
+                    BrowserDiagnosticLog.record(
+                        DiagCategory.PROBE,
+                        DiagLevel.OK,
+                        "Probe #$probeIndex confirmed $quality",
+                        url = url,
+                        detail = "$baseDetail head=${snippetOf(headTrimmed)}"
+                    )
                     return ProbeOutcome(
-                        SniffedMediaResult(
-                            url = url,
-                            type = MediaSourceType.HLS,
-                            qualityHint = quality,
-                            contentLengthBytes = totalBytes
-                        ),
-                        retryWithoutRange = false
+                        SniffedMediaResult(url, MediaSourceType.HLS, quality, totalBytes),
+                        retryWithoutRange = false,
+                        detail = baseDetail
                     )
                 }
 
                 // 2) DASH manifest detection
                 if (contentType.contains("dash+xml") || headTrimmed.contains("<MPD", ignoreCase = true)) {
+                    BrowserDiagnosticLog.recordReferer(url, referer)
+                    BrowserDiagnosticLog.record(
+                        DiagCategory.PROBE,
+                        DiagLevel.OK,
+                        "Probe #$probeIndex confirmed DASH",
+                        url = url,
+                        detail = "$baseDetail head=${snippetOf(headTrimmed)}"
+                    )
                     return ProbeOutcome(
-                        SniffedMediaResult(
-                            url = url,
-                            type = MediaSourceType.DIRECT,
-                            qualityHint = "DASH",
-                            contentLengthBytes = totalBytes
-                        ),
-                        retryWithoutRange = false
+                        SniffedMediaResult(url, MediaSourceType.DIRECT, "DASH", totalBytes),
+                        retryWithoutRange = false,
+                        detail = baseDetail
                     )
                 }
 
-                // 3) Direct video Content-Type or magic bytes (MP4 ftyp / WebM EBML)
+                // 2b) SmoothStreaming manifest detection
+                if (contentType.contains("vnd.ms-sstr+xml") || headTrimmed.contains("<SmoothStreamingMedia", ignoreCase = true)) {
+                    BrowserDiagnosticLog.recordReferer(url, referer)
+                    BrowserDiagnosticLog.record(
+                        DiagCategory.PROBE,
+                        DiagLevel.OK,
+                        "Probe #$probeIndex confirmed SMOOTH",
+                        url = url,
+                        detail = baseDetail
+                    )
+                    return ProbeOutcome(
+                        SniffedMediaResult(url, MediaSourceType.DIRECT, "SMOOTH", totalBytes),
+                        retryWithoutRange = false,
+                        detail = baseDetail
+                    )
+                }
+
+                // 3) Direct video Content-Type or magic bytes (MP4 ftyp / WebM EBML / FLV)
                 val isMp4Magic = readCount >= 8 &&
                     peekBytes[4] == 'f'.code.toByte() &&
                     peekBytes[5] == 't'.code.toByte() &&
@@ -214,29 +274,100 @@ object StreamProbe {
                     peekBytes[1] == 0x45.toByte() &&
                     peekBytes[2] == 0xDF.toByte() &&
                     peekBytes[3] == 0xA3.toByte()
+                val isFlvMagic = readCount >= 3 &&
+                    peekBytes[0] == 'F'.code.toByte() &&
+                    peekBytes[1] == 'L'.code.toByte() &&
+                    peekBytes[2] == 'V'.code.toByte()
 
-                if (contentType.startsWith("video/") || isMp4Magic || isWebmMagic) {
+                if (contentType.startsWith("video/") || isMp4Magic || isWebmMagic || isFlvMagic) {
                     if (totalBytes in 1L until MIN_VIDEO_BYTES) {
-                        return ProbeOutcome(null, retryWithoutRange = false)
+                        BrowserDiagnosticLog.record(
+                            DiagCategory.REJECT,
+                            DiagLevel.INFO,
+                            "Probe #$probeIndex too small (${totalBytes}B < ${MIN_VIDEO_BYTES}B)",
+                            url = url,
+                            detail = baseDetail
+                        )
+                        return ProbeOutcome(null, retryWithoutRange = false, detail = baseDetail)
                     }
                     val badge = when {
                         contentType.contains("webm") || isWebmMagic -> "WEBM"
+                        contentType.contains("x-flv") || isFlvMagic -> "FLV"
+                        contentType.contains("matroska") -> "MKV"
                         totalBytes >= 150L * 1024 * 1024 -> "HD MP4"
                         else -> MediaUrlParser.inferQualityBadge(url, MediaSourceType.DIRECT)
                     }
+                    val magic = when {
+                        isMp4Magic -> "mp4-ftyp"
+                        isWebmMagic -> "webm-ebml"
+                        isFlvMagic -> "flv"
+                        else -> "ct-only"
+                    }
+                    BrowserDiagnosticLog.recordReferer(url, referer)
+                    BrowserDiagnosticLog.record(
+                        DiagCategory.PROBE,
+                        DiagLevel.OK,
+                        "Probe #$probeIndex confirmed $badge ($magic)",
+                        url = url,
+                        detail = baseDetail
+                    )
                     return ProbeOutcome(
-                        SniffedMediaResult(
-                            url = url,
-                            type = MediaSourceType.DIRECT,
-                            qualityHint = badge,
-                            contentLengthBytes = totalBytes
-                        ),
-                        retryWithoutRange = false
+                        SniffedMediaResult(url, MediaSourceType.DIRECT, badge, totalBytes),
+                        retryWithoutRange = false,
+                        detail = baseDetail
                     )
                 }
-                ProbeOutcome(null, retryWithoutRange = false)
+
+                // 4) Direct audio streams
+                if (contentType.startsWith("audio/") && !contentType.contains("mpegurl")) {
+                    if (totalBytes in 1L until MIN_VIDEO_BYTES) {
+                        BrowserDiagnosticLog.record(
+                            DiagCategory.REJECT,
+                            DiagLevel.INFO,
+                            "Probe #$probeIndex audio too small (${totalBytes}B)",
+                            url = url,
+                            detail = baseDetail
+                        )
+                        return ProbeOutcome(null, retryWithoutRange = false, detail = baseDetail)
+                    }
+                    BrowserDiagnosticLog.recordReferer(url, referer)
+                    BrowserDiagnosticLog.record(
+                        DiagCategory.PROBE,
+                        DiagLevel.OK,
+                        "Probe #$probeIndex confirmed AUDIO",
+                        url = url,
+                        detail = baseDetail
+                    )
+                    return ProbeOutcome(
+                        SniffedMediaResult(url, MediaSourceType.DIRECT, "AUDIO", totalBytes),
+                        retryWithoutRange = false,
+                        detail = baseDetail
+                    )
+                }
+
+                val rejectKind = when {
+                    contentType.contains("text/html") || headTrimmed.startsWith("<!doctype", true) || headTrimmed.startsWith("<html", true) -> "HTML page"
+                    contentType.contains("json") -> "JSON payload"
+                    contentType.startsWith("image/") -> "Image"
+                    else -> "Non-media response"
+                }
+                BrowserDiagnosticLog.record(
+                    DiagCategory.REJECT,
+                    DiagLevel.INFO,
+                    "Probe #$probeIndex rejected: $rejectKind",
+                    url = url,
+                    detail = "$baseDetail head=${snippetOf(headTrimmed)}"
+                )
+                ProbeOutcome(null, retryWithoutRange = false, detail = baseDetail)
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            BrowserDiagnosticLog.record(
+                DiagCategory.PROBE,
+                DiagLevel.ERROR,
+                "Probe #$probeIndex failed: ${e.javaClass.simpleName}",
+                url = url,
+                detail = "mode=$mode err=${e.message ?: "-"}"
+            )
             ProbeOutcome(null, retryWithoutRange = false)
         }
     }

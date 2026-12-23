@@ -162,6 +162,7 @@ fun MediaBrowserScreen(
     var allowedExternalDomain by remember { mutableStateOf("") }
     var showStreamsSheet by remember { mutableStateOf(false) }
     var showLogSheet by remember { mutableStateOf(false) }
+    var extractingEmbed by remember { mutableStateOf<DetectedStream?>(null) }
     var streamFilter by remember { mutableStateOf("ALL") }
     var copiedStreamUrl by remember { mutableStateOf<String?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
@@ -370,7 +371,11 @@ fun MediaBrowserScreen(
                 }
                 val newScore = baseScore + sizeBonus + resBonus
                 val existingIdx = detectedStreams.indexOfFirst { it.media.normalizedUrl == parsed.normalizedUrl }
-                val isEmbedPage = MediaUrlParser.isKnownVideoEmbedUrl(parsed.normalizedUrl)
+                val isProbeConfirmed = sourceTag in setOf("HLS", "DASH", "WEBM", "MP4", "SS", "FLV", "MKV", "AUDIO")
+                val isEmbedPage = MediaUrlParser.isKnownVideoEmbedUrl(parsed.normalizedUrl) &&
+                    !MediaUrlParser.isDirectVideoStreamUrl(parsed.normalizedUrl) &&
+                    parsed.type != MediaSourceType.YOUTUBE &&
+                    !isProbeConfirmed
                 if (existingIdx < 0) {
                     detectedStreams.add(
                         DetectedStream(
@@ -383,7 +388,8 @@ fun MediaBrowserScreen(
                             width = width.coerceAtLeast(0),
                             height = height.coerceAtLeast(0),
                             durationSec = durationSec.coerceAtLeast(0),
-                            contentLengthBytes = contentLengthBytes.coerceAtLeast(0L)
+                            contentLengthBytes = contentLengthBytes.coerceAtLeast(0L),
+                            isEmbedPage = isEmbedPage
                         )
                     )
                     BrowserDiagnosticLog.record(
@@ -410,10 +416,13 @@ fun MediaBrowserScreen(
                         width = maxOf(prev.width, width),
                         height = maxOf(prev.height, height),
                         durationSec = maxOf(prev.durationSec, durationSec),
-                        contentLengthBytes = maxOf(prev.contentLengthBytes, contentLengthBytes)
+                        contentLengthBytes = maxOf(prev.contentLengthBytes, contentLengthBytes),
+                        isEmbedPage = if (isProbeConfirmed || !isEmbedPage) false else prev.isEmbedPage
                     )
                 }
-                detectedStreams.sortByDescending { it.score }
+                detectedStreams.sortWith(
+                    compareBy<DetectedStream> { it.isEmbedPage }.thenByDescending { it.score }
+                )
                 if (detectedStreams.size > 24) {
                     detectedStreams.removeAt(detectedStreams.lastIndex)
                 }
@@ -1323,9 +1332,9 @@ fun MediaBrowserScreen(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(
-                                            text = bestStream.quality,
+                                            text = if (bestStream.isEmbedPage) "EMBED" else bestStream.quality,
                                             style = MonoMicroLabel,
-                                            color = DiscordGreen
+                                            color = if (bestStream.isEmbedPage) DriftAmber else DiscordGreen
                                         )
                                         Text(
                                             text = bestStream.host.ifBlank { bestStream.sourceTag },
@@ -1347,25 +1356,43 @@ fun MediaBrowserScreen(
 
                                 Button(
                                     onClick = {
-                                        BrowserDiagnosticLog.record(
-                                            DiagCategory.PLAY,
-                                            DiagLevel.INFO,
-                                            "User tapped Watch (banner) [${bestStream.sourceTag}/${bestStream.quality}]",
-                                            url = bestStream.media.normalizedUrl,
-                                            detail = "type=${bestStream.media.type} embed=${MediaUrlParser.isKnownVideoEmbedUrl(bestStream.media.normalizedUrl)} ref=${BrowserDiagnosticLog.getReferer(bestStream.media.normalizedUrl) ?: "-"}"
-                                        )
-                                        onWatchWithFriends(
-                                            bestStream.media.suggestedTitle.take(80),
-                                            bestStream.media.normalizedUrl,
-                                            posterUrl
-                                        )
+                                        if (bestStream.isEmbedPage) {
+                                            BrowserDiagnosticLog.record(
+                                                DiagCategory.DETECT,
+                                                DiagLevel.INFO,
+                                                "Opening embed extractor (banner) [${bestStream.host}]",
+                                                url = bestStream.media.normalizedUrl,
+                                                detail = "ref=${BrowserDiagnosticLog.getReferer(bestStream.media.normalizedUrl) ?: currentUrl}"
+                                            )
+                                            extractingEmbed = bestStream
+                                        } else {
+                                            BrowserDiagnosticLog.record(
+                                                DiagCategory.PLAY,
+                                                DiagLevel.INFO,
+                                                "User tapped Watch (banner) [${bestStream.sourceTag}/${bestStream.quality}]",
+                                                url = bestStream.media.normalizedUrl,
+                                                detail = "type=${bestStream.media.type} embed=${bestStream.isEmbedPage} ref=${BrowserDiagnosticLog.getReferer(bestStream.media.normalizedUrl) ?: "-"}"
+                                            )
+                                            onWatchWithFriends(
+                                                bestStream.media.suggestedTitle.take(80),
+                                                bestStream.media.normalizedUrl,
+                                                posterUrl
+                                            )
+                                        }
                                     },
                                     enabled = !busy,
                                     shape = CircleShape,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.onBackground,
-                                        contentColor = MaterialTheme.colorScheme.background
-                                    ),
+                                    colors = if (bestStream.isEmbedPage) {
+                                        ButtonDefaults.buttonColors(
+                                            containerColor = DriftAmber,
+                                            contentColor = Color.Black
+                                        )
+                                    } else {
+                                        ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.onBackground,
+                                            contentColor = MaterialTheme.colorScheme.background
+                                        )
+                                    },
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                                     modifier = Modifier
                                         .height(48.dp)
@@ -1385,7 +1412,11 @@ fun MediaBrowserScreen(
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = stringResource(R.string.browser_watch_with_friends),
+                                            text = if (bestStream.isEmbedPage) {
+                                                stringResource(R.string.browser_extract_stream)
+                                            } else {
+                                                stringResource(R.string.browser_watch_with_friends)
+                                            },
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1
@@ -1609,7 +1640,7 @@ fun MediaBrowserScreen(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            val isEmbedItem = MediaUrlParser.isKnownVideoEmbedUrl(stream.media.normalizedUrl)
+                                            val isEmbedItem = stream.isEmbedPage
                                             Text(
                                                 text = if (isEmbedItem) "$metaBits · EMBED HTML" else metaBits,
                                                 style = MaterialTheme.typography.labelSmall,
@@ -1652,24 +1683,50 @@ fun MediaBrowserScreen(
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Button(
                                             onClick = {
-                                                BrowserDiagnosticLog.record(
-                                                    DiagCategory.PLAY,
-                                                    DiagLevel.INFO,
-                                                    "User tapped Watch (explorer) [${stream.sourceTag}/${stream.quality}]",
-                                                    url = stream.media.normalizedUrl,
-                                                    detail = "type=${stream.media.type} embed=${MediaUrlParser.isKnownVideoEmbedUrl(stream.media.normalizedUrl)} ref=${BrowserDiagnosticLog.getReferer(stream.media.normalizedUrl) ?: "-"}"
-                                                )
-                                                showStreamsSheet = false
-                                                onWatchWithFriends(
-                                                    stream.media.suggestedTitle.take(80),
-                                                    stream.media.normalizedUrl,
-                                                    posterUrl
-                                                )
+                                                if (stream.isEmbedPage) {
+                                                    BrowserDiagnosticLog.record(
+                                                        DiagCategory.DETECT,
+                                                        DiagLevel.INFO,
+                                                        "Opening embed extractor (explorer) [${stream.host}]",
+                                                        url = stream.media.normalizedUrl,
+                                                        detail = "ref=${BrowserDiagnosticLog.getReferer(stream.media.normalizedUrl) ?: currentUrl}"
+                                                    )
+                                                    showStreamsSheet = false
+                                                    extractingEmbed = stream
+                                                } else {
+                                                    BrowserDiagnosticLog.record(
+                                                        DiagCategory.PLAY,
+                                                        DiagLevel.INFO,
+                                                        "User tapped Watch (explorer) [${stream.sourceTag}/${stream.quality}]",
+                                                        url = stream.media.normalizedUrl,
+                                                        detail = "type=${stream.media.type} embed=${stream.isEmbedPage} ref=${BrowserDiagnosticLog.getReferer(stream.media.normalizedUrl) ?: "-"}"
+                                                    )
+                                                    showStreamsSheet = false
+                                                    onWatchWithFriends(
+                                                        stream.media.suggestedTitle.take(80),
+                                                        stream.media.normalizedUrl,
+                                                        posterUrl
+                                                    )
+                                                }
                                             },
                                             shape = CircleShape,
+                                            colors = if (stream.isEmbedPage) {
+                                                ButtonDefaults.buttonColors(
+                                                    containerColor = DriftAmber,
+                                                    contentColor = Color.Black
+                                                )
+                                            } else {
+                                                ButtonDefaults.buttonColors()
+                                            },
                                             modifier = Modifier.testTag("explorer_watch_button")
                                         ) {
-                                            Text("Watch together")
+                                            Text(
+                                                if (stream.isEmbedPage) {
+                                                    stringResource(R.string.browser_extract_stream)
+                                                } else {
+                                                    "Watch together"
+                                                }
+                                            )
                                         }
                                     }
                                 }
@@ -1678,6 +1735,25 @@ fun MediaBrowserScreen(
                     }
                 }
             }
+        }
+
+        val activeEmbed = extractingEmbed
+        if (activeEmbed != null) {
+            EmbedExtractorOverlay(
+                embedUrl = activeEmbed.media.normalizedUrl,
+                embedTitle = activeEmbed.media.suggestedTitle,
+                parentReferer = BrowserDiagnosticLog.getReferer(activeEmbed.media.normalizedUrl)
+                    .orEmpty()
+                    .ifBlank { currentUrl },
+                adShieldEnabled = adShieldEnabled,
+                onStreamExtracted = { url, title, tag, bytes, ref ->
+                    BrowserDiagnosticLog.recordReferer(url, ref)
+                    extractingEmbed = null
+                    upsertDetectedStream(url, title, tag, "", 0, 0, 0, bytes)
+                },
+                onOpenLog = { showLogSheet = true },
+                onDismiss = { extractingEmbed = null }
+            )
         }
 
         if (showLogSheet) {

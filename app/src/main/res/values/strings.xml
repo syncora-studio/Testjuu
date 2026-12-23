@@ -58,6 +58,14 @@
     <string name="update_open_release">Download Update</string>
     <string name="update_available_title">Update available · v%1$s</string>
     <string name="update_available_title_build">Update available · v%1$s (#%2$d)</string>
+    <string name="play_update_title">In-app update available · #%1$d</string>
+    <string name="play_update_subtitle">Fast differential update via Google Play — installs only what changed.</string>
+    <string name="play_update_action">Update Now</string>
+    <string name="play_update_downloading">Downloading update&#8230;</string>
+    <string name="play_update_downloading_pct">Downloading update&#8230; %1$d%%</string>
+    <string name="play_update_ready_title">Update ready to install</string>
+    <string name="play_update_ready_sub">Restart Syncora to apply the new version right away.</string>
+    <string name="play_update_restart">Restart &amp; Update</string>
 
     <!-- Auth screen -->
     <string name="auth_watch_together">Watch together</string>
@@ -288,4 +296,17 @@
     <string name="browser_quick_youtube">YouTube</string>
     <string name="browser_quick_archive">Archive</string>
     <string name="browser_quick_open_films">Open Films</string>
+    <string name="browser_log_title">Diagnostic Log (%1$d)</string>
+    <string name="browser_log_hint">Shows every detected stream, HTTP probe, rejection reason, redirect block, and playback error. Copy and share it to debug any site.</string>
+    <string name="browser_log_copy">Copy</string>
+    <string name="browser_log_copied">Copied</string>
+    <string name="browser_log_share">Share log</string>
+    <string name="browser_log_clear">Clear log</string>
+    <string name="browser_log_empty">No log events match this filter yet. Open a video page or press Rescan.</string>
+    <string name="browser_log_open">Log</string>
+    <string name="browser_log_copy_short">Copy log</string>
+    <string name="browser_log_copied_toast">Diagnostic log copied to clipboard</string>
+    <string name="browser_extract_stream">Extract</string>
+    <string name="browser_extracting_title">Extracting from %1$s</string>
+    <string name="browser_extracting_hint">Pop-ads are blocked. If the video waits for a tap, press Play inside the player above to capture the direct stream.</string>
 </resources>

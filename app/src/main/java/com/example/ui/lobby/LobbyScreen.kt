@@ -1,6 +1,8 @@
 package com.example.ui.lobby
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -96,12 +98,15 @@ import com.example.data.AppUpdateInfo
 import com.example.data.IncomingMediaIntent
 import com.example.data.MediaSourceType
 import com.example.data.NetworkMonitor
+import com.example.data.PlayInAppUpdateManager
+import com.example.data.PlayUpdateState
 import com.example.data.UiState
 import com.example.data.WatchRoom
 import com.example.data.rememberIsOnline
 import com.example.ui.browser.MediaBrowserScreen
 import com.example.ui.components.AddLibraryItemSheet
 import com.example.ui.components.AppUpdateBanner
+import com.example.ui.components.PlayInAppUpdateBanner
 import com.example.ui.components.FriendsPanel
 import com.example.ui.components.HistoryPanel
 import com.example.ui.components.IncomingMediaBanner
@@ -158,12 +163,26 @@ fun LobbyScreen(
     val isOnline by rememberIsOnline()
     var retryTick by remember { mutableStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val playUpdateManager = remember(context) { PlayInAppUpdateManager(context) }
+    val playUpdateState by playUpdateManager.state.collectAsStateWithLifecycle()
+    val playUpdateLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { _ ->
+        playUpdateManager.checkOnResume()
+    }
+
+    DisposableEffect(playUpdateManager) {
+        playUpdateManager.registerListener()
+        playUpdateManager.checkForUpdate()
+        onDispose { playUpdateManager.unregisterListener() }
+    }
 
     DisposableEffect(lifecycleOwner, isOnline) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && isOnline) {
+                playUpdateManager.checkOnResume()
                 val now = System.currentTimeMillis()
-                if (now - lastUpdateCheckMs > 2 * 60 * 1000L) {
+                if (now - lastUpdateCheckMs > AppUpdateChecker.AUTO_CHECK_INTERVAL_MS) {
                     retryTick += 1
                 }
             }
@@ -174,14 +193,15 @@ fun LobbyScreen(
 
     LaunchedEffect(isOnline, retryTick) {
         if (!isOnline) return@LaunchedEffect
-        while (true) {
-            lastUpdateCheckMs = System.currentTimeMillis()
-            val found = AppUpdateChecker.checkForUpdate()
-            val foundKey = found?.let { "${it.version}#${it.buildNumber}" }
-            if (foundKey != null && foundKey != dismissedUpdateKey) {
-                availableUpdate = found
-            }
-            kotlinx.coroutines.delay(2 * 60 * 1000L)
+        val persistedDismissed = AppUpdateChecker.getDismissedKey(context)
+        if (dismissedUpdateKey.isNullOrBlank() && persistedDismissed.isNotBlank()) {
+            dismissedUpdateKey = persistedDismissed
+        }
+        lastUpdateCheckMs = System.currentTimeMillis()
+        val found = AppUpdateChecker.checkForUpdate(context = context)
+        val foundKey = found?.let { AppUpdateChecker.updateKey(it) }
+        if (foundKey != null && foundKey != dismissedUpdateKey && foundKey != persistedDismissed) {
+            availableUpdate = found
         }
     }
 
@@ -407,21 +427,33 @@ fun LobbyScreen(
                         )
                     }
 
-                    availableUpdate?.let { updateInfo ->
-                        AppUpdateBanner(
-                            update = updateInfo,
-                            onOpenDownload = { info ->
-                                runCatching {
-                                    val viewIntent = Intent(Intent.ACTION_VIEW, info.downloadUrl.toUri())
-                                    context.startActivity(viewIntent)
-                                }
-                            },
-                            onDismiss = {
-                                dismissedUpdateKey = "${updateInfo.version}#${updateInfo.buildNumber}"
-                                availableUpdate = null
-                            },
+                    if (playUpdateState !is PlayUpdateState.Idle) {
+                        PlayInAppUpdateBanner(
+                            state = playUpdateState,
+                            onStartUpdate = { playUpdateManager.startFlexibleUpdate(playUpdateLauncher) },
+                            onRestartToInstall = { playUpdateManager.completeUpdate() },
+                            onDismiss = { playUpdateManager.dismiss() },
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                         )
+                    } else {
+                        availableUpdate?.let { updateInfo ->
+                            AppUpdateBanner(
+                                update = updateInfo,
+                                onOpenDownload = { info ->
+                                    runCatching {
+                                        val viewIntent = Intent(Intent.ACTION_VIEW, info.downloadUrl.toUri())
+                                        context.startActivity(viewIntent)
+                                    }
+                                },
+                                onDismiss = {
+                                    val key = AppUpdateChecker.updateKey(updateInfo)
+                                    dismissedUpdateKey = key
+                                    AppUpdateChecker.setDismissedKey(context, key)
+                                    availableUpdate = null
+                                },
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                            )
+                        }
                     }
 
                     if (incomingMedia != null) {
