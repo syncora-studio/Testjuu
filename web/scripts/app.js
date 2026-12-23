@@ -1,3 +1,5 @@
+import { parseRoomInvite } from "./invite-code.js";
+import { desiredPresence, presenceLabel } from "./presence.js";
 import { STICKERS, LIBRARY_CATEGORIES, QUICK_PRESETS } from "./content.js";
 import { loadFirebaseServices, isMobileOrEmbeddedBrowser, isPopupFallbackError } from "./firebase-bridge.js";
 import { createVoiceIntercom } from "./voice-rtc.js";
@@ -175,9 +177,6 @@ let isFullscreenActive = false;
 let fsChatVisible = true;
 let fsHistoryMode = false;
 let fsComposerOpen = false;
-let fsKbVisible = isMobileOrEmbeddedBrowser().isMobile;
-let fsKbLang = "en"; // "en" | "ar" | "num"
-let fsKbShift = false;
 let fsHoveringChrome = false;
 let fsHudTimer = null;
 const fsSeenTimes = new Map();
@@ -479,6 +478,8 @@ function recordServerAckIfSelfWrite(snap, room) {
 
 // --- View Routing ---
 function showView(view) {
+  if (view !== "lobby") clearFriendPresence();
+  else syncFriendPresence();
   $("auth-view").classList.toggle("hidden", view !== "auth");
   $("lobby-view").classList.toggle("hidden", view !== "lobby");
   $("room-view").classList.toggle("hidden", view !== "room");
@@ -600,6 +601,10 @@ function setAuthButtonsBusy(busy) {
 }
 
 async function handleAuthUserChanged(user) {
+  if (!user) {
+    publishPresence("offline");
+    stopPresence();
+  }
   currentUser = user;
   const navBtn = $("nav-signin-btn");
   if (navBtn) navBtn.textContent = user ? "Open app" : "Sign in";
@@ -883,6 +888,7 @@ function applyProfileHeaderUi() {
   const code = userProfile?.friendCode || "------";
   if ($("friends-my-code")) $("friends-my-code").textContent = code;
   if ($("profile-friend-code")) $("profile-friend-code").textContent = code;
+  startPresence();
 }
 
 const AVATAR_PRESETS = ["preset:silver", "preset:aurora", "preset:cobalt", "preset:emerald", "preset:amber", "preset:slate"];
@@ -1108,8 +1114,123 @@ async function saveUserProfile({ displayNameRaw, bioRaw, usernameRaw, photoRaw, 
   applyProfileHeaderUi();
 }
 
+// Presence is published at transitions and at most once every four minutes.
+let presenceCode = "";
+let presenceLastActivity = Date.now();
+let presenceLastSent = 0;
+let presenceLastState = "";
+let presenceTimer = null;
+let presenceWrite = Promise.resolve();
+const friendPresence = new Map();
+const presenceSubscriptions = new Map();
+
+function publishPresence(forcedState = "") {
+  if (!backendReady || !currentUser || !presenceCode || !navigator.onLine) return;
+  const state = forcedState || desiredPresence({
+    visible: !document.hidden, online: navigator.onLine,
+    lastActivityMs: presenceLastActivity
+  });
+  const now = Date.now();
+  if (state === presenceLastState && now - presenceLastSent < 4 * 60 * 1000) return;
+  const code = presenceCode;
+  presenceLastState = state;
+  presenceLastSent = now;
+  presenceWrite = presenceWrite.catch(() => {}).then(() =>
+    updateDoc(doc(db, "friendCodes", code), {
+      presenceState: state, presenceUpdatedAt: serverTimestamp()
+    })
+  ).catch(() => {
+    if (presenceCode === code) presenceLastSent = 0;
+  });
+}
+
+function startPresence() {
+  const code = normalizeFriendCode(userProfile?.friendCode || "");
+  if (!currentUser || !/^[A-Z0-9]{6,8}$/.test(code) || code === presenceCode) return;
+  stopPresence();
+  presenceCode = code;
+  presenceLastActivity = Date.now();
+  publishPresence();
+  presenceTimer = setInterval(() => {
+    publishPresence();
+    updateFriendPresenceLabels();
+  }, 60 * 1000);
+}
+
+function stopPresence() {
+  if (presenceTimer) clearInterval(presenceTimer);
+  presenceTimer = null;
+  presenceCode = "";
+  presenceLastState = "";
+  presenceLastSent = 0;
+  clearFriendPresence();
+}
+
+function clearFriendPresence() {
+  for (const unsubscribe of presenceSubscriptions.values()) unsubscribe();
+  presenceSubscriptions.clear();
+  friendPresence.clear();
+}
+
+function updateFriendPresenceLabels() {
+  document.querySelectorAll("[data-presence-code]").forEach(node => {
+    const entry = friendPresence.get(node.dataset.presenceCode);
+    const state = presenceLabel(entry?.state, entry?.updatedAt);
+    node.dataset.state = state;
+    node.textContent = ({ online: "Online", afk: "Away (AFK)", offline: "Offline", unknown: "Status unavailable" })[state];
+  });
+}
+
+function syncFriendPresence() {
+  if (lobbyTab !== "friends" || !currentUser || !db) {
+    clearFriendPresence();
+    return;
+  }
+  const codes = new Set(friendsList.map(f => normalizeFriendCode(f.friendCode || ""))
+    .filter(code => /^[A-Z0-9]{6,8}$/.test(code)));
+  for (const [code, unsubscribe] of presenceSubscriptions) {
+    if (!codes.has(code)) {
+      unsubscribe();
+      presenceSubscriptions.delete(code);
+      friendPresence.delete(code);
+    }
+  }
+  for (const code of codes) {
+    if (presenceSubscriptions.has(code)) continue;
+    const unsubscribe = onSnapshot(doc(db, "friendCodes", code), snap => {
+      const data = snap.data() || {};
+      friendPresence.set(code, {
+        state: data.presenceState,
+        updatedAt: data.presenceUpdatedAt?.toMillis?.() || 0
+      });
+      updateFriendPresenceLabels();
+    }, () => {
+      friendPresence.delete(code);
+      updateFriendPresenceLabels();
+    });
+    presenceSubscriptions.set(code, unsubscribe);
+  }
+  updateFriendPresenceLabels();
+}
+
+for (const event of ["pointerdown", "keydown"]) {
+  window.addEventListener(event, () => {
+    const wasAway = Date.now() - presenceLastActivity >= 5 * 60 * 1000;
+    presenceLastActivity = Date.now();
+    if (wasAway) publishPresence();
+  }, { passive: true });
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) presenceLastActivity = Date.now();
+  publishPresence();
+});
+window.addEventListener("online", () => { presenceLastSent = 0; publishPresence(); });
+window.addEventListener("pagehide", () => publishPresence("offline"));
+window.addEventListener("pageshow", () => { presenceLastActivity = Date.now(); publishPresence(); });
+
 // --- Friends & Watch History (synced with Android) ---
 function cleanupFriends() {
+  clearFriendPresence();
   if (unsubFriends) {
     unsubFriends();
     unsubFriends = null;
@@ -1139,6 +1260,7 @@ function startFriendsListener() {
         .sort((a, b) => String(a.displayName || "").localeCompare(String(b.displayName || "")));
       updateFriendsBadge();
       renderFriendsList();
+      syncFriendPresence();
       if (activeRoomCode) voiceIntercom.renderParticipants(currentParticipants);
     },
     (err) => console.warn("Friends listener error:", err)
@@ -1146,6 +1268,11 @@ function startFriendsListener() {
 }
 
 function renderFriendsList() {
+  const filter = String($("friends-search")?.value || "").trim().toLocaleLowerCase();
+  const visibleFriends = friendsList.filter(friend =>
+    [friend.displayName, friend.username, friend.friendCode]
+      .some(value => String(value || "").toLocaleLowerCase().includes(filter))
+  );
   const host = $("friends-list");
   if (!host) return;
   host.replaceChildren();
@@ -1159,7 +1286,11 @@ function renderFriendsList() {
     host.appendChild(empty);
     return;
   }
-  for (const friend of friendsList) {
+  if (!visibleFriends.length) {
+    host.appendChild(el("p", "friends-no-results", "No friends match your search."));
+    return;
+  }
+  for (const friend of visibleFriends) {
     const card = el("article", "friend-card");
     const safePhoto = sanitizeAvatarValue(friend.photoUrl || "");
     if (safePhoto && !safePhoto.startsWith("preset:")) {
@@ -1196,14 +1327,28 @@ function renderFriendsList() {
       }
       meta.appendChild(sRow);
     }
+    const status = el("span", "presence-label", "Status unavailable");
+    status.dataset.presenceCode = normalizeFriendCode(friend.friendCode || "");
+    meta.appendChild(status);
     card.appendChild(meta);
     const rmBtn = el("button", "btn-ghost btn-compact", "Remove");
     rmBtn.type = "button";
-    rmBtn.addEventListener("click", () => removeFriend(friend.friendUid));
+    rmBtn.addEventListener("click", () => {
+      if (window.confirm(`Remove ${friend.displayName || "this friend"} from your friends?`)) {
+        removeFriend(friend.friendUid);
+      }
+    });
     card.appendChild(rmBtn);
     host.appendChild(card);
   }
+  updateFriendPresenceLabels();
 }
+
+$("friends-search")?.addEventListener("input", renderFriendsList);
+$("friends-refresh")?.addEventListener("click", () => {
+  clearFriendPresence();
+  syncFriendPresence();
+});
 
 function isFriendUid(uid) {
   return Boolean(uid) && friendsList.some((f) => f.friendUid === uid);
@@ -1443,7 +1588,15 @@ function highlightSelectedPreset(val) {
   });
 }
 
+let profilePreviousFocus = null;
+function closeProfileModal() {
+  $("profile-modal").classList.add("hidden");
+  profilePreviousFocus?.focus?.({ preventScroll: true });
+  profilePreviousFocus = null;
+}
+
 function openProfileModal(isOnboarding = false) {
+  profilePreviousFocus = document.activeElement;
   profileModalIsOnboarding = Boolean(isOnboarding);
   applyProfileHeaderUi();
   showErrorBox("profile-error", "");
@@ -1469,7 +1622,26 @@ function openProfileModal(isOnboarding = false) {
   highlightSelectedPreset(pendingProfilePhoto);
   renderAvatarPreviewEl($("profile-avatar-preview"), pendingProfilePhoto, nameVal);
   $("profile-modal").classList.remove("hidden");
+  $("profile-modal-title").focus({ preventScroll: true });
 }
+$("profile-modal")?.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    $("profile-cancel-btn").click();
+    return;
+  }
+  if (event.key !== "Tab") return;
+  const focusable = [...$("profile-modal").querySelectorAll(
+    'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), summary, a[href]'
+  )].filter(node => node.getClientRects().length && !node.closest("details:not([open])")?.contains(node) || node.tagName === "SUMMARY");
+  if (!focusable.length) return;
+  const first = focusable[0], last = focusable[focusable.length - 1];
+  if (event.shiftKey && (document.activeElement === first || document.activeElement === $("profile-modal-title"))) {
+    event.preventDefault(); last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault(); first.focus();
+  }
+});
 $("open-profile-btn")?.addEventListener("click", () => openProfileModal(false));
 document.querySelectorAll(".avatar-preset-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -1491,7 +1663,7 @@ $("profile-photo-file")?.addEventListener("change", async (e) => {
   }
 });
 $("profile-cancel-btn")?.addEventListener("click", async () => {
-  $("profile-modal").classList.add("hidden");
+  closeProfileModal();
   if (profileModalIsOnboarding && currentUser) {
     profileModalIsOnboarding = false;
     try {
@@ -1537,7 +1709,7 @@ $("profile-save-btn")?.addEventListener("click", async () => {
       completed: true,
     });
     profileModalIsOnboarding = false;
-    $("profile-modal").classList.add("hidden");
+    closeProfileModal();
     showToast("Profile saved");
   } catch (err) {
     showErrorBox("profile-error", err?.message || "Unable to save profile.");
@@ -1853,17 +2025,33 @@ $("lib-save-btn").addEventListener("click", async () => {
 document.querySelectorAll(".lobby-tab").forEach((btn) => {
   btn.addEventListener("click", () => {
     lobbyTab = btn.dataset.lobbyTab;
-    document.querySelectorAll(".lobby-tab").forEach((b) => b.classList.toggle("active", b === btn));
+    document.querySelectorAll(".lobby-tab").forEach((b) => {
+      b.classList.toggle("active", b === btn);
+      b.setAttribute("aria-selected", String(b === btn));
+      b.tabIndex = b === btn ? 0 : -1;
+    });
     $("lobby-labs-pane").classList.toggle("hidden", lobbyTab !== "labs");
     $("lobby-library-pane").classList.toggle("hidden", lobbyTab !== "library");
     $("lobby-friends-pane")?.classList.toggle("hidden", lobbyTab !== "friends");
     $("lobby-history-pane")?.classList.toggle("hidden", lobbyTab !== "history");
     $("open-add-library-btn").classList.toggle("hidden", lobbyTab !== "library");
     if (lobbyTab === "friends") renderFriendsList();
+    syncFriendPresence();
     if (lobbyTab === "history") renderHistoryList();
   });
 });
 
+
+document.querySelector(".nav-seg")?.addEventListener("keydown", event => {
+  const tabs = [...document.querySelectorAll(".lobby-tab")];
+  const index = tabs.indexOf(document.activeElement);
+  if (index < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  event.preventDefault();
+  const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 :
+    (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+  tabs[next].focus();
+  tabs[next].click();
+});
 
 // --- Lobby ---
 function cleanupLobby() {
@@ -1981,6 +2169,13 @@ async function allocateRoomCode() {
   return code;
 }
 
+$("join-code-input").addEventListener("paste", event => {
+  const code = parseRoomInvite(event.clipboardData?.getData("text"));
+  if (!code) return;
+  event.preventDefault();
+  $("join-code-input").value = code;
+  $("join-code-input").dispatchEvent(new Event("input", { bubbles: true }));
+});
 $("join-code-input").addEventListener("input", (e) => {
   e.target.value = normalizeCode(e.target.value);
 });
@@ -2310,23 +2505,15 @@ function updateFsDockHeight() {
   });
 }
 
-function openFsComposer(showKb = fsKbVisible) {
+function openFsComposer(focusInput = true) {
   const pane = $("stage-pane");
   fsComposerOpen = true;
-  fsKbVisible = showKb;
   pane.classList.add("fs-composer-open");
   pane.classList.remove("fs-hud-idle");
   $("fs-quick-bar").classList.remove("hidden");
-  $("fs-custom-keyboard").classList.toggle("hidden", !fsKbVisible);
-  $("fs-kb-toggle-btn").classList.toggle("active", fsKbVisible);
   clearTimeout(fsHudTimer);
-  renderCustomKeyboard();
   updateFsDockHeight();
-  const input = $("fs-chat-input");
-  input.setAttribute("dir", "auto");
-  if (!showKb) {
-    setTimeout(() => input.focus(), 30);
-  }
+  if (focusInput) $("fs-chat-input").focus({ preventScroll: true });
 }
 
 function closeFsComposer() {
@@ -2336,179 +2523,9 @@ function closeFsComposer() {
   $("fs-quick-bar")?.classList.add("hidden");
   $("fs-sticker-strip")?.classList.add("hidden");
   $("fs-sticker-btn")?.classList.remove("active");
-  if (document.activeElement === $("fs-chat-input")) {
-    $("fs-chat-input").blur();
-  }
+  if (document.activeElement === $("fs-chat-input")) $("fs-chat-input").blur();
   updateFsDockHeight();
   scheduleFsHudHide();
-}
-
-function setFsKbVisible(visible) {
-  fsKbVisible = visible;
-  $("fs-custom-keyboard").classList.toggle("hidden", !visible);
-  $("fs-kb-toggle-btn").classList.toggle("active", visible);
-  if (visible) renderCustomKeyboard();
-  updateFsDockHeight();
-  bumpFsHudActivity();
-}
-
-function insertTextIntoFsInput(text) {
-  const input = $("fs-chat-input");
-  const start = input.selectionStart ?? input.value.length;
-  const end = input.selectionEnd ?? input.value.length;
-  const next = input.value.slice(0, start) + text + input.value.slice(end);
-  if (next.length > 500) return;
-  input.value = next;
-  const caret = start + text.length;
-  try {
-    input.setSelectionRange(caret, caret);
-  } catch {}
-  syncComposerButtons(true);
-  bumpFsHudActivity();
-}
-
-function backspaceFsInput() {
-  const input = $("fs-chat-input");
-  const start = input.selectionStart ?? input.value.length;
-  const end = input.selectionEnd ?? input.value.length;
-  if (start !== end) {
-    input.value = input.value.slice(0, start) + input.value.slice(end);
-    try {
-      input.setSelectionRange(start, start);
-    } catch {}
-  } else if (start > 0) {
-    input.value = input.value.slice(0, start - 1) + input.value.slice(start);
-    try {
-      input.setSelectionRange(start - 1, start - 1);
-    } catch {}
-  }
-  syncComposerButtons(true);
-  bumpFsHudActivity();
-}
-
-function makeKbKey(label, extraClass, onPress) {
-  const btn = el("button", `kb-key ${extraClass || ""}`, label);
-  btn.type = "button";
-  btn.setAttribute("tabindex", "-1");
-  btn.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    onPress();
-  });
-  return btn;
-}
-
-function renderCustomKeyboard() {
-  const host = $("fs-custom-keyboard");
-  if (!host) return;
-  host.replaceChildren();
-
-  let leftRows;
-  let rightRows;
-  if (fsKbLang === "ar") {
-    leftRows = [
-      ["ض", "ص", "ث", "ق", "ف", "غ"],
-      ["ش", "س", "ي", "ب", "ل", "ا"],
-      ["ئ", "ء", "ؤ", "ر", "لا"],
-    ];
-    rightRows = [
-      ["ع", "ه", "خ", "ح", "ج", "د"],
-      ["ت", "ن", "م", "ك", "ط"],
-      ["ى", "ة", "و", "ز", "ظ"],
-    ];
-  } else if (fsKbLang === "num") {
-    leftRows = [
-      ["1", "2", "3", "4", "5"],
-      ["-", "/", ":", ";", "("],
-      [".", ",", "?", "!", "'"],
-    ];
-    rightRows = [
-      ["6", "7", "8", "9", "0"],
-      [")", "$", "&", "@", "\""],
-      ["[", "]", "{", "}"],
-    ];
-  } else {
-    leftRows = [
-      ["q", "w", "e", "r", "t"],
-      ["a", "s", "d", "f", "g"],
-      ["z", "x", "c"],
-    ];
-    rightRows = [
-      ["y", "u", "i", "o", "p"],
-      ["h", "j", "k", "l"],
-      ["v", "b", "n", "m"],
-    ];
-  }
-
-  const leftWing = el("div", "kb-wing kb-wing-left");
-  const rightWing = el("div", "kb-wing kb-wing-right");
-
-  const appendCharRows = (wing, rows, isLeft) => {
-    rows.forEach((chars, rowIdx) => {
-      const row = el("div", "kb-row");
-      if (isLeft && fsKbLang === "en" && rowIdx === 2) {
-        row.appendChild(
-          makeKbKey("⇧", `kb-fn ${fsKbShift ? "active" : ""}`, () => {
-            fsKbShift = !fsKbShift;
-            renderCustomKeyboard();
-          })
-        );
-      }
-      chars.forEach((ch) => {
-        const out = fsKbLang === "en" && fsKbShift ? ch.toUpperCase() : ch;
-        row.appendChild(
-          makeKbKey(out, "", () => {
-            insertTextIntoFsInput(out);
-            if (fsKbLang === "en" && fsKbShift) {
-              fsKbShift = false;
-              renderCustomKeyboard();
-            }
-          })
-        );
-      });
-      if (!isLeft && rowIdx === 2) {
-        row.appendChild(makeKbKey("⌫", "kb-fn", backspaceFsInput));
-      }
-      wing.appendChild(row);
-    });
-  };
-
-  appendCharRows(leftWing, leftRows, true);
-  appendCharRows(rightWing, rightRows, false);
-
-  const leftBottom = el("div", "kb-row");
-  if (fsKbLang === "en") {
-    leftBottom.appendChild(makeKbKey("AR", "kb-fn", () => { fsKbLang = "ar"; renderCustomKeyboard(); }));
-    leftBottom.appendChild(makeKbKey("123", "kb-fn", () => { fsKbLang = "num"; renderCustomKeyboard(); }));
-  } else if (fsKbLang === "ar") {
-    leftBottom.appendChild(makeKbKey("EN", "kb-fn", () => { fsKbLang = "en"; renderCustomKeyboard(); }));
-    leftBottom.appendChild(makeKbKey("123", "kb-fn", () => { fsKbLang = "num"; renderCustomKeyboard(); }));
-  } else {
-    leftBottom.appendChild(makeKbKey("EN", "kb-fn", () => { fsKbLang = "en"; renderCustomKeyboard(); }));
-    leftBottom.appendChild(makeKbKey("AR", "kb-fn", () => { fsKbLang = "ar"; renderCustomKeyboard(); }));
-  }
-  leftBottom.appendChild(
-    makeKbKey(fsKbLang === "ar" ? "مسافة" : "Space", "kb-space", () => insertTextIntoFsInput(" "))
-  );
-  leftWing.appendChild(leftBottom);
-
-  const rightBottom = el("div", "kb-row");
-  rightBottom.appendChild(
-    makeKbKey(fsKbLang === "ar" ? "مسافة" : "Space", "kb-space", () => insertTextIntoFsInput(" "))
-  );
-  rightBottom.appendChild(
-    makeKbKey("Clear", "kb-fn", () => {
-      $("fs-chat-input").value = "";
-      syncComposerButtons(true);
-    })
-  );
-  rightBottom.appendChild(
-    makeKbKey(fsKbLang === "ar" ? "إرسال" : "Send", "kb-send", () => sendChat(true))
-  );
-  rightWing.appendChild(rightBottom);
-
-  host.appendChild(leftWing);
-  host.appendChild(rightWing);
-  updateFsDockHeight();
 }
 
 function renderQuickReactions() {
@@ -2757,7 +2774,6 @@ $("fs-quick-mic-btn").addEventListener("click", () => {
   startVoiceNoteRecording();
 });
 $("fs-close-composer-btn").addEventListener("click", closeFsComposer);
-$("fs-kb-toggle-btn").addEventListener("click", () => setFsKbVisible(!fsKbVisible));
 
 function setFsChatVisible(visible) {
   fsChatVisible = visible;
@@ -4554,7 +4570,14 @@ function applyVersionMetadata(meta, isInitial) {
   }
 }
 
+let lastVersionCheckAt = 0;
+let versionCheckPending = false;
 async function pollVersionFeed(isInitial = false) {
+  const now = Date.now();
+  if (versionCheckPending || (!isInitial && now - lastVersionCheckAt < 5 * 60 * 1000)) return;
+  if (!navigator.onLine) return;
+  lastVersionCheckAt = now;
+  versionCheckPending = true;
   try {
     const resp = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" });
     if (!resp.ok) return;
@@ -4562,6 +4585,8 @@ async function pollVersionFeed(isInitial = false) {
     applyVersionMetadata(meta, isInitial);
   } catch {
     // Offline or local preview without version.json; fail silently.
+  } finally {
+    versionCheckPending = false;
   }
 }
 
@@ -4590,7 +4615,7 @@ $("update-dismiss-btn")?.addEventListener("click", () => {
 pollVersionFeed(true);
 setInterval(() => {
   if (!document.hidden) pollVersionFeed(false);
-}, 60 * 1000);
+}, 15 * 60 * 1000);
 window.addEventListener("focus", () => pollVersionFeed(false));
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) pollVersionFeed(false);

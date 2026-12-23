@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.lifecycleScope
+import com.example.data.AppPresence
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -62,11 +64,17 @@ import kotlinx.coroutines.flow.asStateFlow
 
 class MainActivity : ComponentActivity() {
 
+    private var presence: AppPresence? = null
     private val _pendingIncomingMedia = MutableStateFlow<IncomingMediaIntent?>(null)
     private val pendingIncomingMedia = _pendingIncomingMedia.asStateFlow()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        presence = AppPresence(
+            applicationContext,
+            FirebaseFirestore.getInstance(getString(R.string.firestore_database_id)),
+            lifecycleScope
+        )
         Coil.setImageLoader {
             ImageLoader.Builder(applicationContext)
                 .memoryCache {
@@ -128,6 +136,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        presence?.start()
+    }
+
+    override fun onStop() {
+        presence?.stop()
+        super.onStop()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        presence?.interaction()
     }
 
     override fun onNewIntent(intent: Intent) {

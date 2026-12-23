@@ -22,6 +22,9 @@ import java.util.Locale
 
 class RoomRepository(private val db: FirebaseFirestore) {
 
+    fun observeFriendPresence(codes: List<String>): Flow<Map<String, FriendPresence>> =
+        PresenceStore(db).observe(codes)
+
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)

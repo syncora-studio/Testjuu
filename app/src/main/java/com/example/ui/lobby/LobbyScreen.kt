@@ -108,6 +108,7 @@ import com.example.data.MediaSourceType
 import com.example.data.NetworkMonitor
 import com.example.data.PlayInAppUpdateManager
 import com.example.data.PlayUpdateState
+import com.example.data.parseRoomInvite
 import com.example.data.UiState
 import com.example.data.WatchRoom
 import com.example.data.rememberIsOnline
@@ -517,7 +518,11 @@ fun LobbyScreen(
                             )
                         }
                     } else if (activeTab == 3) {
+                        val codes = remember(friends) { friends.map { it.friendCode }.distinct().sorted() }
+                        val presenceFlow = remember(viewModel, codes) { viewModel.observeFriendPresence(codes) }
+                        val friendPresence by presenceFlow.collectAsStateWithLifecycle(initialValue = emptyMap())
                         FriendsPanel(
+                            presence = friendPresence,
                             myFriendCode = userProfile?.friendCode.orEmpty(),
                             friends = friends,
                             onAddFriendByCode = viewModel::addFriendByCode,
@@ -558,7 +563,11 @@ fun LobbyScreen(
                                     inlineLayout = isInlineHero,
                                     tightPhone = isTightPhone,
                                     onJoinCodeChange = { input ->
-                                        joinCode = input.uppercase().filter { it.isLetterOrDigit() }.take(6)
+                                        joinCode = if (input.startsWith("http", ignoreCase = true)) {
+                                            parseRoomInvite(input)
+                                        } else {
+                                            input.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }.take(6)
+                                        }
                                     },
                                     onJoinSubmit = {
                                         if (joinCode.length == 6 && !busy) {

@@ -95,6 +95,8 @@ class LobbyViewModel(
             initialValue = emptyList()
         )
 
+    fun observeFriendPresence(codes: List<String>) = repository.observeFriendPresence(codes)
+
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 

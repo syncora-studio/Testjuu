@@ -55,6 +55,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.FriendPresence
 import com.example.data.FriendRecord
 import com.example.data.UserProfile
 import com.example.data.WatchHistoryEntry
@@ -86,6 +89,7 @@ import com.example.data.formatTimecode
 import com.example.ui.theme.MonoMicroLabel
 import com.example.ui.theme.MonoReadoutLarge
 import com.example.ui.theme.MonoReadoutSmall
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -138,6 +142,7 @@ fun ProfileDialog(
     var photoError by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var codeCopied by remember { mutableStateOf(false) }
+    var showSocialAccounts by remember { mutableStateOf(false) }
 
     val friendCode = profile?.friendCode?.ifBlank { null } ?: "------"
 
@@ -361,13 +366,10 @@ fun ProfileDialog(
                         .testTag("profile_bio_input")
                 )
 
-                Text(
-                    text = "SOCIAL ACCOUNTS (OPTIONAL)",
-                    style = MonoMicroLabel,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-
+                TextButton(onClick = { showSocialAccounts = !showSocialAccounts }) {
+                    Text(stringResource(R.string.social_accounts_optional) + if (showSocialAccounts) "  −" else "  +")
+                }
+                if (showSocialAccounts) {
                 OutlinedTextField(
                     value = tiktokInput,
                     onValueChange = { tiktokInput = it.take(120) },
@@ -401,6 +403,7 @@ fun ProfileDialog(
                         .fillMaxWidth()
                         .testTag("profile_instagram_input")
                 )
+                }
             }
         },
         confirmButton = {
@@ -451,6 +454,7 @@ fun ProfileDialog(
 fun FriendsPanel(
     myFriendCode: String,
     friends: List<FriendRecord>,
+    presence: Map<String, FriendPresence> = emptyMap(),
     onAddFriendByCode: (code: String, onDone: (Result<FriendRecord>) -> Unit) -> Unit,
     onRemoveFriend: (friendUid: String) -> Unit,
     modifier: Modifier = Modifier
@@ -459,6 +463,24 @@ fun FriendsPanel(
     var codeInput by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
+    var search by remember { mutableStateOf("") }
+    var removingFriend by remember { mutableStateOf<FriendRecord?>(null) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(presence.isNotEmpty()) {
+        if (presence.isNotEmpty()) {
+            while (true) {
+                delay(60_000)
+                now = System.currentTimeMillis()
+            }
+        }
+    }
+    val visibleFriends = remember(friends, search) {
+        val query = search.trim()
+        friends.filter {
+            query.isEmpty() || it.displayName.contains(query, ignoreCase = true) ||
+                it.username.contains(query, ignoreCase = true) || it.friendCode.contains(query, ignoreCase = true)
+        }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -628,6 +650,18 @@ fun FriendsPanel(
             }
         }
 
+        if (friends.isNotEmpty()) {
+            item {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it.take(80) },
+                    label = { Text(stringResource(R.string.friends_search_label)) },
+                    singleLine = true,
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
         if (friends.isEmpty()) {
             item {
                 Surface(
@@ -663,8 +697,10 @@ fun FriendsPanel(
                     }
                 }
             }
+        } else if (visibleFriends.isEmpty()) {
+            item { Text(stringResource(R.string.friends_no_matches), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else {
-            items(friends, key = { it.friendUid }) { friend ->
+            items(visibleFriends, key = { it.friendUid }) { friend ->
                 Surface(
                     color = Color.Transparent,
                     shape = RoundedCornerShape(14.dp),
@@ -713,6 +749,18 @@ fun FriendsPanel(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val state = presence[friend.friendCode]?.effectiveState(now) ?: "unknown"
+                            Text(
+                                text = stringResource(when (state) {
+                                    "online" -> R.string.presence_online
+                                    "afk" -> R.string.presence_away
+                                    "offline" -> R.string.presence_offline
+                                    else -> R.string.presence_unknown
+                                }),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (state == "online") MaterialTheme.colorScheme.secondary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             val socials = listOfNotNull(
                                 buildSocialUrl("tiktok", friend.tiktok)?.let { "TikTok" to it },
                                 buildSocialUrl("youtube", friend.youtube)?.let { "YouTube" to it },
@@ -747,7 +795,7 @@ fun FriendsPanel(
                             }
                         }
                         IconButton(
-                            onClick = { onRemoveFriend(friend.friendUid) },
+                            onClick = { removingFriend = friend },
                             modifier = Modifier
                                 .tvFocusHalo(CircleShape)
                                 .testTag("remove_friend_${friend.friendUid}")
@@ -764,6 +812,23 @@ fun FriendsPanel(
             }
         }
     }
+    removingFriend?.let { friend ->
+        AlertDialog(
+            onDismissRequest = { removingFriend = null },
+            title = { Text(stringResource(R.string.friends_remove_cd)) },
+            text = { Text(stringResource(R.string.friends_remove_confirm, friend.displayName)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    removingFriend = null
+                    onRemoveFriend(friend.friendUid)
+                }) { Text(stringResource(R.string.action_remove)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { removingFriend = null }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
+    }
+
 }
 
 @Composable

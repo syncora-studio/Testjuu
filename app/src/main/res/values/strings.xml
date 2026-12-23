@@ -317,4 +317,13 @@
     <string name="browser_extract_stream">Extract</string>
     <string name="browser_extracting_title">Extracting from %1$s</string>
     <string name="browser_extracting_hint">Pop-ads are blocked. If the video waits for a tap, press Play inside the player above to capture the direct stream.</string>
+    <string name="social_accounts_optional">Social accounts (optional)</string>
+    <string name="friends_search_label">Find a friend</string>
+    <string name="friends_no_matches">No friends match your search.</string>
+    <string name="presence_online">Online</string>
+    <string name="presence_away">Away (AFK)</string>
+    <string name="presence_offline">Offline</string>
+    <string name="presence_unknown">Status unavailable</string>
+    <string name="friends_remove_confirm">Remove %1$s from your friends?</string>
+    <string name="action_remove">Remove</string>
 </resources>

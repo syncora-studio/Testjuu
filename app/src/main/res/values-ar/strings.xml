@@ -308,4 +308,13 @@
     <string name="browser_extract_stream">استخراج</string>
     <string name="browser_extracting_title">جاري استخراج الفيديو من %1$s</string>
     <string name="browser_extracting_hint">النوافذ الإعلانية محظورة. إذا انتظر المشغل ضغطة، اضغط تشغيل بالأعلى لالتقاط رابط البث المباشر.</string>
+    <string name="social_accounts_optional">الحسابات الاجتماعية (اختياري)</string>
+    <string name="friends_search_label">ابحث عن صديق</string>
+    <string name="friends_no_matches">لا يوجد أصدقاء مطابقون للبحث.</string>
+    <string name="presence_online">متصل</string>
+    <string name="presence_away">بعيد مؤقتاً (AFK)</string>
+    <string name="presence_offline">غير متصل</string>
+    <string name="presence_unknown">الحالة غير متاحة</string>
+    <string name="friends_remove_confirm">هل تريد إزالة %1$s من أصدقائك؟</string>
+    <string name="action_remove">إزالة</string>
 </resources>
