@@ -10,7 +10,6 @@
   <link rel="stylesheet" href="./styles/mobile.css" />
   <link rel="stylesheet" href="./styles/cinema.css" />
   <link rel="stylesheet" href="./styles/silver.css" />
-  <link rel="stylesheet" href="./styles/video-explorer.css" />
   <link rel="icon" type="image/svg+xml" href="./assets/syncora-mark.svg" />
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
   <script src="https://www.youtube.com/iframe_api" defer></script>
@@ -198,7 +197,6 @@
         </button>
         <nav class="nav-seg" role="tablist" aria-label="Lobby sections">
           <button class="lobby-tab active" data-lobby-tab="labs" role="tab" type="button">Rooms</button>
-          <button class="lobby-tab" data-lobby-tab="browse" role="tab" type="button">Browse</button>
           <button class="lobby-tab" data-lobby-tab="library" role="tab" type="button">Library <span id="lobby-lib-badge" class="tab-count hidden">0</span></button>
           <button class="lobby-tab" data-lobby-tab="friends" role="tab" type="button">Friends <span id="lobby-friends-badge" class="tab-count hidden">0</span></button>
           <button class="lobby-tab" data-lobby-tab="history" role="tab" type="button">History</button>
@@ -246,94 +244,6 @@
           <span id="rooms-count" class="meta-mono">0</span>
         </div>
         <section id="rooms-grid" class="rooms-grid"></section>
-      </section>
-
-      <!-- BUILT-IN BROWSER PANE -->
-      <section id="lobby-browse-pane" class="lobby-pane hidden">
-        <div class="browser-shell">
-          <div class="browser-bar">
-            <button id="browser-back-btn" class="btn-ghost btn-compact" type="button" title="Back" aria-label="Back">←</button>
-            <button id="browser-home-btn" class="btn-ghost btn-compact" type="button" title="Syncora Search Home" aria-label="Syncora Search Home">Home</button>
-            <div class="browser-address-wrap">
-              <span class="browser-lock-dot" aria-hidden="true"></span>
-              <input id="browser-url-input" class="browser-url-input" type="text" maxlength="1000" value="" placeholder="Search Google, YouTube, Archive.org, or paste any video URL..." aria-label="Browser URL or search" />
-            </div>
-            <button id="browser-go-btn" class="btn-solid btn-compact" type="button">Go</button>
-            <button id="video-explorer-btn" class="video-explorer-trigger" type="button" aria-haspopup="dialog">
-              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>
-              <span>Video explorer</span><b id="video-explorer-count">0</b>
-            </button>
-            <a id="browser-external-link" class="btn-ghost btn-compact" href="https://www.google.com/?hl=en" target="_blank" rel="noopener noreferrer" title="Open current site in browser tab">Open ↗</a>
-            <button id="browser-shield-btn" class="btn-shield active" type="button" title="Block known ad, tracker, and redirect hosts">
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-              <span id="browser-shield-label">Shield on</span>
-            </button>
-          </div>
-
-          <div id="browser-detected-bar" class="browser-detected-bar hidden" aria-live="polite">
-            <img id="browser-detected-thumb" class="browser-detected-thumb hidden" alt="" loading="lazy" decoding="async" />
-            <div class="browser-detected-meta">
-              <span id="browser-detected-type" class="meta-mono">STREAM</span>
-              <strong id="browser-detected-title">Supported video detected</strong>
-            </div>
-            <button id="browser-watch-btn" class="cinema-primary browser-watch-cta" type="button">Watch with friends</button>
-          </div>
-
-          <div class="browser-stage">
-            <div id="browser-empty" class="syncora-search-home">
-              <div class="syncora-search-badge">
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                <span>CLEAN SHIELD · 120+ AD &amp; REDIRECT HOSTS</span>
-              </div>
-              <h2 class="syncora-search-title">Video browser</h2>
-              <p class="syncora-search-sub">Browse, open Video explorer, and choose a supported video to watch together.</p>
-
-              <div class="search-engine-pills" role="tablist" aria-label="Search engine">
-                <button class="engine-pill active" data-engine="google" type="button">Google</button>
-                <button class="engine-pill" data-engine="youtube" type="button">YouTube</button>
-                <button class="engine-pill" data-engine="archive" type="button">Archive.org</button>
-                <button class="engine-pill" data-engine="vimeo" type="button">Vimeo</button>
-                <button class="engine-pill" data-engine="direct" type="button">Direct URL</button>
-              </div>
-
-              <form id="browser-start-form" class="syncora-search-form" onsubmit="return false;">
-                <svg class="search-form-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                <input id="browser-start-input" type="text" maxlength="1000" placeholder="Search Google or paste YouTube, Vimeo, HLS, MP4..." aria-label="Search the web or paste a video link" />
-                <button id="browser-start-go" class="btn-solid syncora-search-btn" type="submit">Search</button>
-              </form>
-
-              <div class="syncora-quick-grid">
-                <button class="syncora-quick-tile browser-quick-chip" data-browse-url="https://www.google.com/?hl=en" type="button"><span class="tile-dot dot-silver"></span><span class="tile-text"><strong>Google</strong><small>Web search</small></span></button>
-                <button class="syncora-quick-tile browser-quick-chip" data-browse-url="https://m.youtube.com" type="button"><span class="tile-dot dot-silver"></span><span class="tile-text"><strong>YouTube</strong><small>Videos &amp; live</small></span></button>
-                <button class="syncora-quick-tile browser-quick-chip" data-browse-url="https://archive.org/details/movies" type="button"><span class="tile-dot dot-silver"></span><span class="tile-text"><strong>Archive.org</strong><small>Open cinema</small></span></button>
-                <button class="syncora-quick-tile browser-quick-chip" data-browse-url="https://vimeo.com/watch" type="button"><span class="tile-dot dot-silver"></span><span class="tile-text"><strong>Vimeo</strong><small>Explore films</small></span></button>
-                <button class="syncora-quick-tile browser-quick-chip" data-browse-url="https://www.dailymotion.com" type="button"><span class="tile-dot dot-silver"></span><span class="tile-text"><strong>Dailymotion</strong><small>Clips &amp; shows</small></span></button>
-                <button class="syncora-quick-tile browser-quick-chip" data-browse-url="https://syncora-studio.github.io/syncora/lab/" type="button"><span class="tile-dot dot-silver"></span><span class="tile-text"><strong>Video Lab</strong><small>Playback tests</small></span></button>
-                <button class="syncora-quick-tile browser-quick-chip" data-browse-url="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4" type="button"><span class="tile-dot dot-silver"></span><span class="tile-text"><strong>Sintel</strong><small>Direct MP4</small></span></button>
-              </div>
-              <small class="syncora-search-note">Open a video link or use Video explorer to see videos available to this page. Some sites open in a separate tab.</small>
-            </div>
-            <iframe id="browser-frame" class="browser-frame hidden" title="Syncora video browser" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
-            <video id="browser-video-preview" class="browser-video-preview hidden" controls playsinline referrerpolicy="no-referrer"></video>
-            <div id="redirect-prompt-banner" class="redirect-prompt-banner hidden" role="alertdialog" aria-live="polite" aria-label="External redirect confirmation">
-              <span id="redirect-prompt-text" class="redirect-prompt-text">Open external site?</span>
-              <div class="redirect-prompt-actions">
-                <button id="redirect-prompt-block" class="btn-ghost btn-compact" type="button">Block</button>
-                <button id="redirect-prompt-open" class="btn-solid btn-compact" type="button">Open</button>
-              </div>
-            </div>
-          </div>
-          <div id="browser-error" class="error-box hidden"></div>
-          <dialog id="video-explorer-dialog" class="video-explorer-dialog" aria-labelledby="video-explorer-heading">
-            <div class="video-explorer-header">
-              <div><p class="video-explorer-eyebrow">SYNCORA BROWSER</p><h2 id="video-explorer-heading">Video explorer</h2></div>
-              <button id="video-explorer-close" class="btn-ghost" type="button" aria-label="Close video explorer">✕</button>
-            </div>
-            <p id="video-explorer-description" class="video-explorer-description">Choose a video to watch together.</p>
-            <div id="video-explorer-filters" class="video-explorer-filters"></div>
-            <div id="video-explorer-list" class="video-explorer-list"></div>
-          </dialog>
-        </div>
       </section>
 
       <!-- LIBRARY PANE -->
