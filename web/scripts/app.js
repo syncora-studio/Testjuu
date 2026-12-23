@@ -1,4 +1,4 @@
-import { STICKERS, LIBRARY_CATEGORIES, QUICK_PRESETS, SHOWCASE_CONTENT } from "./content.js";
+import { STICKERS, LIBRARY_CATEGORIES, QUICK_PRESETS } from "./content.js";
 import { loadFirebaseServices, isMobileOrEmbeddedBrowser, isPopupFallbackError } from "./firebase-bridge.js";
 import { createVoiceIntercom } from "./voice-rtc.js";
 import { isHlsStreamUrl, extractQueryMediaTitle } from "./video-explorer.js";
@@ -486,83 +486,24 @@ function showView(view) {
   window.dispatchEvent(new CustomEvent("phasesync:viewchange", { detail: { view } }));
 }
 
-// --- Apple-style Animated Showcase Stage, Scroll Reveals & Shield Toggle ---
-let showcaseDemoTimer = null;
-let showcaseDemoSec = 6138; // 01:42:18
-let activeShowcaseKey = "sync";
-
-function formatDemoClock(totalSec) {
-  const s = Math.max(0, totalSec % 86400);
-  const hh = String(Math.floor(s / 3600)).padStart(2, "0");
-  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
-  const ss = String(s % 60).padStart(2, "0");
-  return `${hh}:${mm}:${ss}`;
-}
-
-function replaySwapAnim(node) {
-  if (!node) return;
-  node.classList.remove("showcase-swap-in");
-  void node.offsetWidth;
-  node.classList.add("showcase-swap-in");
-}
-
-function renderShowcaseLiveDemo(key) {
-  const stage = $("showcase-art");
-  if (!stage) return;
-  stage.dataset.mode = key;
-}
-
-function initShowcaseMotion() {
-  const revealNodes = document.querySelectorAll("[data-reveal]");
-  if ("IntersectionObserver" in window) {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("is-visible");
-            observer.unobserve(entry.target);
-          }
-        }
-      },
-      { threshold: 0.14 }
-    );
-    revealNodes.forEach((n) => observer.observe(n));
-  } else {
-    revealNodes.forEach((n) => n.classList.add("is-visible"));
+// Reveal secondary sections once as they enter the viewport.
+function initSectionReveals() {
+  const nodes = document.querySelectorAll("[data-reveal]");
+  if (!("IntersectionObserver" in window)) {
+    nodes.forEach(node => node.classList.add("is-visible"));
+    return;
   }
-
-
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add("is-visible");
+      observer.unobserve(entry.target);
+    }
+  }, { threshold: 0.14 });
+  nodes.forEach(node => observer.observe(node));
 }
 
-document.querySelectorAll(".showcase-tab").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const key = btn.dataset.showcase;
-    const data = SHOWCASE_CONTENT[key];
-    if (!data) return;
-    document.querySelectorAll(".showcase-tab").forEach((b) => {
-      b.classList.toggle("active", b === btn);
-      b.setAttribute("aria-selected", String(b === btn));
-    });
-    if ($("showcase-eyebrow")) $("showcase-eyebrow").textContent = data.eyebrow;
-    if ($("showcase-heading")) $("showcase-heading").textContent = data.heading;
-    if ($("showcase-body")) $("showcase-body").textContent = data.body;
-    const stats = $("showcase-stats");
-    if (stats) {
-      stats.replaceChildren();
-      for (const s of data.stats) {
-        const box = el("div");
-        box.appendChild(el("span", "stat-val", s.val));
-        box.appendChild(el("span", "stat-lbl", s.lbl));
-        stats.appendChild(box);
-      }
-    }
-    renderShowcaseLiveDemo(key);
-    replaySwapAnim($("showcase-copy-col"));
-  });
-});
-
-renderShowcaseLiveDemo("sync");
-initShowcaseMotion();
+initSectionReveals();
 
 // Interactive 3-step Auth Tutorial leading directly into Google Sign-In
 const AUTH_TUTORIAL_STEPS = [
