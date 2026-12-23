@@ -1,0 +1,148 @@
+/* Product landing page. Scoped to the signed-out view. */
+#auth-view.showcase-shell {
+  --product-line: rgba(224, 230, 240, .13);
+  --product-muted: #a5aab4;
+  color: #f0f2f5;
+  background: #111317;
+  min-height: 100vh;
+}
+#auth-view .apple-nav {
+  position: sticky;
+  top: 0;
+  background: rgba(17, 19, 23, .94);
+  border-bottom: 1px solid var(--product-line);
+  z-index: 10;
+}
+#auth-view .apple-nav-inner {
+  max-width: 1280px;
+  margin: auto;
+  min-height: 66px;
+  padding: 0 clamp(18px, 4vw, 56px);
+}
+#auth-view .product-hero {
+  max-width: 1280px;
+  margin: auto;
+  padding: clamp(48px, 8vw, 112px) clamp(20px, 4vw, 56px);
+  display: grid;
+  grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr);
+  align-items: center;
+  gap: clamp(28px, 5vw, 78px);
+  scroll-margin-top: 70px;
+}
+#auth-view .product-overline {
+  margin: 0 0 18px;
+  color: var(--product-muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .13em;
+}
+#auth-view .product-overline span, #auth-view .product-window-status i,
+#auth-view .product-window-footer i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #cdd5df;
+  margin-inline-end: 6px;
+}
+#auth-view .product-intro h1 {
+  margin: 0;
+  font-size: clamp(52px, 6.8vw, 100px);
+  line-height: .98;
+  letter-spacing: -.075em;
+  font-weight: 650;
+}
+#auth-view .product-intro h1 em {
+  font-style: normal;
+  color: #aab4c2;
+}
+#auth-view .product-lede {
+  color: #b6bbc5;
+  font-size: clamp(16px, 1.55vw, 20px);
+  line-height: 1.55;
+  max-width: 460px;
+  margin: 24px 0;
+}
+#auth-view .product-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+#auth-view .product-primary, #auth-view .product-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 19px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 160ms ease, background-color 160ms ease;
+}
+#auth-view .product-primary { background: #e1e6ed; color: #17191d; border: 1px solid #e1e6ed; }
+#auth-view .product-secondary { background: transparent; color: #e3e6ec; border: 1px solid var(--product-line); }
+#auth-view .product-primary:hover, #auth-view .product-secondary:hover { transform: translateY(-2px); }
+#auth-view .product-guide { margin-top: 22px; max-width: 440px; color: var(--product-muted); }
+#auth-view .product-guide summary { cursor: pointer; font-size: 14px; width: fit-content; }
+#auth-view .product-guide summary span { margin-inline-start: 5px; }
+#auth-view .product-guide .tutorial-card { margin-top: 12px; }
+#auth-view .product-window {
+  overflow: hidden;
+  border: 1px solid #393e47;
+  border-radius: 22px;
+  background: #1a1d22;
+  box-shadow: 0 20px 55px rgba(0,0,0,.22);
+}
+#auth-view .product-window-bar, #auth-view .product-window-footer,
+#auth-view .product-room-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#auth-view .product-window-bar { padding: 13px 16px; }
+#auth-view .product-window-brand { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 14px; }
+#auth-view .product-window-brand img { width: 23px; height: 23px; }
+#auth-view .product-window-status { font-size: 11px; color: #d5dae1; border: 1px solid var(--product-line); border-radius: 99px; padding: 6px 9px; }
+#auth-view .product-room { padding: 0 10px 12px; }
+#auth-view .product-screen { position: relative; overflow: hidden; border-radius: 13px; background: #252a31; aspect-ratio: 16 / 9; }
+#auth-view .product-screen img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#auth-view .product-play { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%,-50%); display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgba(239,242,246,.9); color: #17191d; padding-inline-start: 2px; font-size: 15px; }
+#auth-view .product-timeline { height: 3px; margin: 13px 4px 7px; background: #414651; border-radius: 4px; }
+#auth-view .product-timeline i { display: block; width: 32%; height: 100%; border-radius: 4px; background: #d4dce7; }
+#auth-view .product-room-controls, #auth-view .product-window-footer { font-size: 11px; color: #aeb5c0; }
+#auth-view .product-room-controls { padding: 0 4px; }
+#auth-view .product-window-footer { padding: 11px 16px; border-top: 1px solid var(--product-line); }
+#auth-view .product-features, #auth-view .product-experience {
+  max-width: 1280px; margin: auto; padding: 36px clamp(20px, 4vw, 56px);
+  border-top: 1px solid var(--product-line); scroll-margin-top: 65px;
+}
+#auth-view .product-section-heading h2, #auth-view .product-experience h2 { margin: 0; font-size: clamp(27px, 3vw, 42px); letter-spacing: -.045em; line-height: 1.1; }
+#auth-view .product-feature-list { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin-top: 22px; }
+#auth-view .product-feature-list article { border: 1px solid var(--product-line); border-radius: 16px; padding: 18px; background: #191c21; }
+#auth-view .product-feature-list article span { color: #a5aab4; font-size: 11px; }
+#auth-view .product-feature-list h3 { margin: 12px 0 5px; font-size: 19px; }
+#auth-view .product-feature-list p, #auth-view .product-experience p { color: var(--product-muted); line-height: 1.5; margin: 0; }
+#auth-view .product-experience { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+#auth-view .product-experience h2 { margin-bottom: 8px; }
+#auth-view .product-intro, #auth-view .product-window { animation: product-enter 380ms ease-out both; }
+#auth-view .product-window { animation-delay: 70ms; }
+@keyframes product-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 800px) {
+  #auth-view .product-hero { grid-template-columns: minmax(0,1fr); padding-top: 40px; padding-bottom: 34px; }
+  #auth-view .product-intro h1 { font-size: clamp(52px, 11vw, 78px); }
+}
+@media (max-width: 600px) {
+  #auth-view .product-feature-list { grid-template-columns: minmax(0,1fr); }
+  #auth-view .product-experience { align-items: flex-start; flex-direction: column; }
+  #auth-view .apple-nav-inner { min-height: 56px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #auth-view .product-intro, #auth-view .product-window { animation: none; }
+  #auth-view .product-primary, #auth-view .product-secondary { transition: none; }
+}

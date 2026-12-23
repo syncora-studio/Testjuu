@@ -1,5 +1,6 @@
 package com.example.auth
 
+import com.example.ui.motion.screenEntrance
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -390,6 +391,7 @@ fun AuthScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
+                .screenEntrance()
                 .widthIn(max = 460.dp)
                 .align(Alignment.Center)
                 .padding(horizontal = 24.dp, vertical = 12.dp),

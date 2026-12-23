@@ -71,13 +71,13 @@ class MainActivity : ComponentActivity() {
             ImageLoader.Builder(applicationContext)
                 .memoryCache {
                     MemoryCache.Builder(applicationContext)
-                        .maxSizePercent(0.15)
+                        .maxSizePercent(0.10)
                         .build()
                 }
                 .diskCache {
                     DiskCache.Builder()
                         .directory(applicationContext.cacheDir.resolve("image_cache"))
-                        .maxSizeBytes(20L * 1024L * 1024L)
+                        .maxSizeBytes(16L * 1024L * 1024L)
                         .build()
                 }
                 .respectCacheHeaders(false)

@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="./styles/mobile.css" />
   <link rel="stylesheet" href="./styles/cinema.css" />
   <link rel="stylesheet" href="./styles/silver.css" />
+  <link rel="stylesheet" href="./styles/product-shell.css" />
   <link rel="icon" type="image/svg+xml" href="./assets/syncora-mark.svg" />
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
   <script src="https://www.youtube.com/iframe_api" defer></script>
@@ -46,108 +47,66 @@
       </div>
     </nav>
 
-    <section id="top" class="cinema-hero">
-      <div class="cinema-intro">
-        <h1>Watch together.<br /><em>Stay in sync.</em></h1>
-        <p class="cinema-lede">Private rooms for video, voice, and live chat.</p>
+    <section id="top" class="product-hero">
+      <div class="product-intro">
+        <p class="product-overline"><span></span> SYNCORA / WATCH ROOMS</p>
+        <h1>Movie night,<br /><em>in sync.</em></h1>
+        <p class="product-lede">Watch videos together in a private room. Talk, chat and share the moment on web or Android.</p>
+        <div class="product-actions">
+          <button id="google-signin-btn" class="product-primary" type="button">Sign in with Google <span aria-hidden="true">↗</span></button>
+          <a href="#download" class="product-secondary">Get Android app <span aria-hidden="true">↓</span></a>
+        </div>
         <div id="auth-error" class="error-box hidden" role="alert"></div>
-        <div class="tutorial-card" id="auth-tutorial-card" aria-live="polite">
-          <div class="tutorial-top">
-            <span class="tutorial-kicker" id="tut-kicker">1 / 3</span>
-            <div class="tutorial-dots" role="tablist" aria-label="Tutorial steps">
-              <button class="tut-dot active" data-tut-step="0" type="button" aria-label="Step 1"></button>
-              <button class="tut-dot" data-tut-step="1" type="button" aria-label="Step 2"></button>
-              <button class="tut-dot" data-tut-step="2" type="button" aria-label="Step 3"></button>
+        <details class="product-guide">
+          <summary>How it works <span aria-hidden="true">＋</span></summary>
+          <div class="tutorial-card" id="auth-tutorial-card" aria-live="polite">
+            <div class="tutorial-top">
+              <span class="tutorial-kicker" id="tut-kicker">1 / 3</span>
+              <div class="tutorial-dots" role="tablist" aria-label="Tutorial steps">
+                <button class="tut-dot active" data-tut-step="0" type="button" aria-label="Step 1"></button>
+                <button class="tut-dot" data-tut-step="1" type="button" aria-label="Step 2"></button>
+                <button class="tut-dot" data-tut-step="2" type="button" aria-label="Step 3"></button>
+              </div>
+              <button id="tut-skip-btn" class="tut-skip-btn" type="button">Skip</button>
             </div>
-            <button id="tut-skip-btn" class="tut-skip-btn" type="button">Skip</button>
+            <h3 id="tut-title">Watch in sync</h3><p id="tut-body">Open a room or enter a friend's code to watch together.</p>
+            <div class="tutorial-actions">
+              <button id="tut-prev-btn" class="btn-ghost" type="button" disabled>Back</button>
+              <button id="tut-next-btn" class="cinema-primary" type="button">Next →</button>
+            </div>
           </div>
-          <h3 id="tut-title">Watch in sync</h3>
-          <p id="tut-body">Open a room or enter a friend's code to watch together.</p>
-          <div class="tutorial-actions">
-            <button id="tut-prev-btn" class="btn-ghost" type="button" disabled>Back</button>
-            <button id="tut-next-btn" class="cinema-primary" type="button">Next →</button>
-          </div>
-        </div>
-        <div class="cinema-actions">
-          <button id="google-signin-btn" class="cinema-link tut-direct-signin" type="button">Sign in with Google ↗</button>
-        </div>
+        </details>
       </div>
-      <div class="cinema-poster-wrap">
-        <div class="cinema-poster">
-          <img class="cinema-poster-art" src="./assets/friends-movie-night-1400.webp" srcset="./assets/friends-movie-night-760.webp 760w, ./assets/friends-movie-night-1400.webp 1400w" sizes="(max-width: 700px) 100vw, 56vw" alt="Friends watching a movie together at night" fetchpriority="high" />
-          <div class="poster-title"><small>SYNCORA</small><strong>Simple screening rooms</strong></div>
-          <div class="poster-progress"><i></i></div>
+      <div class="product-window" aria-label="Illustration of a Syncora watch room">
+        <div class="product-window-bar">
+          <span class="product-window-brand"><img src="./assets/syncora-mark.svg" alt="" /> Syncora</span>
+          <span class="product-window-status"><i></i> In sync</span>
         </div>
+        <div class="product-room">
+          <div class="product-screen">
+            <img src="./assets/friends-movie-night-760.webp" srcset="./assets/friends-movie-night-760.webp 760w, ./assets/friends-movie-night-1400.webp 1400w" sizes="(max-width: 800px) 90vw, 45vw" alt="Friends watching a movie together" fetchpriority="high" />
+            <span class="product-play" aria-hidden="true">▶</span>
+          </div>
+          <div class="product-timeline"><i></i></div>
+          <div class="product-room-controls"><span>▶ &nbsp; 12:48</span><span>Room playback</span></div>
+        </div>
+        <div class="product-window-footer"><span><i></i> Private room</span><span>Web · Android</span></div>
       </div>
     </section>
 
-    <!-- INTERACTIVE ANIMATED FEATURE STAGE -->
-    <section id="features" class="showcase-section" data-reveal>
-      <div class="section-center-head">
-        <p class="hero-kicker">The Syncora experience</p>
-        <h2 class="display-title">Everything for<br /><em>movie night.</em></h2>
-      </div>
-
-      <div class="showcase-tabs" role="tablist" aria-label="Product highlights">
-        <button class="showcase-tab active" data-showcase="sync" type="button" role="tab">Sync Engine</button>
-        <button class="showcase-tab" data-showcase="voice" type="button" role="tab">Voice &amp; Chat</button>
-        <button class="showcase-tab" data-showcase="mobile" type="button" role="tab">Android App</button>
-      </div>
-
-      <div class="showcase-stage-card" id="showcase-stage-card">
-        <div class="cinema-stage" id="showcase-art" data-mode="sync" aria-hidden="true">
-          <div class="cinema-visual cinema-visual-sync">
-            <div class="mini-screen"><div class="mini-screen-top"><i></i><i></i><i></i></div><div class="mini-film"></div><div class="mini-timeline"><i></i></div></div>
-            <div class="mini-screen mini-screen-small"><div class="mini-film"></div><div class="mini-timeline"><i></i></div></div>
-            <span class="visual-badge">● &nbsp; In sync</span>
-          </div>
-          <div class="cinema-visual cinema-visual-voice">
-            <div class="chat-bubble chat-one"><small>NOOR</small> That scene was incredible.</div>
-            <div class="chat-bubble chat-two"><small>KARIM</small> Wait for the next one!</div>
-            <div class="chat-wave"><b>▶</b><span>▂ ▅ ▃ ▇ ▄ ▆ ▃ ▅ ▂ ▆ ▄</span><small>0:08</small></div>
-          </div>
-          <div class="cinema-visual cinema-visual-mobile">
-            <div class="mini-phone"><div class="phone-notch"></div><small>SYNCORA</small><div class="phone-film"></div><b>Your screening room</b><span>● &nbsp; Ready to watch</span></div>
-          </div>
-          <div id="showcase-live-layer" class="studio-label" aria-hidden="true">01 / SHARED PLAYBACK</div>
-        </div>
-        <div class="showcase-copy-col" id="showcase-copy-col">
-          <p id="showcase-eyebrow" class="hero-kicker">Shared playback</p>
-          <h3 id="showcase-heading" class="feature-heading">One moment, on every screen.</h3>
-          <p id="showcase-body" class="feature-body">
-            Adaptive drift compensation keeps desktop browsers and Android phones locked together using lowest-RTT clock offset calibration and gentle playback-rate nudging — no jarring skips.
-          </p>
-          <div class="feature-stats" id="showcase-stats">
-            <div><span class="stat-val">Auto</span><span class="stat-lbl">Sync</span></div>
-            <div><span class="stat-val">Web</span><span class="stat-lbl">Browser</span></div>
-            <div><span class="stat-val">Android</span><span class="stat-lbl">Mobile</span></div>
-          </div>
-        </div>
+    <section id="features" class="product-features">
+      <div class="product-section-heading"><p class="product-overline">THE ROOM</p><h2>Everything in one place.</h2></div>
+      <div class="product-feature-list">
+        <article><span>01</span><h3>Shared playback</h3><p>Keep supported videos in sync across the room.</p></article>
+        <article><span>02</span><h3>Voice &amp; chat</h3><p>Talk and send messages while watching.</p></article>
+        <article><span>03</span><h3>Watch anywhere</h3><p>Join your rooms from the web or Android.</p></article>
       </div>
     </section>
-
-    <section id="experience" class="showcase-section cinema-experience">
-      <div class="section-center-head">
-        <p class="hero-kicker">Made for watching</p>
-        <h2 class="display-title">Your room, <em>your way.</em></h2>
-      </div>
-      <div class="bento-grid cinema-grid">
-        <article class="bento-card cinema-card" data-reveal>
-          <div class="cinema-card-art art-screen"><div class="card-screen"><div></div><span>▶</span></div></div>
-          <div class="bento-copy"><span class="bento-tag">01 / SCREENING</span><h3>Set the scene.</h3><p>Open a supported video and settle into a distraction-free fullscreen experience.</p></div>
-        </article>
-        <article class="bento-card cinema-card" data-reveal>
-          <div class="cinema-card-art art-chat"><div class="card-chat"><span>✦</span> A moment worth sharing</div><div class="card-chat second">▂ ▅ ▃ ▇ ▄ ▆ ▃ ▅</div></div>
-          <div class="bento-copy"><span class="bento-tag">02 / CONVERSATION</span><h3>React in the moment.</h3><p>Keep the conversation going with live chat, voice notes and room voice calls.</p></div>
-        </article>
-        <article class="bento-card cinema-card" data-reveal>
-          <div class="cinema-card-art art-mobile"><div class="card-phone"><div></div><i></i><i></i></div></div>
-          <div class="bento-copy"><span class="bento-tag">03 / MOBILE</span><h3>Take the room along.</h3><p>Join on Android or web and pick up your shared screening wherever you are.</p></div>
-        </article>
-      </div>
+    <section id="experience" class="product-experience">
+      <div><p class="product-overline">YOUR SPACE</p><h2>Pick up where you left off.</h2><p>Find your friends, saved videos and watch history from your account.</p></div>
+      <a href="#download" class="product-secondary">Explore the app <span aria-hidden="true">↗</span></a>
     </section>
 
-    <!-- DOWNLOAD & LAUNCH -->
     <section id="download" class="showcase-section download-band" data-reveal>
       <div class="section-center-head">
         <p class="hero-kicker">Ready to watch</p>

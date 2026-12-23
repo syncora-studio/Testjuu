@@ -1,5 +1,6 @@
 package com.example.ui.lobby
 
+import com.example.ui.motion.screenEntrance
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,6 +40,10 @@ import androidx.compose.material.icons.automirrored.outlined.ExitToApp
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
@@ -49,6 +54,9 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -232,6 +240,11 @@ fun LobbyScreen(
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.safeDrawing,
+            bottomBar = {
+                if (!isWideHeader) {
+                    PhoneLobbyNavigation(activeTab = activeTab, onSelectTab = { activeTab = it })
+                }
+            },
             floatingActionButton = {
                 if (!isWideHeader && (activeTab == 0 || activeTab == 2)) {
                     FloatingActionButton(
@@ -262,6 +275,7 @@ fun LobbyScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .screenEntrance()
             ) {
                 // Full-width subtle top navigation bar matching the Syncora Web topbar
                 Surface(
@@ -407,18 +421,6 @@ fun LobbyScreen(
                         .widthIn(max = 1180.dp)
                         .align(Alignment.CenterHorizontally)
                 ) {
-                    if (!isWideHeader) {
-                        LobbySegmentedNav(
-                            activeTab = activeTab,
-                            libraryCount = libraryItems.size,
-                            friendsCount = friends.size,
-                            onSelectTab = { activeTab = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp)
-                        )
-                    }
-
                     if (!isOnline) {
                         OfflineStatusBanner(
                             onRetry = {
@@ -803,6 +805,44 @@ fun LobbyScreen(
             },
             onSave = viewModel::saveProfile
         )
+    }
+}
+
+@Composable
+private fun PhoneLobbyNavigation(activeTab: Int, onSelectTab: (Int) -> Unit) {
+    val labels = listOf(
+        stringResource(R.string.lobby_tab_rooms),
+        stringResource(R.string.lobby_tab_browse),
+        stringResource(R.string.lobby_tab_library),
+        stringResource(R.string.lobby_tab_friends),
+        stringResource(R.string.lobby_tab_history)
+    )
+    val icons = listOf(
+        Icons.Outlined.Movie,
+        Icons.Outlined.Language,
+        Icons.Outlined.VideoLibrary,
+        Icons.Outlined.People,
+        Icons.Outlined.History
+    )
+    val tags = listOf("rooms", "browse", "library", "friends", "history")
+    NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp
+    ) {
+        labels.forEachIndexed { index, label ->
+            NavigationBarItem(
+                selected = activeTab == index,
+                onClick = { onSelectTab(index) },
+                icon = { Icon(icons[index], contentDescription = null) },
+                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors = NavigationBarItemDefaults.colors(
+                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.onSurface
+                ),
+                modifier = Modifier.testTag("lobby_tab_${tags[index]}")
+            )
+        }
     }
 }
 
