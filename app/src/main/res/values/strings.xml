@@ -227,6 +227,14 @@
     <string name="settings_checking_updates">Checking&#8230;</string>
     <string name="settings_up_to_date">You are on the latest version.</string>
     <string name="settings_update_found">New version v%1$s is available.</string>
+    <string name="settings_voice_turn_title">Voice &amp; TURN Relay</string>
+    <string name="settings_voice_turn_sub">Optional relay server for strict Wi-Fi/4G firewalls when P2P voice is blocked.</string>
+    <string name="settings_turn_url_label">TURN URL(s)</string>
+    <string name="settings_turn_user_label">Username</string>
+    <string name="settings_turn_pass_label">Password</string>
+    <string name="settings_turn_save">Save TURN</string>
+    <string name="settings_turn_saved">Saved</string>
+    <string name="settings_turn_clear">Clear</string>
     <string name="offline_banner_title">No internet connection</string>
     <string name="offline_banner_sub">Sync and voice will resume automatically once back online.</string>
     <string name="action_retry">Retry</string>

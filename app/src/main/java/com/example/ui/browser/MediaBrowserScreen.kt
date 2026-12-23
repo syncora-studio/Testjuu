@@ -28,6 +28,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -595,21 +596,23 @@ fun MediaBrowserScreen(
     val totalBlocked = blockedAdsCount + blockedRedirectsCount
     val bestStream = detectedStreams.firstOrNull()
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isCompactBrowser = maxWidth < 680.dp
+
         Column(modifier = Modifier.fillMaxSize()) {
-            // Sleek slim single-row floating address bar
+            // Adaptive address bar: full-width URL pill on phones, single-row toolbar on tablets
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(20.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                        .padding(horizontal = 4.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
@@ -631,21 +634,23 @@ fun MediaBrowserScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                             contentDescription = stringResource(R.string.browser_cd_back),
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
-                    IconButton(
-                        onClick = { navigateTo(SYNCORA_HOME_URI) },
-                        modifier = Modifier
-                            .tvFocusHalo(CircleShape)
-                            .testTag("browser_home_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Home,
-                            contentDescription = "Home",
-                            modifier = Modifier.size(19.dp)
-                        )
+                    if (!isCompactBrowser) {
+                        IconButton(
+                            onClick = { navigateTo(SYNCORA_HOME_URI) },
+                            modifier = Modifier
+                                .tvFocusHalo(CircleShape)
+                                .testTag("browser_home_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Home,
+                                contentDescription = "Home",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
 
                     OutlinedTextField(
@@ -670,7 +675,7 @@ fun MediaBrowserScreen(
                             }
                         } else null,
                         singleLine = true,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
                             color = MaterialTheme.colorScheme.onSurface
                         ),
                         shape = CircleShape,
@@ -692,77 +697,92 @@ fun MediaBrowserScreen(
                             .testTag("browser_url_input")
                     )
 
-                    // Compact Shield badge button (shows live blocked ads + redirects count)
-                    Surface(
-                        color = if (adShieldEnabled) DiscordGreen.copy(alpha = 0.14f)
-                        else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = CircleShape,
-                        border = BorderStroke(
-                            1.dp,
-                            if (adShieldEnabled) DiscordGreen.copy(alpha = 0.5f)
-                            else MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(CircleShape)
-                            .clickable { onToggleAdShield(!adShieldEnabled) }
-                            .testTag("browser_shield_toggle")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    if (!isCompactBrowser) {
+                        // Wide screens keep Shield + Explorer + Log right in the top bar
+                        Surface(
+                            color = if (adShieldEnabled) DiscordGreen.copy(alpha = 0.14f)
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = CircleShape,
+                            border = BorderStroke(
+                                1.dp,
+                                if (adShieldEnabled) DiscordGreen.copy(alpha = 0.5f)
+                                else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable { onToggleAdShield(!adShieldEnabled) }
+                                .testTag("browser_shield_toggle")
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Shield,
-                                contentDescription = if (adShieldEnabled) "Shield on" else "Shield off",
-                                tint = if (adShieldEnabled) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            if (totalBlocked > 0) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Shield,
+                                    contentDescription = if (adShieldEnabled) "Shield on" else "Shield off",
+                                    tint = if (adShieldEnabled) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                if (totalBlocked > 0) {
+                                    Text(
+                                        text = if (totalBlocked > 99) "99+" else "$totalBlocked",
+                                        style = MonoMicroLabel,
+                                        color = if (adShieldEnabled) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        Surface(
+                            color = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = CircleShape,
+                            border = BorderStroke(
+                                1.dp,
+                                if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                                else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable {
+                                    if (!showStartPage) triggerForceScan()
+                                    showStreamsSheet = true
+                                }
+                                .testTag("browser_scan_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.VideoLibrary,
+                                    contentDescription = "Video explorer",
+                                    tint = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
                                 Text(
-                                    text = if (totalBlocked > 99) "99+" else "$totalBlocked",
+                                    text = "${detectedStreams.size}",
                                     style = MonoMicroLabel,
-                                    color = if (adShieldEnabled) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
-                    }
 
-                    // Deep Scan Video Radar button (always reachable, shows live stream count)
-                    Surface(
-                        color = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                        else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = CircleShape,
-                        border = BorderStroke(
-                            1.dp,
-                            if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                            else MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(CircleShape)
-                            .clickable {
-                                if (!showStartPage) triggerForceScan()
-                                showStreamsSheet = true
-                            }
-                            .testTag("browser_scan_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        IconButton(
+                            onClick = { showLogSheet = true },
+                            modifier = Modifier
+                                .tvFocusHalo(CircleShape)
+                                .testTag("browser_log_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.VideoLibrary,
-                                contentDescription = "Video explorer",
-                                tint = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = "${detectedStreams.size}",
-                                style = MonoMicroLabel,
-                                color = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                imageVector = Icons.Outlined.BugReport,
+                                contentDescription = stringResource(R.string.browser_log_title),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
@@ -781,7 +801,7 @@ fun MediaBrowserScreen(
                         Icon(
                             imageVector = if (isLoading) Icons.Outlined.Close else Icons.Outlined.Refresh,
                             contentDescription = stringResource(R.string.browser_cd_reload),
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -819,6 +839,7 @@ fun MediaBrowserScreen(
                                 mediaPlaybackRequiresUserGesture = false
                                 loadWithOverviewMode = true
                                 useWideViewPort = true
+                                textZoom = 100
                                 builtInZoomControls = true
                                 displayZoomControls = false
                                 setSupportZoom(true)
@@ -1424,6 +1445,121 @@ fun MediaBrowserScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // Sleek bottom browser toolbar for compact phones (Home / Shield / Explorer / Log)
+            if (isCompactBrowser && fullscreenView == null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { navigateTo(SYNCORA_HOME_URI) },
+                            modifier = Modifier
+                                .tvFocusHalo(CircleShape)
+                                .testTag("browser_home_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Home,
+                                contentDescription = "Home",
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+
+                        Surface(
+                            color = if (adShieldEnabled) DiscordGreen.copy(alpha = 0.14f)
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = CircleShape,
+                            border = BorderStroke(
+                                1.dp,
+                                if (adShieldEnabled) DiscordGreen.copy(alpha = 0.5f)
+                                else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable { onToggleAdShield(!adShieldEnabled) }
+                                .testTag("browser_shield_toggle")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Shield,
+                                    contentDescription = if (adShieldEnabled) "Shield on" else "Shield off",
+                                    tint = if (adShieldEnabled) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (totalBlocked > 99) "99+" else "$totalBlocked",
+                                    style = MonoMicroLabel,
+                                    color = if (adShieldEnabled) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Surface(
+                            color = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = CircleShape,
+                            border = BorderStroke(
+                                1.dp,
+                                if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                                else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable {
+                                    if (!showStartPage) triggerForceScan()
+                                    showStreamsSheet = true
+                                }
+                                .testTag("browser_scan_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.VideoLibrary,
+                                    contentDescription = "Video explorer",
+                                    tint = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "${detectedStreams.size}",
+                                    style = MonoMicroLabel,
+                                    color = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { showLogSheet = true },
+                            modifier = Modifier
+                                .tvFocusHalo(CircleShape)
+                                .testTag("browser_log_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.BugReport,
+                                contentDescription = stringResource(R.string.browser_log_title),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
                 }

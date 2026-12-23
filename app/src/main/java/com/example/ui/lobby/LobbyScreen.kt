@@ -274,7 +274,10 @@ fun LobbyScreen(
                                 .fillMaxWidth()
                                 .widthIn(max = 1180.dp)
                                 .align(Alignment.CenterHorizontally)
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(
+                                    horizontal = 14.dp,
+                                    vertical = if (activeTab == 1 && !isWideHeader) 2.dp else 10.dp
+                                ),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {

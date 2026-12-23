@@ -32,6 +32,7 @@ import org.webrtc.RtpReceiver
 import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
+import org.webrtc.audio.JavaAudioDeviceModule
 import java.util.concurrent.ConcurrentHashMap
 
 data class VoiceUiState(
@@ -87,15 +88,29 @@ class VoiceCallManager(
     private var previousSpeakerOn = false
     private var audioFocusRequest: AudioFocusRequest? = null
 
-    // Default public STUN servers plus optional TURN relay servers from BuildConfig / caller.
-    private val iceServers: List<PeerConnection.IceServer> = listOf(
+    private val extraIceServersInput: List<PeerConnection.IceServer> = extraIceServers
+    private var audioDeviceModule: JavaAudioDeviceModule? = null
+    private var silentPeerJobs = ConcurrentHashMap<String, Job>()
+
+    private fun buildActiveIceServers(): List<PeerConnection.IceServer> = listOf(
         PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
         PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer(),
         PeerConnection.IceServer.builder("stun:stun2.l.google.com:19302").createIceServer(),
         PeerConnection.IceServer.builder("stun:stun3.l.google.com:19302").createIceServer(),
         PeerConnection.IceServer.builder("stun:stun4.l.google.com:19302").createIceServer(),
         PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer()
-    ) + configuredTurnIceServers() + extraIceServers
+    ) + activeTurnIceServers() + extraIceServersInput
+
+    private fun activeTurnIceServers(): List<PeerConnection.IceServer> {
+        val prefs = appContext.getSharedPreferences("phasesync_settings", Context.MODE_PRIVATE)
+        val userUrls = prefs.getString("turn_urls", "").orEmpty().trim()
+        val userName = prefs.getString("turn_username", "").orEmpty().trim()
+        val userCred = prefs.getString("turn_credential", "").orEmpty().trim()
+        val customTurn = if (userUrls.isNotBlank()) {
+            configuredTurnIceServers(userUrls, userName, userCred)
+        } else emptyList()
+        return if (customTurn.isNotEmpty()) customTurn else configuredTurnIceServers()
+    }
 
     fun joinVoice() {
         if (_state.value.connected || _state.value.connecting) return
@@ -252,11 +267,27 @@ class VoiceCallManager(
         val toRemove = peerConnections.keys.filter { it !in remoteVoiceUids }
         toRemove.forEach { closePeer(it) }
 
-        // Initiate offers only if selfUid < remoteUid
+        // Initiate offers only if selfUid < remoteUid; if selfUid > remoteUid and no offer arrives,
+        // nudge the offerer with renegotiate after a short delay to avoid silent deadlocks.
         remoteVoiceUids.forEach { remoteUid ->
-            if (!peerConnections.containsKey(remoteUid) && selfUid < remoteUid) {
-                createAndSendOffer(remoteUid)
+            if (!peerConnections.containsKey(remoteUid)) {
+                if (selfUid < remoteUid) {
+                    silentPeerJobs.remove(remoteUid)?.cancel()
+                    createAndSendOffer(remoteUid)
+                } else if (silentPeerJobs[remoteUid]?.isActive != true) {
+                    silentPeerJobs[remoteUid] = scope.launch {
+                        delay(3800L)
+                        if (_state.value.connected && !peerConnections.containsKey(remoteUid)) {
+                            repository.sendSignal(roomCode, remoteUid, signalType = "renegotiate")
+                        }
+                    }
+                }
+            } else {
+                silentPeerJobs.remove(remoteUid)?.cancel()
             }
+        }
+        silentPeerJobs.keys.filter { it !in remoteVoiceUids }.forEach {
+            silentPeerJobs.remove(it)?.cancel()
         }
 
         val connectedCount = _state.value.connectedPeerUids.size
@@ -273,6 +304,8 @@ class VoiceCallManager(
         restoreAudioMode()
         factory?.dispose()
         factory = null
+        audioDeviceModule?.release()
+        audioDeviceModule = null
     }
 
     private fun ensureFactoryInitialized() {
@@ -281,7 +314,22 @@ class VoiceCallManager(
             .setEnableInternalTracer(false)
             .createInitializationOptions()
         PeerConnectionFactory.initialize(initOptions)
-        factory = PeerConnectionFactory.builder().createPeerConnectionFactory()
+        val adm = runCatching {
+            JavaAudioDeviceModule.builder(appContext)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setUseHardwareAcousticEchoCanceler(JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported())
+                .setUseHardwareNoiseSuppressor(JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported())
+                .createAudioDeviceModule()
+        }.getOrNull()
+        audioDeviceModule = adm
+        factory = PeerConnectionFactory.builder().apply {
+            if (adm != null) setAudioDeviceModule(adm)
+        }.createPeerConnectionFactory()
     }
 
     @Suppress("DEPRECATION")
@@ -314,6 +362,7 @@ class VoiceCallManager(
     private fun applySpeakerphone(speakerOn: Boolean) {
         try {
             val useSpeaker = speakerOn && !hasExternalAudioHeadset()
+            var routedModern = false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val outputs = audioManager.availableCommunicationDevices
                 val targetDevice = if (useSpeaker) {
@@ -327,10 +376,20 @@ class VoiceCallManager(
                     } ?: outputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
                 }
                 if (targetDevice != null) {
-                    audioManager.setCommunicationDevice(targetDevice)
+                    routedModern = audioManager.setCommunicationDevice(targetDevice)
                 }
             }
-            audioManager.isSpeakerphoneOn = useSpeaker
+            // Do NOT invoke legacy isSpeakerphoneOn after setCommunicationDevice succeeds on API 31+,
+            // as it overrides/breaks speaker routing on Samsung/Xiaomi/Pixel devices.
+            if (!routedModern) {
+                audioManager.isSpeakerphoneOn = useSpeaker
+            }
+            // Warn if the call stream volume is muted at the system level.
+            val currentVol = audioManager.getStreamVolume(AudioManager.STREAM_VOICE_CALL)
+            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL)
+            if (currentVol == 0 && maxVol > 0) {
+                Log.w(TAG, "STREAM_VOICE_CALL volume is 0 — user may not hear remote peer")
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Unable to toggle speakerphone", e)
         }
@@ -488,7 +547,7 @@ class VoiceCallManager(
 
     private fun getOrCreatePeerConnection(remoteUid: String): PeerConnection? {
         peerConnections[remoteUid]?.let { return it }
-        val rtcConfig = PeerConnection.RTCConfiguration(iceServers).apply {
+        val rtcConfig = PeerConnection.RTCConfiguration(buildActiveIceServers()).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             iceTransportsType = PeerConnection.IceTransportsType.ALL
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
@@ -560,7 +619,9 @@ class VoiceCallManager(
                 val track = transceiver?.receiver?.track()
                 if (track is AudioTrack) {
                     track.setEnabled(!_state.value.deafened)
+                    runCatching { track.setVolume(REMOTE_AUDIO_VOLUME) }
                     remoteAudioTracks[remoteUid] = track
+                    Log.d(TAG, "Attached remote audio track for $remoteUid (deafened=${_state.value.deafened})")
                 }
             }
 
@@ -568,6 +629,7 @@ class VoiceCallManager(
                 val track = receiver?.track()
                 if (track is AudioTrack) {
                     track.setEnabled(!_state.value.deafened)
+                    runCatching { track.setVolume(REMOTE_AUDIO_VOLUME) }
                     remoteAudioTracks[remoteUid] = track
                 }
             }
@@ -633,9 +695,14 @@ class VoiceCallManager(
             val finalConnected = pcFinal?.connectionState() == PeerConnection.PeerConnectionState.CONNECTED ||
                 pcFinal?.iceConnectionState() == PeerConnection.IceConnectionState.CONNECTED ||
                 pcFinal?.iceConnectionState() == PeerConnection.IceConnectionState.COMPLETED
-            if (_state.value.connected && pcFinal != null && !finalConnected && configuredTurnIceServers().isEmpty()) {
+            if (_state.value.connected && pcFinal != null && !finalConnected) {
+                val hasTurn = activeTurnIceServers().isNotEmpty() || extraIceServersInput.isNotEmpty()
                 _state.value = _state.value.copy(
-                    errorMessage = "Direct P2P voice is blocked by your network firewall. Tap Reconnect or configure TURN."
+                    errorMessage = if (hasTurn) {
+                        "Voice connection failed on this network. Tap Reconnect or check your TURN settings."
+                    } else {
+                        "Direct P2P voice is blocked by your network firewall. Add a TURN relay in Settings → Voice or switch Wi-Fi/data."
+                    }
                 )
             }
         }
@@ -864,6 +931,8 @@ class VoiceCallManager(
         statsJob = null
         natErrorTimers.values.forEach { it.cancel() }
         natErrorTimers.clear()
+        silentPeerJobs.values.forEach { it.cancel() }
+        silentPeerJobs.clear()
         iceRestartCounts.clear()
         peerConnections.keys.toList().forEach { uid ->
             peerConnections.remove(uid)?.let { pc ->
@@ -906,6 +975,7 @@ class VoiceCallManager(
         private const val TAG = "VoiceCallManager"
         private const val MAX_PROCESSED_SIGNALS = 500
         private const val MAX_PENDING_ICE = 64
+        private const val REMOTE_AUDIO_VOLUME = 1.5
 
         fun parseTurnUrls(rawCsv: String): List<String> =
             rawCsv.split(',')

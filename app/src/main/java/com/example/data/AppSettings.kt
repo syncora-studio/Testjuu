@@ -19,7 +19,10 @@ data class AppSettings(
     val fullscreenLiveChatDefault: Boolean = true,
     val hudAutoHideMs: Long = HUD_DELAY_FAST_MS,
     val defaultKbLang: String = KB_EN,
-    val adShieldEnabled: Boolean = true
+    val adShieldEnabled: Boolean = true,
+    val turnUrls: String = "",
+    val turnUsername: String = "",
+    val turnCredential: String = ""
 ) {
     companion object {
         const val LANG_SYSTEM = "system"
@@ -131,7 +134,10 @@ class AppSettingsStore(context: Context) {
             fullscreenLiveChatDefault = prefs.getBoolean(KEY_FS_LIVE_CHAT, true),
             hudAutoHideMs = delay,
             defaultKbLang = kb,
-            adShieldEnabled = prefs.getBoolean(KEY_AD_SHIELD, true)
+            adShieldEnabled = prefs.getBoolean(KEY_AD_SHIELD, true),
+            turnUrls = prefs.getString(KEY_TURN_URLS, "").orEmpty(),
+            turnUsername = prefs.getString(KEY_TURN_USERNAME, "").orEmpty(),
+            turnCredential = prefs.getString(KEY_TURN_CREDENTIAL, "").orEmpty()
         )
     }
 
@@ -148,6 +154,9 @@ class AppSettingsStore(context: Context) {
             .putLong(KEY_HUD_DELAY, next.hudAutoHideMs)
             .putString(KEY_KB_LANG, next.defaultKbLang)
             .putBoolean(KEY_AD_SHIELD, next.adShieldEnabled)
+            .putString(KEY_TURN_URLS, next.turnUrls)
+            .putString(KEY_TURN_USERNAME, next.turnUsername)
+            .putString(KEY_TURN_CREDENTIAL, next.turnCredential)
             .apply()
     }
 
@@ -187,6 +196,14 @@ class AppSettingsStore(context: Context) {
 
     fun setAdShieldEnabled(enabled: Boolean) = update { it.copy(adShieldEnabled = enabled) }
 
+    fun setTurnConfig(urls: String, username: String, credential: String) = update {
+        it.copy(
+            turnUrls = urls.trim().take(500),
+            turnUsername = username.trim().take(160),
+            turnCredential = credential.trim().take(240)
+        )
+    }
+
     companion object {
         private const val PREFS_NAME = "phasesync_settings"
         private const val KEY_LANGUAGE = "language"
@@ -198,5 +215,8 @@ class AppSettingsStore(context: Context) {
         private const val KEY_HUD_DELAY = "hud_auto_hide_ms"
         private const val KEY_KB_LANG = "default_kb_lang"
         private const val KEY_AD_SHIELD = "ad_shield_enabled"
+        private const val KEY_TURN_URLS = "turn_urls"
+        private const val KEY_TURN_USERNAME = "turn_username"
+        private const val KEY_TURN_CREDENTIAL = "turn_credential"
     }
 }

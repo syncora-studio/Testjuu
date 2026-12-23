@@ -218,6 +218,14 @@
     <string name="settings_checking_updates">جاري التحقق&#8230;</string>
     <string name="settings_up_to_date">لديك أحدث إصدار.</string>
     <string name="settings_update_found">يتوفر إصدار جديد v%1$s.</string>
+    <string name="settings_voice_turn_title">الدردشة الصوتية وخادم TURN</string>
+    <string name="settings_voice_turn_sub">خادم وسيط اختياري لتجاوز حظر الشبكات/الجدران النارية عندما يتعذر الاتصال الصوتي المباشر.</string>
+    <string name="settings_turn_url_label">روابط TURN</string>
+    <string name="settings_turn_user_label">اسم المستخدم</string>
+    <string name="settings_turn_pass_label">كلمة المرور</string>
+    <string name="settings_turn_save">حفظ TURN</string>
+    <string name="settings_turn_saved">تم الحفظ</string>
+    <string name="settings_turn_clear">مسح</string>
     <string name="offline_banner_title">لا يوجد اتصال بالإنترنت</string>
     <string name="offline_banner_sub">ستستأنف المزامنة والصوت تلقائياً فور عودة الاتصال.</string>
     <string name="action_retry">إعادة المحاولة</string>

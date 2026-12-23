@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ExitToApp
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
@@ -47,6 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -558,6 +560,119 @@ fun SettingsSheet(
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 9.dp)
                         )
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                var turnUrlsInput by remember(settings.turnUrls) { mutableStateOf(settings.turnUrls) }
+                var turnUserInput by remember(settings.turnUsername) { mutableStateOf(settings.turnUsername) }
+                var turnPassInput by remember(settings.turnCredential) { mutableStateOf(settings.turnCredential) }
+                var turnSaved by remember { mutableStateOf(false) }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Call,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_voice_turn_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.settings_voice_turn_sub),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = turnUrlsInput,
+                        onValueChange = {
+                            turnUrlsInput = it
+                            turnSaved = false
+                        },
+                        label = { Text(stringResource(R.string.settings_turn_url_label)) },
+                        placeholder = { Text("turn:host:3478,turns:host:5349") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_turn_url_input")
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = turnUserInput,
+                            onValueChange = {
+                                turnUserInput = it
+                                turnSaved = false
+                            },
+                            label = { Text(stringResource(R.string.settings_turn_user_label)) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_turn_user_input")
+                        )
+                        OutlinedTextField(
+                            value = turnPassInput,
+                            onValueChange = {
+                                turnPassInput = it
+                                turnSaved = false
+                            },
+                            label = { Text(stringResource(R.string.settings_turn_pass_label)) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_turn_pass_input")
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                settingsStore.setTurnConfig(turnUrlsInput, turnUserInput, turnPassInput)
+                                turnSaved = true
+                            },
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_turn_save_button")
+                        ) {
+                            Text(
+                                text = if (turnSaved) {
+                                    stringResource(R.string.settings_turn_saved)
+                                } else {
+                                    stringResource(R.string.settings_turn_save)
+                                }
+                            )
+                        }
+                        if (turnUrlsInput.isNotBlank() || settings.turnUrls.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = {
+                                    turnUrlsInput = ""
+                                    turnUserInput = ""
+                                    turnPassInput = ""
+                                    settingsStore.setTurnConfig("", "", "")
+                                    turnSaved = false
+                                },
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_turn_clear_button")
+                            ) {
+                                Text(stringResource(R.string.settings_turn_clear))
+                            }
+                        }
                     }
                 }
 
