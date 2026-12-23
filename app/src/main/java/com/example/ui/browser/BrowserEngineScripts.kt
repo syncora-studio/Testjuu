@@ -57,10 +57,21 @@ const val ANTI_ADBLOCK_AND_REDIRECT_JS: String = """
     return h.indexOf('google.')>=0||h.indexOf('bing.com')>=0||h.indexOf('duckduckgo.com')>=0||h.indexOf('archive.org')>=0;
   }
 
+  function isDomainBlocked(u){
+    try{
+      if(window.SyncoraMediaBridge&&typeof window.SyncoraMediaBridge.isDomainBlocked==='function'){
+        return !!window.SyncoraMediaBridge.isDomainBlocked(String(u||''));
+      }
+    }catch(e){}
+    return false;
+  }
+
   function notifyBlocked(u){
     try{
+      var target=String(u||'');
+      if(isDomainBlocked(target))return;
       if(window.SyncoraMediaBridge&&window.SyncoraMediaBridge.onRedirectBlocked){
-        window.SyncoraMediaBridge.onRedirectBlocked(String(u||''));
+        window.SyncoraMediaBridge.onRedirectBlocked(target);
       }
     }catch(e){}
   }
@@ -95,7 +106,7 @@ const val ANTI_ADBLOCK_AND_REDIRECT_JS: String = """
   var safeOpen=function(u){
     if(!shieldOn())return origOpen?origOpen.apply(window,arguments):null;
     var s=String(u||'');
-    if(!s||s==='about:blank'||adPattern.test(s)){
+    if(!s||s==='about:blank'||adPattern.test(s)||isDomainBlocked(s)){
       notifyBlocked(s);
       return makeStubWin();
     }
@@ -116,11 +127,19 @@ const val ANTI_ADBLOCK_AND_REDIRECT_JS: String = """
     var origAssign=location.assign.bind(location);
     var origReplace=location.replace.bind(location);
     location.assign=function(u){
-      if(shieldOn()&&adPattern.test(String(u||''))){notifyBlocked(u);return;}
+      var s=String(u||'');
+      if(shieldOn()&&(adPattern.test(s)||isDomainBlocked(s)||(!isSameSite(s)&&!isSearchPage()))){
+        notifyBlocked(s);
+        return;
+      }
       return origAssign(u);
     };
     location.replace=function(u){
-      if(shieldOn()&&adPattern.test(String(u||''))){notifyBlocked(u);return;}
+      var s=String(u||'');
+      if(shieldOn()&&(adPattern.test(s)||isDomainBlocked(s)||(!isSameSite(s)&&!isSearchPage()))){
+        notifyBlocked(s);
+        return;
+      }
       return origReplace(u);
     };
   }catch(e){}

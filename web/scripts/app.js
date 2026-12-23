@@ -4,6 +4,9 @@ import { createVoiceIntercom } from "./voice-rtc.js";
 import {
   collectPageVideos,
   explorePageMedia,
+  attachNetworkMediaObserver,
+  attachRedirectGuard,
+  registrableDomain,
   isHlsStreamUrl,
   isDirectVideoUrl,
   extractQueryMediaTitle,
@@ -398,14 +401,121 @@ function updateShieldUi() {
   }
 }
 
-// Intercept unexpected ad/redirect popups while inside a screening room
+// --- Redirect permission system (Open once, Block permanently, or ignore -> auto-block after 6s) ---
+const BLOCKED_REDIRECT_STORAGE_KEY = "syncora_blocked_domains";
+const blockedRedirectDomains = new Set();
+try {
+  const saved = JSON.parse(localStorage.getItem(BLOCKED_REDIRECT_STORAGE_KEY) || "[]");
+  if (Array.isArray(saved)) {
+    for (const d of saved) {
+      const clean = String(d || "").trim().toLowerCase();
+      if (clean) blockedRedirectDomains.add(clean);
+    }
+  }
+} catch {
+  // Ignore unavailable storage.
+}
+let pendingRedirectUrl = "";
+let pendingRedirectTimer = null;
+
+function saveBlockedRedirectDomains() {
+  try {
+    localStorage.setItem(BLOCKED_REDIRECT_STORAGE_KEY, JSON.stringify([...blockedRedirectDomains]));
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+function redirectDomainForUrl(rawUrl) {
+  try {
+    return registrableDomain(new URL(String(rawUrl || ""), window.location.href).hostname);
+  } catch {
+    return "";
+  }
+}
+
+function hideRedirectPrompt() {
+  if (pendingRedirectTimer) {
+    clearTimeout(pendingRedirectTimer);
+    pendingRedirectTimer = null;
+  }
+  pendingRedirectUrl = "";
+  $("redirect-prompt-banner")?.classList.add("hidden");
+}
+
+function blockRedirectDomain(domain) {
+  const clean = String(domain || "").trim().toLowerCase();
+  if (!clean) return;
+  blockedRedirectDomains.add(clean);
+  saveBlockedRedirectDomains();
+}
+
+function unblockRedirectDomain(domain) {
+  const clean = String(domain || "").trim().toLowerCase();
+  if (!clean || !blockedRedirectDomains.delete(clean)) return;
+  saveBlockedRedirectDomains();
+}
+
+function requestExternalRedirect(rawUrl) {
+  shieldBlockedCount += 1;
+  updateShieldUi();
+  const safe = safeHttpUrl(String(rawUrl || "").trim());
+  if (!safe) return;
+  let host = "";
+  try {
+    host = new URL(safe).hostname.toLowerCase();
+  } catch {
+    return;
+  }
+  const domain = registrableDomain(host);
+  if (!domain || blockedRedirectDomains.has(domain) || isBlockedAdHost(safe)) {
+    // Already ignored/blocked or known ad host -> drop silently without prompting.
+    return;
+  }
+  if (pendingRedirectUrl) return;
+  const banner = $("redirect-prompt-banner");
+  const text = $("redirect-prompt-text");
+  if (!banner || !text) {
+    showToast(`Blocked redirect to ${domain}`);
+    return;
+  }
+  pendingRedirectUrl = safe;
+  text.textContent = `Open ${host}?`;
+  banner.classList.remove("hidden");
+  pendingRedirectTimer = setTimeout(() => {
+    if (pendingRedirectUrl === safe) {
+      blockRedirectDomain(domain);
+      hideRedirectPrompt();
+    }
+  }, 6000);
+}
+
+$("redirect-prompt-block")?.addEventListener("click", () => {
+  if (pendingRedirectUrl) blockRedirectDomain(redirectDomainForUrl(pendingRedirectUrl));
+  hideRedirectPrompt();
+});
+
+$("redirect-prompt-open")?.addEventListener("click", () => {
+  const target = pendingRedirectUrl;
+  hideRedirectPrompt();
+  if (!target) return;
+  unblockRedirectDomain(redirectDomainForUrl(target));
+  navigateWebBrowser(target);
+});
+
+// Intercept unexpected ad/redirect popups while inside a screening room or browser
 const nativeWindowOpen = window.open.bind(window);
 window.open = function (...args) {
   const inRoom = !$("room-view")?.classList.contains("hidden");
-  if (inRoom && shieldEnabled) {
-    shieldBlockedCount += 1;
-    updateShieldUi();
-    showToast("Blocked popup window");
+  const inBrowse = !$("lobby-browse-pane")?.classList.contains("hidden");
+  if ((inRoom || inBrowse) && shieldEnabled) {
+    const candidate = String(args[0] || "");
+    if (candidate && candidate !== "about:blank") {
+      requestExternalRedirect(candidate);
+    } else {
+      shieldBlockedCount += 1;
+      updateShieldUi();
+    }
     return null;
   }
   return nativeWindowOpen(...args);
@@ -1935,6 +2045,9 @@ document.querySelectorAll(".lobby-tab").forEach((btn) => {
 const webBrowserHistory = [];
 let webBrowserDetected = null;
 let explorerPageVideos = [];
+let explorerNetworkVideos = [];
+let detachExplorerNetworkObserver = null;
+let detachIframeRedirectGuard = null;
 
 function syncBrowserShieldUi() {
   const btn = $("browser-shield-btn");
@@ -2049,16 +2162,46 @@ function setBrowserDetectedMedia(parsed) {
 
 let explorerFilter = "ALL";
 
+function upsertNetworkExplorerVideo(entry) {
+  if (!entry?.url) return;
+  const idx = explorerNetworkVideos.findIndex((item) => item.url === entry.url);
+  if (idx >= 0) {
+    const prev = explorerNetworkVideos[idx];
+    if (prev.type === "VIDEO" && entry.type && entry.type !== "VIDEO") prev.type = entry.type;
+    if (!prev.contentType && entry.contentType) prev.contentType = entry.contentType;
+    if (prev.title === "Video" && entry.title && entry.title !== "Video") prev.title = entry.title;
+    return;
+  }
+  explorerNetworkVideos.push(entry);
+  updateExplorerCount();
+  if ($("video-explorer-dialog")?.open) renderVideoExplorer(false);
+}
+
+function resetNetworkExplorerObserver() {
+  if (detachExplorerNetworkObserver) {
+    detachExplorerNetworkObserver();
+    detachExplorerNetworkObserver = null;
+  }
+  if (detachIframeRedirectGuard) {
+    detachIframeRedirectGuard();
+    detachIframeRedirectGuard = null;
+  }
+  explorerNetworkVideos = [];
+}
+
 function explorerCandidates() {
   const candidates = [];
   if (webBrowserDetected) candidates.push(webBrowserDetected);
-  for (const video of explorerPageVideos) {
+  for (const video of [...explorerPageVideos, ...explorerNetworkVideos]) {
     const existing = candidates.find((item) => item.normalizedUrl === video.url);
     if (existing) {
       if (!existing.posterUrl && video.poster) existing.posterUrl = video.poster;
       if (!existing.width && video.width) existing.width = video.width;
       if (!existing.height && video.height) existing.height = video.height;
       if (!existing.duration && video.duration) existing.duration = video.duration;
+      if ((!existing.displayType || existing.displayType === "VIDEO") && video.type && video.type !== "VIDEO") {
+        existing.displayType = video.type;
+      }
       continue;
     }
     try {
@@ -2092,6 +2235,18 @@ function readAccessiblePageVideos() {
       const page = frame.contentDocument;
       if (page && page.URL !== "about:blank") {
         explorerPageVideos = explorePageMedia(page, frame.contentWindow);
+        if (frame.contentWindow) {
+          if (detachExplorerNetworkObserver) detachExplorerNetworkObserver();
+          detachExplorerNetworkObserver = attachNetworkMediaObserver(
+            frame.contentWindow,
+            upsertNetworkExplorerVideo
+          );
+          if (detachIframeRedirectGuard) detachIframeRedirectGuard();
+          detachIframeRedirectGuard = attachRedirectGuard(
+            frame.contentWindow,
+            requestExternalRedirect
+          );
+        }
       }
     } catch {
       // Cross-origin pages are not accessible to the web app.
@@ -2107,8 +2262,8 @@ function formatExplorerDuration(sec) {
   return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
 }
 
-function renderVideoExplorer() {
-  readAccessiblePageVideos();
+function renderVideoExplorer(refreshPage = true) {
+  if (refreshPage) readAccessiblePageVideos();
   const list = $("video-explorer-list");
   const description = $("video-explorer-description");
   if (!list) return;
@@ -2261,6 +2416,7 @@ function navigateWebBrowser(rawInput, pushHistory = true) {
   const target = resolveWebBrowserUrl(rawInput);
   if (!target) return;
   explorerPageVideos = [];
+  resetNetworkExplorerObserver();
   const input = $("browser-url-input");
   const empty = $("browser-empty");
   const frame = $("browser-frame");
@@ -2280,6 +2436,7 @@ function navigateWebBrowser(rawInput, pushHistory = true) {
     showErrorBox("browser-error", "Blocked known ad or redirect host by Clean Shield.");
     return;
   }
+  unblockRedirectDomain(registrableDomain(host));
 
   if (pushHistory && webBrowserHistory[webBrowserHistory.length - 1] !== target) {
     webBrowserHistory.push(target);

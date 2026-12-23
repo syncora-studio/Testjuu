@@ -313,8 +313,15 @@
               </div>
               <small class="syncora-search-note">Open a video link or use Video explorer to see videos available to this page. Some sites open in a separate tab.</small>
             </div>
-            <iframe id="browser-frame" class="browser-frame hidden" title="Syncora video browser" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+            <iframe id="browser-frame" class="browser-frame hidden" title="Syncora video browser" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
             <video id="browser-video-preview" class="browser-video-preview hidden" controls playsinline referrerpolicy="no-referrer"></video>
+            <div id="redirect-prompt-banner" class="redirect-prompt-banner hidden" role="alertdialog" aria-live="polite" aria-label="External redirect confirmation">
+              <span id="redirect-prompt-text" class="redirect-prompt-text">Open external site?</span>
+              <div class="redirect-prompt-actions">
+                <button id="redirect-prompt-block" class="btn-ghost btn-compact" type="button">Block</button>
+                <button id="redirect-prompt-open" class="btn-solid btn-compact" type="button">Open</button>
+              </div>
+            </div>
           </div>
           <div id="browser-error" class="error-box hidden"></div>
           <dialog id="video-explorer-dialog" class="video-explorer-dialog" aria-labelledby="video-explorer-heading">

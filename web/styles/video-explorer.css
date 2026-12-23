@@ -102,3 +102,35 @@
   .video-explorer-actions button { flex: 1; }
   .browser-detected-bar { flex-wrap: wrap; }
 }
+.redirect-prompt-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(520px, calc(100% - 24px));
+  padding: 8px 10px 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--bg-surface);
+  color: var(--ink);
+  box-shadow: 0 12px 32px #0008;
+}
+.redirect-prompt-banner.hidden { display: none; }
+.redirect-prompt-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.redirect-prompt-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}

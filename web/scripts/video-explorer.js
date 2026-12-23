@@ -249,3 +249,387 @@ export function collectPageVideos(document) {
   }
   return [...found.values()];
 }
+
+const MEDIA_MIME_RE = /^(?:video\/|application\/(?:vnd\.apple\.mpegurl|x-mpegurl|dash\+xml)|audio\/(?:x-)?mpegurl)/i;
+const SKIP_SNIFF_MIME_RE = /^(?:text\/html|image\/|font\/|text\/css|application\/javascript|text\/javascript)/i;
+const observedWindows = new WeakMap();
+
+export function isMediaContentType(contentType) {
+  const ct = String(contentType || "").split(";")[0].trim();
+  return Boolean(ct && MEDIA_MIME_RE.test(ct));
+}
+
+export function sniffManifestType(text) {
+  const head = String(text || "").slice(0, 160).replace(/^\uFEFF/, "").trim();
+  if (head.startsWith("#EXTM3U")) return "HLS";
+  if (head.includes("<MPD")) return "DASH";
+  return "";
+}
+
+function inferTypeFromMimeOrUrl(url, contentType = "", manifestType = "") {
+  if (manifestType) return manifestType;
+  const ct = String(contentType || "").toLowerCase();
+  if (ct.includes("mpegurl")) return "HLS";
+  if (ct.includes("dash+xml")) return "DASH";
+  if (ct.includes("video/webm")) return "WEBM";
+  if (ct.includes("video/mp4")) return "MP4";
+  return classifyMediaType(url);
+}
+
+function headFromArrayBuffer(buf) {
+  try {
+    const view = new Uint8Array(buf, 0, Math.min(buf.byteLength || 0, 160));
+    if (typeof TextDecoder === "function") {
+      return new TextDecoder("utf-8", { fatal: false }).decode(view);
+    }
+    let out = "";
+    for (let i = 0; i < view.length; i += 1) out += String.fromCharCode(view[i]);
+    return out;
+  } catch {
+    return "";
+  }
+}
+
+function buildNetworkEntry(win, rawUrl, source, contentType = "", manifestType = "") {
+  const baseURI = win?.location?.href || win?.document?.baseURI || "https://example.invalid/";
+  const url = resolveHttpUrl(rawUrl, baseURI);
+  if (!url || NON_MEDIA_PATH_RE.test(url) || NOISE_RE.test(url)) return null;
+  const type = inferTypeFromMimeOrUrl(url, contentType, manifestType);
+  const title = (
+    extractQueryMediaTitle(url) ||
+    String(win?.document?.title || "").trim() ||
+    "Video"
+  ).slice(0, 120);
+  return {
+    url,
+    title,
+    type,
+    poster: "",
+    width: 0,
+    height: 0,
+    duration: 0,
+    source,
+    contentType: String(contentType || "").split(";")[0].trim(),
+  };
+}
+
+/**
+ * Hooks fetch, XMLHttpRequest, and PerformanceObserver on an accessible
+ * same-origin window to capture background HLS/M3U8, DASH, MP4, and PHP streams.
+ * Returns a detach() cleanup function.
+ */
+export function attachNetworkMediaObserver(win, onMedia) {
+  if (!win || typeof onMedia !== "function") return () => {};
+  try {
+    // Trigger cross-origin security check before touching properties.
+    void win.location?.href;
+  } catch {
+    return () => {};
+  }
+
+  let state = observedWindows.get(win);
+  if (!state) {
+    const listeners = new Set();
+    const emit = (entry) => {
+      if (!entry) return;
+      for (const cb of listeners) {
+        try {
+          cb(entry);
+        } catch {
+          // Listener errors must never break host page requests.
+        }
+      }
+    };
+
+    const origFetch = typeof win.fetch === "function" ? win.fetch : null;
+    if (origFetch) {
+      win.fetch = function syncoraFetchWrapper(...args) {
+        let reqUrl = "";
+        try {
+          const r = args[0];
+          reqUrl = typeof r === "string" ? r : r?.url || "";
+          if (reqUrl && isStreamCandidateUrl(reqUrl)) {
+            emit(buildNetworkEntry(win, reqUrl, "FETCH"));
+          }
+        } catch {
+          // Ignore URL parse issues.
+        }
+        const promise = origFetch.apply(this, args);
+        try {
+          if (promise && typeof promise.then === "function") {
+            promise
+              .then((resp) => {
+                try {
+                  if (!resp) return;
+                  const u = resp.url || reqUrl || "";
+                  const ct = resp.headers?.get?.("content-type") || "";
+                  if (u && isMediaContentType(ct)) {
+                    emit(buildNetworkEntry(win, u, "FETCH", ct));
+                    return;
+                  }
+                  const mimeBase = ct.split(";")[0].trim();
+                  if (!u || (mimeBase && SKIP_SNIFF_MIME_RE.test(mimeBase))) return;
+                  const cl = Number.parseInt(resp.headers?.get?.("content-length") || "0", 10) || 0;
+                  if ((cl === 0 || cl < 500000) && typeof resp.clone === "function") {
+                    resp
+                      .clone()
+                      .text()
+                      .then((txt) => {
+                        const manifestType = sniffManifestType(txt);
+                        if (manifestType) {
+                          emit(buildNetworkEntry(win, u, "FETCH", ct, manifestType));
+                        } else if (isStreamCandidateUrl(u)) {
+                          emit(buildNetworkEntry(win, u, "FETCH", ct));
+                        }
+                      })
+                      .catch(() => {});
+                  } else if (isStreamCandidateUrl(u)) {
+                    emit(buildNetworkEntry(win, u, "FETCH", ct));
+                  }
+                } catch {
+                  // Ignore response inspection errors.
+                }
+              })
+              .catch(() => {});
+          }
+        } catch {
+          // Ignore promise wrap errors.
+        }
+        return promise;
+      };
+    }
+
+    const xhrProto = win.XMLHttpRequest?.prototype || null;
+    const origOpen = typeof xhrProto?.open === "function" ? xhrProto.open : null;
+    const origSend = typeof xhrProto?.send === "function" ? xhrProto.send : null;
+    if (xhrProto && origOpen && origSend) {
+      xhrProto.open = function syncoraXhrOpen(method, url, ...rest) {
+        try {
+          this.__syncoraUrl = url ? String(url) : "";
+          if (this.__syncoraUrl && isStreamCandidateUrl(this.__syncoraUrl)) {
+            emit(buildNetworkEntry(win, this.__syncoraUrl, "XHR"));
+          }
+        } catch {
+          // Ignore URL errors.
+        }
+        return origOpen.call(this, method, url, ...rest);
+      };
+      xhrProto.send = function syncoraXhrSend(...args) {
+        const xhr = this;
+        try {
+          if (typeof xhr.addEventListener === "function") {
+            xhr.addEventListener("load", () => {
+              try {
+                const u = xhr.responseURL || xhr.__syncoraUrl || "";
+                if (!u) return;
+                const ct = typeof xhr.getResponseHeader === "function"
+                  ? xhr.getResponseHeader("content-type") || ""
+                  : "";
+                if (isMediaContentType(ct)) {
+                  emit(buildNetworkEntry(win, u, "XHR", ct));
+                  return;
+                }
+                let head = "";
+                if ((!xhr.responseType || xhr.responseType === "text") && typeof xhr.responseText === "string") {
+                  head = xhr.responseText;
+                } else if (xhr.responseType === "arraybuffer" && xhr.response) {
+                  head = headFromArrayBuffer(xhr.response);
+                }
+                const manifestType = sniffManifestType(head);
+                if (manifestType) {
+                  emit(buildNetworkEntry(win, u, "XHR", ct, manifestType));
+                } else if (isStreamCandidateUrl(u) && !ct.toLowerCase().includes("text/html")) {
+                  emit(buildNetworkEntry(win, u, "XHR", ct));
+                }
+              } catch {
+                // Ignore XHR inspection errors.
+              }
+            });
+          }
+        } catch {
+          // Ignore listener attachment errors.
+        }
+        return origSend.apply(this, args);
+      };
+    }
+
+    let perfObserver = null;
+    try {
+      if (typeof win.PerformanceObserver === "function") {
+        perfObserver = new win.PerformanceObserver((list) => {
+          const entries = list?.getEntries?.() || [];
+          for (const entry of entries) {
+            const name = entry?.name || "";
+            if (name && isStreamCandidateUrl(name)) {
+              emit(buildNetworkEntry(win, name, "NET"));
+            }
+          }
+        });
+        try {
+          perfObserver.observe({ type: "resource", buffered: true });
+        } catch {
+          perfObserver.observe({ entryTypes: ["resource"] });
+        }
+      }
+    } catch {
+      perfObserver = null;
+    }
+
+    state = {
+      listeners,
+      restore() {
+        if (origFetch) win.fetch = origFetch;
+        if (xhrProto && origOpen) xhrProto.open = origOpen;
+        if (xhrProto && origSend) xhrProto.send = origSend;
+        if (perfObserver) {
+          try {
+            perfObserver.disconnect();
+          } catch {
+            // Ignore disconnect errors.
+          }
+        }
+        observedWindows.delete(win);
+      },
+    };
+    observedWindows.set(win, state);
+  }
+
+  state.listeners.add(onMedia);
+  return () => {
+    state.listeners.delete(onMedia);
+    if (state.listeners.size === 0) state.restore();
+  };
+}
+
+const MULTIPART_TLDS = new Set([
+  "co.uk", "org.uk", "ac.uk", "com.au", "net.au", "com.br", "co.jp", "co.in", "com.sa", "com.eg",
+]);
+const redirectGuardedWindows = new WeakMap();
+
+export function registrableDomain(rawHost) {
+  const host = String(rawHost || "").trim().toLowerCase().replace(/^\.+|\.+$/g, "");
+  if (!host) return "";
+  const parts = host.split(".").filter(Boolean);
+  if (parts.length <= 2) return host;
+  const tail2 = `${parts[parts.length - 2]}.${parts[parts.length - 1]}`;
+  if (MULTIPART_TLDS.has(tail2) && parts.length >= 3) {
+    return `${parts[parts.length - 3]}.${tail2}`;
+  }
+  return tail2;
+}
+
+/**
+ * Prevents same-origin iframe pages from hijacking navigation via window.open
+ * or target="_blank" external links. Returns a detach() cleanup function.
+ */
+export function attachRedirectGuard(win, onRedirectBlocked) {
+  if (!win || typeof onRedirectBlocked !== "function") return () => {};
+  try {
+    void win.location?.href;
+  } catch {
+    return () => {};
+  }
+
+  let state = redirectGuardedWindows.get(win);
+  if (!state) {
+    const listeners = new Set();
+    const notify = (url) => {
+      for (const cb of listeners) {
+        try {
+          cb(String(url || ""));
+        } catch {
+          // Never throw into host page.
+        }
+      }
+    };
+    const isSameSite = (rawUrl) => {
+      try {
+        const base = win.location?.href || win.document?.baseURI || "";
+        const cur = new URL(base);
+        const dst = new URL(String(rawUrl || ""), base);
+        return registrableDomain(cur.hostname) === registrableDomain(dst.hostname);
+      } catch {
+        return false;
+      }
+    };
+
+    const origOpen = typeof win.open === "function" ? win.open : null;
+    if (origOpen) {
+      win.open = function syncoraGuardedOpen(url) {
+        const target = String(url || "");
+        if (!target || target === "about:blank" || !isSameSite(target)) {
+          notify(target);
+          return null;
+        }
+        try {
+          if (win.location) win.location.href = new URL(target, win.location.href).href;
+        } catch {
+          notify(target);
+        }
+        return win;
+      };
+    }
+
+    const anchorProto = win.HTMLAnchorElement?.prototype || null;
+    const origAnchorClick = typeof anchorProto?.click === "function" ? anchorProto.click : null;
+    if (anchorProto && origAnchorClick) {
+      anchorProto.click = function syncoraGuardedAnchorClick(...args) {
+        try {
+          const href = this.getAttribute?.("href") || this.href || "";
+          const targetAttr = String(this.getAttribute?.("target") || "").toLowerCase();
+          if (href && targetAttr === "_blank" && !isSameSite(href)) {
+            notify(href);
+            return;
+          }
+        } catch {
+          // Ignore malformed links.
+        }
+        return origAnchorClick.apply(this, args);
+      };
+    }
+
+    const onClickCapture = (event) => {
+      try {
+        const anchor = event?.target?.closest?.("a[href]");
+        if (!anchor) return;
+        const href = anchor.getAttribute?.("href") || anchor.href || "";
+        const targetAttr = String(anchor.getAttribute?.("target") || "").toLowerCase();
+        if (!href || href.startsWith("#") || href.startsWith("javascript:")) return;
+        if (targetAttr === "_blank" && !isSameSite(href)) {
+          event.preventDefault?.();
+          event.stopPropagation?.();
+          event.stopImmediatePropagation?.();
+          notify(href);
+        }
+      } catch {
+        // Ignore click guard errors.
+      }
+    };
+    try {
+      win.document?.addEventListener?.("click", onClickCapture, true);
+    } catch {
+      // Ignore restricted documents.
+    }
+
+    state = {
+      listeners,
+      restore() {
+        if (origOpen) win.open = origOpen;
+        if (anchorProto && origAnchorClick) anchorProto.click = origAnchorClick;
+        try {
+          win.document?.removeEventListener?.("click", onClickCapture, true);
+        } catch {
+          // Ignore cleanup errors.
+        }
+        redirectGuardedWindows.delete(win);
+      },
+    };
+    redirectGuardedWindows.set(win, state);
+  }
+
+  state.listeners.add(onRedirectBlocked);
+  return () => {
+    state.listeners.delete(onRedirectBlocked);
+    if (state.listeners.size === 0) state.restore();
+  };
+}

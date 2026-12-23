@@ -95,3 +95,202 @@ test("explorePageMedia detects get_video.php MP4, HLS playlists, metadata, scrip
     ]
   );
 });
+
+test("attachNetworkMediaObserver intercepts fetch, XHR (text + arraybuffer), and cleans up hooks", async () => {
+  const {
+    attachNetworkMediaObserver,
+    isMediaContentType,
+    sniffManifestType,
+  } = await import("../scripts/video-explorer.js");
+
+  assert.equal(isMediaContentType("video/mp4; codecs=avc1"), true);
+  assert.equal(isMediaContentType("application/vnd.apple.mpegurl"), true);
+  assert.equal(isMediaContentType("application/dash+xml"), true);
+  assert.equal(isMediaContentType("text/html; charset=utf-8"), false);
+  assert.equal(sniffManifestType("\uFEFF#EXTM3U\n#EXT-X-VERSION:3"), "HLS");
+  assert.equal(sniffManifestType("<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\">"), "DASH");
+  assert.equal(sniffManifestType("<html><body>nope</body></html>"), "");
+
+  const fetchResponseMap = new Map([
+    [
+      "https://stream.example.org/api/playlist?id=9",
+      {
+        url: "https://stream.example.org/api/playlist?id=9",
+        headers: { get: (k) => (k.toLowerCase() === "content-type" ? "text/plain" : "120") },
+        clone() {
+          return {
+            text: async () => "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1200000\nchunk.m3u8",
+          };
+        },
+      },
+    ],
+    [
+      "https://stream.example.org/download?id=42",
+      {
+        url: "https://stream.example.org/download?id=42",
+        headers: { get: (k) => (k.toLowerCase() === "content-type" ? "video/mp4" : "0") },
+      },
+    ],
+  ]);
+
+  const origFetch = async (url) => fetchResponseMap.get(url);
+
+  class FakeXHR {
+    constructor() {
+      this._listeners = {};
+      this.responseType = "";
+      this.responseText = "";
+      this.response = null;
+      this.responseURL = "";
+      this._ct = "";
+    }
+    addEventListener(evt, fn) {
+      this._listeners[evt] = this._listeners[evt] || [];
+      this._listeners[evt].push(fn);
+    }
+    getResponseHeader(name) {
+      return name.toLowerCase() === "content-type" ? this._ct : null;
+    }
+    open(_method, url) {
+      this.responseURL = url;
+    }
+    send() {
+      for (const fn of this._listeners.load || []) fn();
+    }
+  }
+
+  let perfCallback = null;
+  let perfDisconnected = false;
+  class FakePerformanceObserver {
+    constructor(cb) {
+      perfCallback = cb;
+    }
+    observe() {}
+    disconnect() {
+      perfDisconnected = true;
+    }
+  }
+
+  const fakeWin = {
+    location: { href: "https://stream.example.org/watch/ep1" },
+    document: { baseURI: "https://stream.example.org/watch/ep1", title: "Episode 1" },
+    fetch: origFetch,
+    XMLHttpRequest: FakeXHR,
+    PerformanceObserver: FakePerformanceObserver,
+  };
+
+  const captured = [];
+  const detach = attachNetworkMediaObserver(fakeWin, (entry) => captured.push(entry));
+
+  // Trigger fetch HLS manifest sniff + fetch video/mp4 MIME detection
+  await fakeWin.fetch("https://stream.example.org/api/playlist?id=9");
+  await fakeWin.fetch("https://stream.example.org/download?id=42");
+  await new Promise((r) => setTimeout(r, 15));
+
+  // Trigger XHR arraybuffer DASH manifest sniff
+  const xhrDash = new fakeWin.XMLHttpRequest();
+  xhrDash.responseType = "arraybuffer";
+  xhrDash.response = new TextEncoder().encode("<MPD type=\"static\"></MPD>").buffer;
+  xhrDash._ct = "application/octet-stream";
+  xhrDash.open("GET", "https://stream.example.org/api/manifest?ep=1");
+  xhrDash.send();
+
+  // Trigger PerformanceObserver entry for PHP MP4 endpoint
+  perfCallback?.({
+    getEntries: () => [{ name: "https://www.ccdko80.com/get_video.php?videos=c11/EP1.mp4" }],
+  });
+
+  const byUrl = new Map(captured.map((item) => [item.url, item]));
+  assert.equal(byUrl.get("https://stream.example.org/api/playlist?id=9")?.type, "HLS");
+  assert.equal(byUrl.get("https://stream.example.org/api/playlist?id=9")?.source, "FETCH");
+  assert.equal(byUrl.get("https://stream.example.org/download?id=42")?.type, "MP4");
+  assert.equal(byUrl.get("https://stream.example.org/download?id=42")?.source, "FETCH");
+  assert.equal(byUrl.get("https://stream.example.org/api/manifest?ep=1")?.type, "DASH");
+  assert.equal(byUrl.get("https://stream.example.org/api/manifest?ep=1")?.source, "XHR");
+  assert.equal(byUrl.get("https://www.ccdko80.com/get_video.php?videos=c11/EP1.mp4")?.type, "MP4");
+  assert.equal(byUrl.get("https://www.ccdko80.com/get_video.php?videos=c11/EP1.mp4")?.source, "NET");
+
+  // Detach restores original hooks and disconnects PerformanceObserver
+  detach();
+  assert.equal(fakeWin.fetch, origFetch);
+  assert.equal(perfDisconnected, true);
+});
+
+test("attachRedirectGuard blocks external window.open and target=_blank redirects and restores hooks", async () => {
+  const { attachRedirectGuard, registrableDomain } = await import("../scripts/video-explorer.js");
+
+  assert.equal(registrableDomain("sub.example.com"), "example.com");
+  assert.equal(registrableDomain("cdn.player.co.uk"), "player.co.uk");
+
+  let clickHandler = null;
+  const origOpen = () => "should-not-run";
+  let anchorClicks = 0;
+  class FakeAnchor {
+    click() {
+      anchorClicks += 1;
+    }
+  }
+
+  const fakeWin = {
+    location: { href: "https://watch.example.com/movie/1" },
+    open: origOpen,
+    HTMLAnchorElement: FakeAnchor,
+    document: {
+      baseURI: "https://watch.example.com/movie/1",
+      addEventListener(evt, fn) {
+        if (evt === "click") clickHandler = fn;
+      },
+      removeEventListener(evt, fn) {
+        if (evt === "click" && clickHandler === fn) clickHandler = null;
+      },
+    },
+  };
+
+  const blocked = [];
+  const detach = attachRedirectGuard(fakeWin, (url) => blocked.push(url));
+
+  // External popup via window.open is blocked and reported
+  assert.equal(fakeWin.open("https://ads.badsite.xyz/pop"), null);
+  assert.deepEqual(blocked, ["https://ads.badsite.xyz/pop"]);
+
+  // External target="_blank" click event is cancelled and reported
+  let prevented = false;
+  clickHandler?.({
+    target: {
+      closest: () => ({
+        getAttribute: (k) => (k === "href" ? "https://other.site.net/offer" : k === "target" ? "_blank" : null),
+      }),
+    },
+    preventDefault() { prevented = true; },
+    stopPropagation() {},
+    stopImmediatePropagation() {},
+  });
+  assert.equal(prevented, true);
+  assert.equal(blocked[1], "https://other.site.net/offer");
+
+  // Same-site target="_blank" link is NOT blocked
+  let sameSitePrevented = false;
+  clickHandler?.({
+    target: {
+      closest: () => ({
+        getAttribute: (k) => (k === "href" ? "https://cdn.example.com/ep2" : k === "target" ? "_blank" : null),
+      }),
+    },
+    preventDefault() { sameSitePrevented = true; },
+    stopPropagation() {},
+    stopImmediatePropagation() {},
+  });
+  assert.equal(sameSitePrevented, false);
+
+  // Programmatic anchor.click() to external target="_blank" is blocked
+  const externalAnchor = new FakeAnchor();
+  externalAnchor.getAttribute = (k) => (k === "href" ? "https://popup.example.org/x" : k === "target" ? "_blank" : null);
+  externalAnchor.click();
+  assert.equal(anchorClicks, 0);
+  assert.equal(blocked[2], "https://popup.example.org/x");
+
+  // Cleanup restores original open & removes click listener
+  detach();
+  assert.equal(fakeWin.open, origOpen);
+  assert.equal(clickHandler, null);
+});

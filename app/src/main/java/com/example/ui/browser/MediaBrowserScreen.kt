@@ -162,6 +162,57 @@ fun MediaBrowserScreen(
     var copiedStreamUrl by remember { mutableStateOf<String?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
+    val prefs = remember(context) {
+        context.getSharedPreferences("syncora_browser_prefs", android.content.Context.MODE_PRIVATE)
+    }
+    val blockedExternalDomains = remember {
+        mutableStateListOf<String>().apply {
+            prefs.getStringSet("blocked_redirect_domains", emptySet())
+                ?.map { it.lowercase(Locale.ROOT) }
+                ?.filter { it.isNotBlank() }
+                ?.let { addAll(it) }
+        }
+    }
+    val blockedDomainsRef = remember { AtomicReference(blockedExternalDomains.toSet()) }
+    val blockDomainPermanently: (String) -> Unit = { rawDomain ->
+        val domain = rawDomain.lowercase(Locale.ROOT).trim()
+        if (domain.isNotBlank() && domain !in blockedExternalDomains) {
+            blockedExternalDomains.add(domain)
+            val snapshot = blockedExternalDomains.toSet()
+            blockedDomainsRef.set(snapshot)
+            prefs.edit().putStringSet("blocked_redirect_domains", snapshot).apply()
+        }
+    }
+    val unblockDomain: (String) -> Unit = { rawDomain ->
+        val domain = rawDomain.lowercase(Locale.ROOT).trim()
+        if (domain.isNotBlank() && blockedExternalDomains.remove(domain)) {
+            val snapshot = blockedExternalDomains.toSet()
+            blockedDomainsRef.set(snapshot)
+            prefs.edit().putStringSet("blocked_redirect_domains", snapshot).apply()
+        }
+    }
+    val domainForUrl: (String) -> String = { rawUrl ->
+        MediaUrlParser.registrableDomain(runCatching { rawUrl.toUri().host.orEmpty() }.getOrDefault(""))
+            .lowercase(Locale.ROOT)
+    }
+    val isDomainSilentlyBlocked: (String) -> Boolean = { rawUrl ->
+        val d = domainForUrl(rawUrl)
+        d.isNotBlank() && d in blockedExternalDomains
+    }
+    val handleExternalRedirect: (String) -> Unit = { targetUrl ->
+        blockedRedirectsCount += 1
+        val host = runCatching { targetUrl.toUri().host.orEmpty() }.getOrDefault("")
+        val query = runCatching { targetUrl.toUri().encodedPath.orEmpty() + "?" + targetUrl.toUri().encodedQuery.orEmpty() }.getOrDefault("")
+        val isHardBlocked = !targetUrl.startsWith("http", ignoreCase = true) ||
+            MediaUrlParser.isRedirectTrapUrl(targetUrl) ||
+            MediaUrlParser.isBlockedAdRequest(host, query) ||
+            isDomainSilentlyBlocked(targetUrl)
+        // Silently close/drop blocked domains & traps without asking; only prompt once for unknown domains
+        if (!isHardBlocked && blockedRedirectBanner == null) {
+            blockedRedirectBanner = targetUrl
+        }
+    }
+
     val currentUrlRef = remember { AtomicReference(GOOGLE_HOME_URL) }
     val currentTitleRef = remember { AtomicReference("Syncora Search") }
 
@@ -171,10 +222,12 @@ fun MediaBrowserScreen(
     var fullscreenView by remember { mutableStateOf<View?>(null) }
     var fullscreenCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
 
-    // Auto-hide blocked redirect toast after 4s
+    // If user ignores the redirect prompt for 6s, auto-block that domain silently for future attempts
     LaunchedEffect(blockedRedirectBanner) {
-        if (blockedRedirectBanner != null) {
-            delay(4000L)
+        val pendingUrl = blockedRedirectBanner ?: return@LaunchedEffect
+        delay(6000L)
+        if (blockedRedirectBanner == pendingUrl) {
+            blockDomainPermanently(domainForUrl(pendingUrl))
             blockedRedirectBanner = null
         }
     }
@@ -378,9 +431,9 @@ fun MediaBrowserScreen(
             showStartPage = false
             addressText = target
             currentUrl = target
-            allowedExternalDomain = MediaUrlParser.registrableDomain(
-                runCatching { target.toUri().host.orEmpty() }.getOrDefault("")
-            )
+            val targetDomain = domainForUrl(target)
+            unblockDomain(targetDomain)
+            allowedExternalDomain = targetDomain
             if (target.startsWith("http", ignoreCase = true) && !target.contains("google.com/search")) {
                 recentUrls.remove(target)
                 recentUrls.add(0, target)
@@ -724,13 +777,19 @@ fun MediaBrowserScreen(
                                     }
 
                                     @JavascriptInterface
+                                    fun isDomainBlocked(url: String?): Boolean {
+                                        val safe = url.orEmpty().trim()
+                                        if (safe.isEmpty()) return false
+                                        val d = MediaUrlParser.registrableDomain(
+                                            runCatching { safe.toUri().host.orEmpty() }.getOrDefault("")
+                                        ).lowercase(Locale.ROOT)
+                                        return d.isNotBlank() && d in blockedDomainsRef.get()
+                                    }
+
+                                    @JavascriptInterface
                                     fun onRedirectBlocked(url: String?) {
                                         post {
-                                            blockedRedirectsCount += 1
-                                            val safe = url.orEmpty().trim()
-                                            if (safe.startsWith("http", true) && !MediaUrlParser.isRedirectTrapUrl(safe)) {
-                                                blockedRedirectBanner = safe
-                                            }
+                                            handleExternalRedirect(url.orEmpty().trim())
                                         }
                                     }
                                 },
@@ -808,16 +867,14 @@ fun MediaBrowserScreen(
                                                 val targetHost = req?.url?.host.orEmpty()
                                                 val targetDomain = MediaUrlParser.registrableDomain(targetHost)
                                                 val blocked = MediaUrlParser.isRedirectTrapUrl(targetUrl) ||
-                                                    MediaUrlParser.isBlockedAdRequest(targetHost, req?.url?.encodedQuery.orEmpty())
+                                                    MediaUrlParser.isBlockedAdRequest(targetHost, req?.url?.encodedQuery.orEmpty()) ||
+                                                    isDomainSilentlyBlocked(targetUrl)
                                                 if (blocked) {
                                                     view?.post { blockedRedirectsCount += 1 }
                                                 } else if (targetDomain == pageBaseDomain || MediaUrlParser.isKnownVideoEmbedUrl(targetUrl)) {
                                                     view?.loadUrl(targetUrl)
                                                 } else {
-                                                    view?.post {
-                                                        blockedRedirectsCount += 1
-                                                        blockedRedirectBanner = targetUrl
-                                                    }
+                                                    view?.post { handleExternalRedirect(targetUrl) }
                                                 }
                                                 destroy()
                                                 return true
@@ -872,10 +929,7 @@ fun MediaBrowserScreen(
                                             !isUserApproved &&
                                             !isKnownMedia
                                         ) {
-                                            view?.post {
-                                                blockedRedirectsCount += 1
-                                                blockedRedirectBanner = targetStr
-                                            }
+                                            view?.post { handleExternalRedirect(targetStr) }
                                             return true
                                         }
                                     }
@@ -1016,7 +1070,7 @@ fun MediaBrowserScreen(
                     )
                 }
 
-                // Subtle blocked-redirect toast with optional Allow
+                // Redirect permission prompt: Open once, Block permanently, or ignore (auto-blocks after 6s)
                 val blockedTarget = blockedRedirectBanner
                 androidx.compose.animation.AnimatedVisibility(
                     visible = blockedTarget != null && !showStartPage && fullscreenView == null,
@@ -1029,38 +1083,53 @@ fun MediaBrowserScreen(
                     if (blockedTarget != null) {
                         val blockedHost = runCatching { blockedTarget.toUri().host.orEmpty() }.getOrDefault("site")
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f),
-                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.98f),
+                            shape = RoundedCornerShape(18.dp),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            tonalElevation = 4.dp
+                            tonalElevation = 6.dp
                         ) {
                             Row(
-                                modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+                                modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Shield,
                                     contentDescription = null,
                                     tint = DiscordGreen,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "Blocked redirect · $blockedHost",
+                                    text = "Open $blockedHost?",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .padding(horizontal = 4.dp)
                                 )
                                 TextButton(
                                     onClick = {
+                                        blockDomainPermanently(domainForUrl(blockedTarget))
+                                        blockedRedirectBanner = null
+                                    },
+                                    modifier = Modifier.testTag("redirect_block_button")
+                                ) {
+                                    Text("Block")
+                                }
+                                TextButton(
+                                    onClick = {
                                         val allowUrl = blockedTarget
+                                        val domain = domainForUrl(allowUrl)
+                                        unblockDomain(domain)
+                                        allowedExternalDomain = domain
                                         blockedRedirectBanner = null
                                         navigateTo(allowUrl)
-                                    }
+                                    },
+                                    modifier = Modifier.testTag("redirect_open_button")
                                 ) {
-                                    Text("Allow")
+                                    Text("Open")
                                 }
                             }
                         }
