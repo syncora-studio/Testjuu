@@ -46,6 +46,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Home
@@ -108,6 +109,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.example.R
@@ -117,6 +119,7 @@ import com.example.data.MediaUrlParser
 import com.example.data.ParsedMedia
 import com.example.ui.components.tvFocusHalo
 import com.example.ui.theme.DiscordGreen
+import com.example.ui.theme.DriftAmber
 import com.example.ui.theme.MonoMicroLabel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -158,9 +161,11 @@ fun MediaBrowserScreen(
     var blockedRedirectBanner by remember { mutableStateOf<String?>(null) }
     var allowedExternalDomain by remember { mutableStateOf("") }
     var showStreamsSheet by remember { mutableStateOf(false) }
+    var showLogSheet by remember { mutableStateOf(false) }
     var streamFilter by remember { mutableStateOf("ALL") }
     var copiedStreamUrl by remember { mutableStateOf<String?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    val diagEntries by BrowserDiagnosticLog.entries.collectAsStateWithLifecycle()
 
     val prefs = remember(context) {
         context.getSharedPreferences("syncora_browser_prefs", android.content.Context.MODE_PRIVATE)
@@ -203,10 +208,25 @@ fun MediaBrowserScreen(
         blockedRedirectsCount += 1
         val host = runCatching { targetUrl.toUri().host.orEmpty() }.getOrDefault("")
         val query = runCatching { targetUrl.toUri().encodedPath.orEmpty() + "?" + targetUrl.toUri().encodedQuery.orEmpty() }.getOrDefault("")
+        val alreadyBlocked = isDomainSilentlyBlocked(targetUrl)
+        val isTrap = MediaUrlParser.isRedirectTrapUrl(targetUrl)
+        val isAdReq = MediaUrlParser.isBlockedAdRequest(host, query)
         val isHardBlocked = !targetUrl.startsWith("http", ignoreCase = true) ||
-            MediaUrlParser.isRedirectTrapUrl(targetUrl) ||
-            MediaUrlParser.isBlockedAdRequest(host, query) ||
-            isDomainSilentlyBlocked(targetUrl)
+            isTrap || isAdReq || alreadyBlocked
+        val reason = when {
+            !targetUrl.startsWith("http", ignoreCase = true) -> "non-http-scheme"
+            alreadyBlocked -> "domain-blocked"
+            isTrap -> "redirect-trap"
+            isAdReq -> "ad-pattern"
+            else -> "prompt-user"
+        }
+        BrowserDiagnosticLog.record(
+            DiagCategory.SHIELD,
+            if (isHardBlocked) DiagLevel.INFO else DiagLevel.WARN,
+            "Redirect intercepted ($reason)",
+            url = targetUrl,
+            detail = "host=$host"
+        )
         // Silently close/drop blocked domains & traps without asking; only prompt once for unknown domains
         if (!isHardBlocked && blockedRedirectBanner == null) {
             blockedRedirectBanner = targetUrl
@@ -237,8 +257,14 @@ fun MediaBrowserScreen(
             copiedStreamUrl = null
         }
     }
-    LaunchedEffect(currentUrl) { currentUrlRef.set(currentUrl) }
-    LaunchedEffect(currentPageTitle) { currentTitleRef.set(currentPageTitle) }
+    LaunchedEffect(currentUrl) {
+        currentUrlRef.set(currentUrl)
+        BrowserDiagnosticLog.lastPageUrl = currentUrl
+    }
+    LaunchedEffect(currentPageTitle) {
+        currentTitleRef.set(currentPageTitle)
+        BrowserDiagnosticLog.lastPageTitle = currentPageTitle
+    }
 
     val setImmersiveBars: (Boolean) -> Unit = { immersive ->
         val window = context.findActivity()?.window
@@ -272,20 +298,53 @@ fun MediaBrowserScreen(
     ) -> Unit = { rawUrl, title, sourceTag, posterUrl, width, height, durationSec, contentLengthBytes ->
         val cleanUrl = rawUrl.trim()
         val isProbeConfirmed = sourceTag in setOf("DEEP", "HLS", "DASH", "WEBM") && contentLengthBytes > 0L
-        if (cleanUrl.startsWith("http", ignoreCase = true) && (isProbeConfirmed || !MediaUrlParser.isVideoNoiseOrAd(cleanUrl))) {
+        if (!cleanUrl.startsWith("http", ignoreCase = true)) {
+            BrowserDiagnosticLog.record(
+                DiagCategory.REJECT,
+                DiagLevel.INFO,
+                "Ignored non-HTTP media ($sourceTag)",
+                url = cleanUrl
+            )
+        } else if (!isProbeConfirmed && MediaUrlParser.isVideoNoiseOrAd(cleanUrl)) {
+            BrowserDiagnosticLog.record(
+                DiagCategory.REJECT,
+                DiagLevel.INFO,
+                "Filtered noise/ad candidate ($sourceTag)",
+                url = cleanUrl
+            )
+        } else {
             val isExplicitMediaTag = sourceTag in setOf("MP4", "HLS", "DASH", "WEBM", "VIDEO", "DEEP", "EMBED")
             val parsed = MediaUrlParser.detectSupportedPageMedia(cleanUrl, title)
                 ?: if (MediaUrlParser.isDirectVideoStreamUrl(cleanUrl) ||
                     MediaUrlParser.isKnownVideoEmbedUrl(cleanUrl) ||
                     isExplicitMediaTag
                 ) {
-                    MediaUrlParser.parse(cleanUrl, title).getOrNull()?.let { base ->
+                    MediaUrlParser.parse(cleanUrl, title).onFailure { err ->
+                        BrowserDiagnosticLog.record(
+                            DiagCategory.REJECT,
+                            DiagLevel.WARN,
+                            "Parse failed ($sourceTag): ${err.message}",
+                            url = cleanUrl
+                        )
+                    }.getOrNull()?.let { base ->
                         if (sourceTag == "HLS" && base.type != MediaSourceType.HLS) {
                             base.copy(type = MediaSourceType.HLS)
                         } else base
                     }
-                } else null
+                } else {
+                    BrowserDiagnosticLog.record(
+                        DiagCategory.REJECT,
+                        DiagLevel.INFO,
+                        "Not recognized as stream ($sourceTag)",
+                        url = cleanUrl
+                    )
+                    null
+                }
             if (parsed != null) {
+                val pageRef = currentUrlRef.get()
+                if (pageRef.startsWith("http", ignoreCase = true) && BrowserDiagnosticLog.getReferer(parsed.normalizedUrl).isNullOrBlank()) {
+                    BrowserDiagnosticLog.recordReferer(parsed.normalizedUrl, pageRef)
+                }
                 val safePoster = posterUrl.trim().takeIf { it.startsWith("http", ignoreCase = true) }.orEmpty()
                 val host = runCatching { parsed.normalizedUrl.toUri().host.orEmpty().removePrefix("www.") }.getOrDefault("")
                 val quality = when {
@@ -311,6 +370,7 @@ fun MediaBrowserScreen(
                 }
                 val newScore = baseScore + sizeBonus + resBonus
                 val existingIdx = detectedStreams.indexOfFirst { it.media.normalizedUrl == parsed.normalizedUrl }
+                val isEmbedPage = MediaUrlParser.isKnownVideoEmbedUrl(parsed.normalizedUrl)
                 if (existingIdx < 0) {
                     detectedStreams.add(
                         DetectedStream(
@@ -325,6 +385,13 @@ fun MediaBrowserScreen(
                             durationSec = durationSec.coerceAtLeast(0),
                             contentLengthBytes = contentLengthBytes.coerceAtLeast(0L)
                         )
+                    )
+                    BrowserDiagnosticLog.record(
+                        DiagCategory.DETECT,
+                        if (isEmbedPage) DiagLevel.WARN else DiagLevel.OK,
+                        "Added [$sourceTag/$quality] score=$newScore${if (isEmbedPage) " (EMBED HTML)" else ""}",
+                        url = parsed.normalizedUrl,
+                        detail = "type=${parsed.type} host=$host bytes=$contentLengthBytes res=${width}x${height} dur=${durationSec}s"
                     )
                 } else {
                     val prev = detectedStreams[existingIdx]
@@ -420,6 +487,31 @@ fun MediaBrowserScreen(
                             val obj = arr.optJSONObject(i) ?: continue
                             ingestExplorerObject(obj)
                         }
+                        BrowserDiagnosticLog.record(
+                            DiagCategory.DETECT,
+                            DiagLevel.INFO,
+                            "Force scan returned ${arr.length()} JS item(s)",
+                            url = currentUrlRef.get()
+                        )
+                    }
+                }
+            }
+        }
+        webViewRef?.evaluateJavascript("if(typeof window.__syncoraExploreStats==='function')window.__syncoraExploreStats();") { rawStats ->
+            val trimmed = rawStats?.trim().orEmpty()
+            if (trimmed.isNotEmpty() && trimmed != "null") {
+                runCatching {
+                    val decoded = if (trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
+                        org.json.JSONTokener(trimmed).nextValue() as? String
+                    } else trimmed
+                    if (!decoded.isNullOrBlank()) {
+                        BrowserDiagnosticLog.record(
+                            DiagCategory.PAGE,
+                            DiagLevel.INFO,
+                            "DOM scan stats",
+                            url = currentUrlRef.get(),
+                            detail = decoded
+                        )
                     }
                 }
             }
@@ -732,6 +824,7 @@ fun MediaBrowserScreen(
 
                             val webViewInstance = this
                             val cleanUa = settings.userAgentString.orEmpty()
+                            BrowserDiagnosticLog.lastUserAgent = cleanUa
                             CookieManager.getInstance().apply {
                                 setAcceptCookie(true)
                                 setAcceptThirdPartyCookies(webViewInstance, true)
@@ -1018,6 +1111,12 @@ fun MediaBrowserScreen(
                                     if (safeUrl.startsWith("http", true)) {
                                         currentUrl = safeUrl
                                         addressText = safeUrl
+                                        BrowserDiagnosticLog.record(
+                                            DiagCategory.PAGE,
+                                            DiagLevel.INFO,
+                                            "Page started",
+                                            url = safeUrl
+                                        )
                                         resetStreamsForNewPage(safeUrl, currentPageTitle, false)
                                     }
                                     canGoBack = view?.canGoBack() == true
@@ -1049,6 +1148,13 @@ fun MediaBrowserScreen(
                                     val title = view?.title.orEmpty()
                                     if (title.isNotBlank()) currentPageTitle = title
                                     if (safeUrl.startsWith("http", true)) {
+                                        BrowserDiagnosticLog.record(
+                                            DiagCategory.PAGE,
+                                            DiagLevel.OK,
+                                            "Page finished",
+                                            url = safeUrl,
+                                            detail = "title=${title.take(100)} streams=${detectedStreams.size}"
+                                        )
                                         val direct = MediaUrlParser.detectSupportedPageMedia(safeUrl, title)
                                         if (direct != null) addDetectedStream(direct.normalizedUrl, direct.suggestedTitle, "PAGE")
                                     }
@@ -1241,6 +1347,13 @@ fun MediaBrowserScreen(
 
                                 Button(
                                     onClick = {
+                                        BrowserDiagnosticLog.record(
+                                            DiagCategory.PLAY,
+                                            DiagLevel.INFO,
+                                            "User tapped Watch (banner) [${bestStream.sourceTag}/${bestStream.quality}]",
+                                            url = bestStream.media.normalizedUrl,
+                                            detail = "type=${bestStream.media.type} embed=${MediaUrlParser.isKnownVideoEmbedUrl(bestStream.media.normalizedUrl)} ref=${BrowserDiagnosticLog.getReferer(bestStream.media.normalizedUrl) ?: "-"}"
+                                        )
                                         onWatchWithFriends(
                                             bestStream.media.suggestedTitle.take(80),
                                             bestStream.media.normalizedUrl,
@@ -1317,19 +1430,35 @@ fun MediaBrowserScreen(
                         Text(
                             text = "Video explorer (${detectedStreams.size})",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
                         )
-                        TextButton(
-                            onClick = { if (!showStartPage) triggerForceScan() },
-                            modifier = Modifier.testTag("browser_rescan_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Rescan")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(
+                                onClick = { showLogSheet = true },
+                                modifier = Modifier.testTag("browser_open_log_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.BugReport,
+                                    contentDescription = null,
+                                    tint = if (diagEntries.any { it.level == DiagLevel.ERROR }) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("${stringResource(R.string.browser_log_open)} (${diagEntries.size})")
+                            }
+                            TextButton(
+                                onClick = { if (!showStartPage) triggerForceScan() },
+                                modifier = Modifier.testTag("browser_rescan_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Rescan")
+                            }
                         }
                     }
 
@@ -1392,6 +1521,18 @@ fun MediaBrowserScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                TextButton(
+                                    onClick = { showLogSheet = true },
+                                    modifier = Modifier.testTag("browser_empty_open_log_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.BugReport,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("${stringResource(R.string.browser_log_open)} (${diagEntries.size})")
+                                }
                             }
                         }
                     }
@@ -1468,10 +1609,11 @@ fun MediaBrowserScreen(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            val isEmbedItem = MediaUrlParser.isKnownVideoEmbedUrl(stream.media.normalizedUrl)
                                             Text(
-                                                text = metaBits,
+                                                text = if (isEmbedItem) "$metaBits · EMBED HTML" else metaBits,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = DiscordGreen,
+                                                color = if (isEmbedItem) DriftAmber else DiscordGreen,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -1510,6 +1652,13 @@ fun MediaBrowserScreen(
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Button(
                                             onClick = {
+                                                BrowserDiagnosticLog.record(
+                                                    DiagCategory.PLAY,
+                                                    DiagLevel.INFO,
+                                                    "User tapped Watch (explorer) [${stream.sourceTag}/${stream.quality}]",
+                                                    url = stream.media.normalizedUrl,
+                                                    detail = "type=${stream.media.type} embed=${MediaUrlParser.isKnownVideoEmbedUrl(stream.media.normalizedUrl)} ref=${BrowserDiagnosticLog.getReferer(stream.media.normalizedUrl) ?: "-"}"
+                                                )
                                                 showStreamsSheet = false
                                                 onWatchWithFriends(
                                                     stream.media.suggestedTitle.take(80),
@@ -1529,6 +1678,16 @@ fun MediaBrowserScreen(
                     }
                 }
             }
+        }
+
+        if (showLogSheet) {
+            BrowserLogSheet(
+                currentPageUrl = currentUrl,
+                currentPageTitle = currentPageTitle,
+                userAgent = BrowserDiagnosticLog.lastUserAgent,
+                detectedStreams = detectedStreams.toList(),
+                onDismiss = { showLogSheet = false }
+            )
         }
 
         // True fullscreen overlay for HTML5/Web video players
