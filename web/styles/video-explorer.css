@@ -38,6 +38,7 @@
 .video-explorer-header h2 { margin: 0; font-size: 23px; letter-spacing: -.04em; }
 .video-explorer-description { color: var(--ink-secondary); font-size: 14px; margin: 10px 0 12px; }
 .video-explorer-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.video-explorer-filters:empty { display: none; margin-bottom: 0; }
 .video-explorer-chip {
   min-height: 30px;
   padding: 4px 11px;
