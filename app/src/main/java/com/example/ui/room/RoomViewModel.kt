@@ -14,10 +14,8 @@ import com.example.data.QueueItem
 import com.example.data.RoomMessage
 import com.example.data.RoomRepository
 import com.example.data.SyncLockStatus
-import com.example.data.VoiceCallManager
 import com.example.data.VoiceNoteManager
 import com.example.data.VoiceNotePlaybackState
-import com.example.data.VoiceUiState
 import com.example.data.WatchRoom
 import com.example.data.extractFirestoreMessage
 import com.example.data.formatTimecode
@@ -46,16 +44,6 @@ class RoomViewModel(
     val currentUserId: String
 ) : ViewModel() {
 
-    private val voiceManager = VoiceCallManager(
-        context = appContext,
-        repository = repository,
-        roomCode = roomCode,
-        selfUid = currentUserId,
-        scope = viewModelScope
-    )
-
-    val voiceState: StateFlow<VoiceUiState> = voiceManager.state
-
     private val voiceNoteManager = VoiceNoteManager(
         context = appContext,
         scope = viewModelScope
@@ -79,29 +67,13 @@ class RoomViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    /**
-     * Smoothly lowers video volume when voice-call participants speak or while recording/playing
-     * voice messages so conversations and voice notes remain clearly audible.
-     */
+    /** Lower video volume while recording or playing a voice message. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val videoVolumeMultiplier: StateFlow<Float> = combine(
-        voiceState,
-        participants,
         isRecordingVoiceNote,
         voiceNotePlayback
-    ) { vs, peers, rec, pb ->
-        val voiceNoteBusy = rec || pb.isPlaying
-        val remotePeerTalking = !vs.deafened && (
-            vs.remoteSpeaking ||
-                peers.any { it.userId != currentUserId && it.inVoice && it.speaking }
-            )
-        val selfTalkingInCall = vs.connected && !vs.micMuted && vs.localSpeaking
-        when {
-            voiceNoteBusy -> 0.15f
-            remotePeerTalking -> 0.22f
-            selfTalkingInCall -> 0.38f
-            else -> 1.0f
-        }
+    ) { recording, playback ->
+        if (recording || playback.isPlaying) 0.15f else 1.0f
     }
         .transformLatest { target ->
             if (target < 1.0f) {
@@ -208,12 +180,7 @@ class RoomViewModel(
                 }
         }
 
-        // Drive WebRTC peer mesh updates from participant presence
-        viewModelScope.launch {
-            participants.collect { list ->
-                voiceManager.onParticipantsUpdated(list)
-            }
-        }
+
     }
 
     private fun handleIncomingRoomState(incoming: WatchRoom) {
@@ -660,20 +627,12 @@ class RoomViewModel(
         }
     }
 
-    fun joinVoice() = voiceManager.joinVoice()
-    fun leaveVoice() = voiceManager.leaveVoice()
-    fun toggleMute() = voiceManager.toggleMute()
-    fun toggleDeafen() = voiceManager.toggleDeafen()
-    fun toggleSpeakerphone() = voiceManager.toggleSpeakerphone()
-    fun reconnectVoice() = voiceManager.reconnectVoice()
-
     fun clearToast() {
         _toastMessage.value = null
     }
 
     override fun onCleared() {
         super.onCleared()
-        voiceManager.release()
         voiceNoteManager.release()
     }
 }

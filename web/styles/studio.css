@@ -426,3 +426,67 @@
   text-transform: none;
   letter-spacing: 0;
 }
+
+/* Translucent surfaces and restrained ambient motion */
+#auth-view.studio-landing {
+  background:
+    radial-gradient(ellipse at 8% 4%, #39455755, transparent 38%),
+    radial-gradient(ellipse at 94% 38%, #283d5260, transparent 44%),
+    #101319;
+}
+.studio-header {
+  background: #171b24e8;
+  border-bottom-color: #d6e4ff26;
+}
+#auth-view .studio-hero {
+  background: linear-gradient(125deg, #303a49c9, #19212cda 52%, #202b39cf);
+  border-color: #dce9ff38;
+  box-shadow: inset 0 1px 0 #ffffff29, 0 20px 54px #05080e42;
+}
+.studio-art-light {
+  background: radial-gradient(ellipse at 50% 46%, #a1b8d66b, #526a8640 38%, transparent 70%);
+  animation: studio-light-drift 12s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.studio-hero-art img { animation: studio-art-float 7s ease-in-out infinite; }
+@keyframes studio-light-drift {
+  from { transform: translate(-6%, -3%) scale(1.05); }
+  to { transform: translate(6%, 4%) scale(1.18); }
+}
+@keyframes studio-art-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+.studio-features article, #auth-view .studio-guide-card,
+#lobby-view .room-card, .empty-workspace, #room-view .comms-pane {
+  background: linear-gradient(145deg, #303a48e8, #1b222de8 70%);
+  border: 1px solid #d4e4ff2b;
+  box-shadow: inset 0 1px 0 #ffffff17, 0 8px 24px #070b1226;
+}
+.studio-secondary, .studio-signin {
+  background: #c9dcf00c;
+  border-color: #d5e4fb35;
+}
+#lobby-view, #room-view {
+  background: radial-gradient(ellipse at 90% 0%, #303e5260, transparent 46%), #11151c;
+}
+#lobby-view .topbar, #room-view .room-topbar,
+#lobby-view .topbar-right, #lobby-view .nav-seg {
+  background-color: #202733eb;
+  border-color: #d4e4ff26;
+}
+#lobby-view .lobby-tab.active, #room-view .tab-btn.active {
+  background: #c4d7f21c;
+  box-shadow: inset 0 1px 0 #ffffff20;
+}
+@supports (backdrop-filter: blur(12px)) {
+  .studio-header, #lobby-view .topbar, #room-view .room-topbar {
+    backdrop-filter: blur(14px);
+  }
+  @media (max-width: 900px) {
+    #lobby-view .nav-seg { backdrop-filter: blur(14px); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-art-light, .studio-hero-art img { animation: none; }
+}

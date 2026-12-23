@@ -3,18 +3,18 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // Syncora Graphite & Brushed-Silver Palette (matching web/styles/silver.css)
-val CarbonVoid = Color(0xFF101114)
-val ObsidianBg = Color(0xFF151619)
-val GraphiteSurface = Color(0xFF1C1E21)
-val SlateSurfaceElevated = Color(0xFF27292D)
-val SlateSurfaceHigh = Color(0xFF303238)
+val CarbonVoid = Color(0xFF0E131C)
+val ObsidianBg = Color(0xFF151B25)
+val GraphiteSurface = Color(0xFF212A37)
+val SlateSurfaceElevated = Color(0xFF2B3645)
+val SlateSurfaceHigh = Color(0xFF354152)
 val HairlineBorder = Color(0x29FFFFFF)
 val HairlineBorderSubtle = Color(0x14FFFFFF)
 
 // Primary Brushed-Silver Accent
 val OpticalCyan = Color(0xFFC9D2DF)
 val OpticalCyanDim = Color(0xFFE1E7EF)
-val OpticalCyanContainer = Color(0xFF27292D)
+val OpticalCyanContainer = Color(0xFF2B3645)
 val OnOpticalCyan = Color(0xFF17191D)
 
 // Unified Silver Brand Tokens (replaces legacy cyan/lavender/orchid accents)
@@ -51,8 +51,8 @@ val LabInk = Color(0xFF17191D)
 val LabInkSecondary = Color(0xFF525866)
 
 // Frosted Glass & Voice Status tokens
-val GlassDarkSurface = Color(0xD91C1E21)
-val GlassDarkElevated = Color(0xEB27292D)
+val GlassDarkSurface = Color(0xE6212A37)
+val GlassDarkElevated = Color(0xEB2B3645)
 val GlassLightSurface = Color(0xE6FFFFFF)
 val GlassLightElevated = Color(0xF0F4F5F7)
 val GlassSpecularTop = Color(0x2EFFFFFF)

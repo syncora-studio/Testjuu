@@ -2,7 +2,6 @@ import { parseRoomInvite } from "./invite-code.js";
 import { desiredPresence, presenceLabel } from "./presence.js";
 import { STICKERS, LIBRARY_CATEGORIES, QUICK_PRESETS } from "./content.js";
 import { loadFirebaseServices, isMobileOrEmbeddedBrowser, isPopupFallbackError } from "./firebase-bridge.js";
-import { createVoiceIntercom } from "./voice-rtc.js";
 import { isHlsStreamUrl, extractQueryMediaTitle } from "./video-explorer.js";
 
 // Lazy-loaded Firebase bindings (decoupled from static top-level CDN imports
@@ -34,7 +33,6 @@ let setDoc;
 let updateDoc;
 let where;
 
-// WebRTC STUN/TURN configuration is managed inside ./voice-rtc.js
 
 const LIVE_MSG_TTL_MS = 8000;
 const MAX_VOICE_NOTE_MS = 25000;
@@ -202,7 +200,6 @@ let loadedMediaKey = "";
 let hlsInstance = null;
 let telemetryTimer = null;
 
-// WebRTC voice state is managed by voiceIntercom (./voice-rtc.js)
 let phaseAnimPhase = 0;
 
 // --- DOM Helpers ---
@@ -814,9 +811,6 @@ $("network-retry-btn")?.addEventListener("click", async () => {
       updateNetworkBanner(false);
       if (activeRoomCode && activeRoom) {
         manualResync();
-        if (voiceIntercom.isConnected()) {
-          voiceIntercom.reconnectVoice();
-        }
       }
       showToast("Reconnected");
     } else if (navigator.onLine === false) {
@@ -835,9 +829,6 @@ window.addEventListener("online", () => {
   initBackend({ retry: true }).then((ok) => {
     if (ok && activeRoomCode && activeRoom) {
       manualResync();
-      if (voiceIntercom.isConnected()) {
-        voiceIntercom.reconnectVoice();
-      }
     }
   });
   pollVersionFeed(false);
@@ -1261,7 +1252,6 @@ function startFriendsListener() {
       updateFriendsBadge();
       renderFriendsList();
       syncFriendPresence();
-      if (activeRoomCode) voiceIntercom.renderParticipants(currentParticipants);
     },
     (err) => console.warn("Friends listener error:", err)
   );
@@ -2326,7 +2316,17 @@ function enterRoom(roomCode) {
   $("room-subtitle").textContent = roomCode;
   showView("room");
   renderRoomLibrary();
-  voiceIntercom.upsertParticipant(false, false, false, false);
+  // Keep room presence available for the room count without joining a call.
+  setDoc(doc(db, "rooms", roomCode, "participants", currentUser.uid), {
+    userId: currentUser.uid,
+    displayName: displayName(),
+    photoUrl: photoUrl(),
+    inVoice: false,
+    micMuted: false,
+    deafened: false,
+    speaking: false,
+    lastSeenAt: serverTimestamp(),
+  }).catch(err => console.warn("Room presence update:", err));
 
   // Room document listener
   roomUnsubs.push(
@@ -2348,26 +2348,6 @@ function enterRoom(roomCode) {
       },
       (err) => {
         showToast(err?.message || "Unable to sync room state.");
-      }
-    )
-  );
-
-  // Participants listener
-  roomUnsubs.push(
-    onSnapshot(
-      collection(db, "rooms", roomCode, "participants"),
-      (snap) => {
-        currentParticipants = snap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
-          .sort((a, b) => Number(b.inVoice) - Number(a.inVoice));
-        voiceIntercom.renderParticipants(currentParticipants);
-        const voiceCount = currentParticipants.filter((p) => p.inVoice).length;
-        $("voice-tab-btn").textContent = voiceCount > 0 ? `Voice (${voiceCount})` : "Voice";
-        voiceIntercom.syncVoicePeers(currentParticipants);
-        recomputeAudioDucking();
-      },
-      (err) => {
-        console.warn("Participants listener error:", err);
       }
     )
   );
@@ -2431,9 +2411,6 @@ async function exitRoom() {
   if (isFullscreenActive) {
     await exitFullscreenMode();
   }
-  if (voiceIntercom.isConnected()) {
-    await voiceIntercom.leaveVoice();
-  }
   teardownRoomListeners();
   clearVoiceBlobCache();
   destroyPlayers();
@@ -2474,7 +2451,6 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     const target = btn.dataset.tab;
     document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
     $("tab-chat").classList.toggle("hidden", target !== "chat");
-    $("tab-voice").classList.toggle("hidden", target !== "voice");
     $("tab-queue").classList.toggle("hidden", target !== "queue");
     $("tab-library").classList.toggle("hidden", target !== "library");
   });
@@ -3230,17 +3206,8 @@ function updateAudioDuckPill() {
 
 function recomputeAudioDucking() {
   let target = 1.0;
-  const remoteFirestoreSpeaking = currentParticipants.some(
-    (p) => p.inVoice && p.userId !== currentUser?.uid && p.speaking && !p.micMuted
-  );
   if (isRecordingVoiceNote || Boolean(playingVoiceMsgId)) {
     target = 0.15;
-  } else if (
-    voiceIntercom.isConnected() &&
-    !voiceIntercom.isDeafened() &&
-    (voiceIntercom.isRemoteSpeaking() || remoteFirestoreSpeaking)
-  ) {
-    target = 0.22;
   }
 
   if (target < audioDuckFactor - 0.01) {
@@ -4471,49 +4438,6 @@ function renderQueue(items) {
     list.appendChild(row);
   }
 }
-
-// --- Participants & WebRTC Voice Intercom (delegated to ./voice-rtc.js) ---
-const voiceIntercom = createVoiceIntercom({
-  $,
-  el,
-  showToast,
-  showErrorBox,
-  safeHttpUrl,
-  onRemoteSpeakingChange: () => recomputeAudioDucking(),
-  getServices: () =>
-    backendReady
-      ? {
-          db,
-          fsApi: {
-            addDoc,
-            collection,
-            deleteDoc,
-            doc,
-            onSnapshot,
-            query,
-            serverTimestamp,
-            setDoc,
-            where,
-          },
-        }
-      : null,
-  getSession: () => ({
-    activeRoomCode,
-    currentUser,
-    displayName,
-    photoUrl,
-    getParticipants: () => currentParticipants,
-    isFriend: isFriendUid,
-    onAddFriend: addParticipantAsFriend,
-  }),
-});
-voiceIntercom.bindUiEvents();
-
-window.addEventListener("pagehide", () => {
-  if (voiceIntercom.isConnected()) {
-    voiceIntercom.leaveVoice().catch(() => {});
-  }
-});
 
 // --- Live Release Sync (updates APK links, version badge & prompts open tabs to reload on new deploys) ---
 let loadedWebBuildKey = null;

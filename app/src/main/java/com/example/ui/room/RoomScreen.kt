@@ -42,7 +42,6 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
-import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
@@ -165,13 +164,11 @@ fun RoomScreen(
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val queue by viewModel.queue.collectAsStateWithLifecycle()
     val libraryItems by viewModel.libraryItems.collectAsStateWithLifecycle()
-    val friendUids by viewModel.friendUids.collectAsStateWithLifecycle()
     val telemetry by viewModel.localTelemetry.collectAsStateWithLifecycle()
     val syncLockEnabled by viewModel.syncLockEnabled.collectAsStateWithLifecycle()
     val driftMs by viewModel.driftMs.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
     val playerCommand by viewModel.playerCommand.collectAsStateWithLifecycle()
-    val voiceState by viewModel.voiceState.collectAsStateWithLifecycle()
     val isRecordingVoiceNote by viewModel.isRecordingVoiceNote.collectAsStateWithLifecycle()
     val voiceRecordElapsedMs by viewModel.voiceRecordElapsedMs.collectAsStateWithLifecycle()
     val voiceNotePlayback by viewModel.voiceNotePlayback.collectAsStateWithLifecycle()
@@ -210,7 +207,6 @@ fun RoomScreen(
         } else if (wasOffline) {
             wasOffline = false
             viewModel.forceReSync()
-            viewModel.reconnectVoice()
         }
     }
 
@@ -250,7 +246,6 @@ fun RoomScreen(
 
     val shareSubject = stringResource(R.string.share_invite_subject)
     val shareBody = stringResource(R.string.share_invite_body, viewModel.roomCode)
-    val voiceCount = participants.count { it.inVoice }
 
     val sharedVideoStage = remember(viewModel.roomCode) {
         movableContentOf<VideoStageSlotState> { slot ->
@@ -590,8 +585,7 @@ fun RoomScreen(
                     OfflineStatusBanner(
                         onRetry = {
                             viewModel.forceReSync()
-                            viewModel.reconnectVoice()
-                        },
+                                        },
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                 }
@@ -650,37 +644,6 @@ fun RoomScreen(
                             onClick = { selectedTab = 1 },
                             modifier = Modifier
                                 .tvFocusHalo(RoundedCornerShape(8.dp))
-                                .testTag("tab_voice")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Icon(
-                                    Icons.Outlined.GraphicEq,
-                                    contentDescription = null,
-                                    tint = if (voiceState.connected) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = if (voiceCount > 0) {
-                                        stringResource(R.string.room_tab_voice_count, voiceCount)
-                                    } else {
-                                        stringResource(R.string.room_tab_voice)
-                                    },
-                                    style = MonoMicroLabel,
-                                    color = if (voiceState.connected) DiscordGreen else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        Tab(
-                            selected = selectedTab == 2,
-                            onClick = { selectedTab = 2 },
-                            modifier = Modifier
-                                .tvFocusHalo(RoundedCornerShape(8.dp))
                                 .testTag("tab_queue")
                         ) {
                             Row(
@@ -702,8 +665,8 @@ fun RoomScreen(
                             }
                         }
                         Tab(
-                            selected = selectedTab == 3,
-                            onClick = { selectedTab = 3 },
+                            selected = selectedTab == 2,
+                            onClick = { selectedTab = 2 },
                             modifier = Modifier
                                 .tvFocusHalo(RoundedCornerShape(8.dp))
                                 .testTag("tab_library")
@@ -724,16 +687,6 @@ fun RoomScreen(
                         }
                     }
 
-                    VoiceStatusBar(
-                        voiceState = voiceState,
-                        voiceCount = voiceCount,
-                        isDucking = isDucking,
-                        onOpenVoiceTab = { selectedTab = 1 },
-                        onToggleMute = viewModel::toggleMute,
-                        onToggleDeafen = viewModel::toggleDeafen,
-                        onLeaveVoice = viewModel::leaveVoice
-                    )
-
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         when (selectedTab) {
                             0 -> ChatPanel(
@@ -751,20 +704,7 @@ fun RoomScreen(
                                 onTogglePlayVoice = viewModel::toggleVoiceNotePlayback,
                                 onJumpToPosition = viewModel::jumpToPosition
                             )
-                            1 -> VoiceIntercomPanel(
-                                voiceState = voiceState,
-                                participants = participants,
-                                currentUserId = viewModel.currentUserId,
-                                onJoinVoice = viewModel::joinVoice,
-                                onLeaveVoice = viewModel::leaveVoice,
-                                onToggleMute = viewModel::toggleMute,
-                                onToggleDeafen = viewModel::toggleDeafen,
-                                onToggleSpeaker = viewModel::toggleSpeakerphone,
-                                onReconnectVoice = viewModel::reconnectVoice,
-                                friendUids = friendUids,
-                                onAddFriend = viewModel::addParticipantAsFriend
-                            )
-                            2 -> QueuePanel(
+                            1 -> QueuePanel(
                                 queue = queue,
                                 onOpenAddSheet = { showLoadSheet = true },
                                 onPlayNow = viewModel::playFromQueue,
@@ -774,7 +714,7 @@ fun RoomScreen(
                                         room?.hostUid == viewModel.currentUserId
                                 }
                             )
-                            3 -> LibraryGridPanel(
+                            2 -> LibraryGridPanel(
                                 items = libraryItems,
                                 primaryActionLabel = stringResource(R.string.room_play_action),
                                 onAddClick = { showAddLibrarySheet = true },
