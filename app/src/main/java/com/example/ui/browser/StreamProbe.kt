@@ -78,7 +78,10 @@ object StreamProbe {
         val pathHint = lower.contains("/stream") || lower.contains("/play") ||
             lower.contains("/hls") || lower.contains("/dash") || lower.contains("/manifest") ||
             lower.contains("playlist") || lower.contains("master.") || lower.contains("index-") ||
-            lower.contains("mime=video") || lower.contains("videoplayback")
+            lower.contains("mime=video") || lower.contains("videoplayback") ||
+            lower.contains("get_video") || lower.contains("videos=") ||
+            pathOnly.endsWith("video.php") || pathOnly.endsWith("stream.php") ||
+            pathOnly.endsWith("file.php") || pathOnly.endsWith("dl.php")
 
         return hasRange || mediaAccept || pathHint
     }
@@ -105,9 +108,11 @@ object StreamProbe {
             client.newCall(reqBuilder.build()).execute().use { resp ->
                 if (!resp.isSuccessful && resp.code != 206) return@withContext null
                 val contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
+                val contentRange = resp.header("Content-Range")
+                val hasFullTotal = !contentRange.isNullOrBlank() && !contentRange.trim().endsWith("/*")
                 val totalBytes = parseTotalLength(
-                    resp.header("Content-Range"),
-                    resp.header("Content-Length")
+                    contentRange,
+                    if (resp.code == 206 && !hasFullTotal) null else resp.header("Content-Length")
                 )
                 val peekBytes = ByteArray(512)
                 val readCount = resp.body?.byteStream()?.read(peekBytes) ?: 0

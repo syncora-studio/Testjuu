@@ -1,7 +1,13 @@
 import { STICKERS, LIBRARY_CATEGORIES, QUICK_PRESETS, SHOWCASE_CONTENT } from "./content.js";
 import { loadFirebaseServices, isMobileOrEmbeddedBrowser, isPopupFallbackError } from "./firebase-bridge.js";
 import { createVoiceIntercom } from "./voice-rtc.js";
-import { collectPageVideos } from "./video-explorer.js";
+import {
+  collectPageVideos,
+  explorePageMedia,
+  isHlsStreamUrl,
+  isDirectVideoUrl,
+  extractQueryMediaTitle,
+} from "./video-explorer.js";
 
 // Lazy-loaded Firebase bindings (decoupled from static top-level CDN imports
 // so the landing UI, offline notice, and version checker still load if offline).
@@ -434,11 +440,12 @@ function parseMediaUrl(raw, customTitle = "") {
     }
   }
   const cleanHref = urlObj.href;
-  const type = urlObj.pathname.toLowerCase().endsWith(".m3u8") || cleanHref.toLowerCase().includes(".m3u8?")
-    ? "HLS"
-    : "DIRECT";
+  const type = isHlsStreamUrl(cleanHref) ? "HLS" : "DIRECT";
   const lastSeg = urlObj.pathname.split("/").pop() || urlObj.host;
-  const fallback = lastSeg.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim() || urlObj.host;
+  const fallback =
+    extractQueryMediaTitle(cleanHref) ||
+    lastSeg.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim() ||
+    urlObj.host;
   return {
     normalizedUrl: cleanHref,
     type,
@@ -2040,13 +2047,31 @@ function setBrowserDetectedMedia(parsed) {
   bar.classList.remove("hidden");
 }
 
+let explorerFilter = "ALL";
+
 function explorerCandidates() {
   const candidates = [];
   if (webBrowserDetected) candidates.push(webBrowserDetected);
   for (const video of explorerPageVideos) {
-    if (candidates.some(item => item.normalizedUrl === video.url)) continue;
+    const existing = candidates.find((item) => item.normalizedUrl === video.url);
+    if (existing) {
+      if (!existing.posterUrl && video.poster) existing.posterUrl = video.poster;
+      if (!existing.width && video.width) existing.width = video.width;
+      if (!existing.height && video.height) existing.height = video.height;
+      if (!existing.duration && video.duration) existing.duration = video.duration;
+      continue;
+    }
     try {
-      candidates.push(parseMediaUrl(video.url, video.title));
+      const parsed = parseMediaUrl(video.url, video.title);
+      candidates.push({
+        ...parsed,
+        displayType: video.type || parsed.type,
+        posterUrl: video.poster || "",
+        width: video.width || 0,
+        height: video.height || 0,
+        duration: video.duration || 0,
+        source: video.source || "DOM",
+      });
     } catch {
       // The player does not support every media address.
     }
@@ -2065,12 +2090,21 @@ function readAccessiblePageVideos() {
   if (frame && !frame.classList.contains("hidden")) {
     try {
       const page = frame.contentDocument;
-      if (page && page.URL !== "about:blank") explorerPageVideos = collectPageVideos(page);
+      if (page && page.URL !== "about:blank") {
+        explorerPageVideos = explorePageMedia(page, frame.contentWindow);
+      }
     } catch {
       // Cross-origin pages are not accessible to the web app.
     }
   }
   updateExplorerCount();
+}
+
+function formatExplorerDuration(sec) {
+  const s = Math.max(0, Math.round(sec || 0));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
 }
 
 function renderVideoExplorer() {
@@ -2079,19 +2113,117 @@ function renderVideoExplorer() {
   const description = $("video-explorer-description");
   if (!list) return;
   list.replaceChildren();
-  const videos = explorerCandidates();
-  if (description) description.textContent = videos.length
-    ? "Choose a video to watch together."
-    : "No shareable video found. Open a supported video link or try a page that allows embedded playback.";
+  const allVideos = explorerCandidates();
+  const hlsCount = allVideos.filter((v) => v.type === "HLS" || v.displayType === "HLS").length;
+  const mp4Count = allVideos.filter((v) => v.type === "DIRECT" && v.displayType !== "EMBED").length;
+
+  let filterBar = $("video-explorer-filters");
+  if (!filterBar && list.parentElement) {
+    filterBar = document.createElement("div");
+    filterBar.id = "video-explorer-filters";
+    filterBar.className = "video-explorer-filters";
+    list.parentElement.insertBefore(filterBar, list);
+  }
+  if (filterBar) {
+    filterBar.replaceChildren();
+    if (allVideos.length > 0 && (hlsCount > 0 || mp4Count > 0)) {
+      const tabs = [["ALL", `All (${allVideos.length})`]];
+      if (mp4Count > 0) tabs.push(["DIRECT", `MP4 / Video (${mp4Count})`]);
+      if (hlsCount > 0) tabs.push(["HLS", `HLS (${hlsCount})`]);
+      for (const [key, label] of tabs) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = `video-explorer-chip${explorerFilter === key ? " active" : ""}`;
+        chip.textContent = label;
+        chip.addEventListener("click", () => {
+          explorerFilter = key;
+          renderVideoExplorer();
+        });
+        filterBar.append(chip);
+      }
+    }
+  }
+
+  const videos =
+    explorerFilter === "HLS"
+      ? allVideos.filter((v) => v.type === "HLS" || v.displayType === "HLS")
+      : explorerFilter === "DIRECT"
+      ? allVideos.filter((v) => v.type === "DIRECT" && v.displayType !== "EMBED")
+      : allVideos;
+
+  if (description) {
+    description.textContent = allVideos.length
+      ? "Choose a detected MP4, HLS/M3U8, or video link to watch together."
+      : "No shareable video found. Open a direct MP4/HLS link or try a same-origin page that allows embedded playback.";
+  }
+
   for (const video of videos) {
     const row = document.createElement("div");
     row.className = "video-explorer-item";
+
+    const main = document.createElement("div");
+    main.className = "video-explorer-item-main";
+
+    const thumb = document.createElement("div");
+    thumb.className = "video-explorer-thumb";
+    const poster = resolvedPosterUrl({
+      ...video,
+      mediaType: video.mediaType || video.type,
+    });
+    if (poster) {
+      const img = document.createElement("img");
+      img.src = poster;
+      img.alt = "";
+      img.loading = "lazy";
+      thumb.append(img);
+    } else {
+      thumb.textContent = (video.displayType || video.type || "VIDEO").slice(0, 6);
+    }
+
     const info = document.createElement("div");
+    info.className = "video-explorer-info";
     const title = document.createElement("strong");
     title.textContent = video.suggestedTitle || "Video";
+
+    const metaBits = [video.displayType || video.type || "VIDEO"];
+    try {
+      const u = new URL(video.normalizedUrl);
+      metaBits.push(u.hostname.replace(/^www\./, ""));
+    } catch {}
+    if (video.width > 0 && video.height > 0) metaBits.push(`${video.width}x${video.height}`);
+    if (video.duration > 0) metaBits.push(formatExplorerDuration(video.duration));
     const kind = document.createElement("small");
-    kind.textContent = video.type || "VIDEO";
-    info.append(title, kind);
+    kind.textContent = metaBits.join(" · ");
+
+    const pathEl = document.createElement("span");
+    pathEl.className = "video-explorer-path";
+    try {
+      const u = new URL(video.normalizedUrl);
+      pathEl.textContent = (u.pathname + u.search).slice(0, 80);
+    } catch {
+      pathEl.textContent = video.normalizedUrl.slice(0, 80);
+    }
+
+    info.append(title, kind, pathEl);
+    main.append(thumb, info);
+
+    const actions = document.createElement("div");
+    actions.className = "video-explorer-actions";
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "btn-ghost btn-compact";
+    copyBtn.textContent = "Copy link";
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(video.normalizedUrl);
+        copyBtn.textContent = "Copied";
+        setTimeout(() => { copyBtn.textContent = "Copy link"; }, 1600);
+      } catch {
+        showToast("Unable to copy link");
+      }
+    });
+
     const watch = document.createElement("button");
     watch.type = "button";
     watch.className = "btn-solid btn-compact";
@@ -2101,13 +2233,16 @@ function renderVideoExplorer() {
       $("video-explorer-dialog")?.close();
       $("browser-watch-btn")?.click();
     });
-    row.append(info, watch);
+
+    actions.append(copyBtn, watch);
+    row.append(main, actions);
     list.append(row);
   }
 }
 
 $("browser-frame")?.addEventListener("load", readAccessiblePageVideos);
 $("video-explorer-btn")?.addEventListener("click", () => {
+  explorerFilter = "ALL";
   renderVideoExplorer();
   $("video-explorer-dialog")?.showModal();
 });
@@ -2157,8 +2292,8 @@ function navigateWebBrowser(rawInput, pushHistory = true) {
     parsed = null;
   }
   const embedOther = extractEmbeddableVideo(target);
-  const isDirectVideo = /\.(mp4|webm|mov|m4v)(\?|$)/i.test(target);
-  const isHls = /\.m3u8(\?|$)/i.test(target);
+  const isHls = isHlsStreamUrl(target);
+  const isDirectVideo = !isHls && isDirectVideoUrl(target);
   const isYoutube = Boolean(parsed?.youtubeId);
 
   if (isYoutube || isDirectVideo || isHls) {

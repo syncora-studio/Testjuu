@@ -58,6 +58,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -119,8 +120,12 @@ import com.example.ui.theme.DiscordGreen
 import com.example.ui.theme.MonoMicroLabel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.net.URLEncoder
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 
 private const val SYNCORA_HOME_URI = "syncora://home"
 private const val GOOGLE_HOME_URL = "https://www.google.com/?hl=en"
@@ -153,7 +158,12 @@ fun MediaBrowserScreen(
     var blockedRedirectBanner by remember { mutableStateOf<String?>(null) }
     var allowedExternalDomain by remember { mutableStateOf("") }
     var showStreamsSheet by remember { mutableStateOf(false) }
+    var streamFilter by remember { mutableStateOf("ALL") }
+    var copiedStreamUrl by remember { mutableStateOf<String?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    val currentUrlRef = remember { AtomicReference(GOOGLE_HOME_URL) }
+    val currentTitleRef = remember { AtomicReference("Syncora Search") }
 
     val detectedStreams = remember { mutableStateListOf<DetectedStream>() }
     val recentUrls = remember { mutableStateListOf<String>() }
@@ -168,6 +178,14 @@ fun MediaBrowserScreen(
             blockedRedirectBanner = null
         }
     }
+    LaunchedEffect(copiedStreamUrl) {
+        if (copiedStreamUrl != null) {
+            delay(1800L)
+            copiedStreamUrl = null
+        }
+    }
+    LaunchedEffect(currentUrl) { currentUrlRef.set(currentUrl) }
+    LaunchedEffect(currentPageTitle) { currentTitleRef.set(currentPageTitle) }
 
     val setImmersiveBars: (Boolean) -> Unit = { immersive ->
         val window = context.findActivity()?.window
@@ -189,70 +207,135 @@ fun MediaBrowserScreen(
         setImmersiveBars(false)
     }
 
-    val addDetectedStream: (String, String, String) -> Unit = { rawUrl, title, sourceTag ->
+    val upsertDetectedStream: (
+        rawUrl: String,
+        title: String,
+        sourceTag: String,
+        posterUrl: String,
+        width: Int,
+        height: Int,
+        durationSec: Int,
+        contentLengthBytes: Long
+    ) -> Unit = { rawUrl, title, sourceTag, posterUrl, width, height, durationSec, contentLengthBytes ->
         val cleanUrl = rawUrl.trim()
         if (cleanUrl.startsWith("http", ignoreCase = true) && !MediaUrlParser.isVideoNoiseOrAd(cleanUrl)) {
+            val isExplicitMediaTag = sourceTag in setOf("MP4", "HLS", "DASH", "WEBM", "VIDEO", "DEEP", "EMBED")
             val parsed = MediaUrlParser.detectSupportedPageMedia(cleanUrl, title)
-                ?: if (MediaUrlParser.isDirectVideoStreamUrl(cleanUrl) || MediaUrlParser.isKnownVideoEmbedUrl(cleanUrl)) {
-                    MediaUrlParser.parse(cleanUrl, title).getOrNull()
+                ?: if (MediaUrlParser.isDirectVideoStreamUrl(cleanUrl) ||
+                    MediaUrlParser.isKnownVideoEmbedUrl(cleanUrl) ||
+                    isExplicitMediaTag
+                ) {
+                    MediaUrlParser.parse(cleanUrl, title).getOrNull()?.let { base ->
+                        if (sourceTag == "HLS" && base.type != MediaSourceType.HLS) {
+                            base.copy(type = MediaSourceType.HLS)
+                        } else base
+                    }
                 } else null
             if (parsed != null) {
+                val safePoster = posterUrl.trim().takeIf { it.startsWith("http", ignoreCase = true) }.orEmpty()
+                val host = runCatching { parsed.normalizedUrl.toUri().host.orEmpty().removePrefix("www.") }.getOrDefault("")
+                val quality = when {
+                    height >= 2160 -> "4K"
+                    height >= 1080 -> "1080p"
+                    height >= 720 -> "720p"
+                    height >= 480 -> "480p"
+                    sourceTag == "HLS" && parsed.normalizedUrl.contains("master", ignoreCase = true) -> "MASTER"
+                    sourceTag in setOf("HLS", "DASH", "WEBM", "EMBED") -> sourceTag
+                    else -> MediaUrlParser.inferQualityBadge(parsed.normalizedUrl, parsed.type)
+                }
+                val baseScore = MediaUrlParser.scoreMediaCandidate(parsed.normalizedUrl, parsed.type)
+                val sizeBonus = when {
+                    contentLengthBytes >= 100L * 1024 * 1024 -> 35
+                    contentLengthBytes >= 10L * 1024 * 1024 -> 20
+                    parsed.type == MediaSourceType.HLS -> 25
+                    else -> 0
+                }
+                val resBonus = when {
+                    height >= 1080 -> 25
+                    height >= 720 -> 15
+                    else -> 0
+                }
+                val newScore = baseScore + sizeBonus + resBonus
                 val existingIdx = detectedStreams.indexOfFirst { it.media.normalizedUrl == parsed.normalizedUrl }
                 if (existingIdx < 0) {
-                    val host = runCatching { parsed.normalizedUrl.toUri().host.orEmpty().removePrefix("www.") }.getOrDefault("")
-                    val stream = DetectedStream(
-                        media = parsed,
-                        quality = MediaUrlParser.inferQualityBadge(parsed.normalizedUrl, parsed.type),
-                        host = host,
-                        sourceTag = sourceTag,
-                        score = MediaUrlParser.scoreMediaCandidate(parsed.normalizedUrl, parsed.type)
+                    detectedStreams.add(
+                        DetectedStream(
+                            media = parsed,
+                            quality = quality,
+                            host = host,
+                            sourceTag = sourceTag,
+                            score = newScore,
+                            posterUrl = safePoster,
+                            width = width.coerceAtLeast(0),
+                            height = height.coerceAtLeast(0),
+                            durationSec = durationSec.coerceAtLeast(0),
+                            contentLengthBytes = contentLengthBytes.coerceAtLeast(0L)
+                        )
                     )
-                    detectedStreams.add(stream)
-                    detectedStreams.sortByDescending { it.score }
-                    if (detectedStreams.size > 16) {
-                        detectedStreams.removeAt(detectedStreams.lastIndex)
-                    }
+                } else {
+                    val prev = detectedStreams[existingIdx]
+                    val mergedTitle = if (prev.media.suggestedTitle.isBlank() || prev.media.suggestedTitle == prev.host) {
+                        parsed.suggestedTitle
+                    } else prev.media.suggestedTitle
+                    detectedStreams[existingIdx] = prev.copy(
+                        media = prev.media.copy(
+                            suggestedTitle = mergedTitle,
+                            type = if (parsed.type == MediaSourceType.HLS) MediaSourceType.HLS else prev.media.type
+                        ),
+                        quality = if (height > prev.height || quality == "MASTER" || prev.quality == "MP4" && quality != "MP4") quality else prev.quality,
+                        sourceTag = if (sourceTag == "DEEP" || prev.sourceTag == "NET") sourceTag else prev.sourceTag,
+                        score = maxOf(prev.score, newScore),
+                        posterUrl = prev.posterUrl.ifBlank { safePoster },
+                        width = maxOf(prev.width, width),
+                        height = maxOf(prev.height, height),
+                        durationSec = maxOf(prev.durationSec, durationSec),
+                        contentLengthBytes = maxOf(prev.contentLengthBytes, contentLengthBytes)
+                    )
+                }
+                detectedStreams.sortByDescending { it.score }
+                if (detectedStreams.size > 24) {
+                    detectedStreams.removeAt(detectedStreams.lastIndex)
                 }
             }
         }
     }
 
+    val addDetectedStream: (String, String, String) -> Unit = { rawUrl, title, sourceTag ->
+        upsertDetectedStream(rawUrl, title, sourceTag, "", 0, 0, 0, 0L)
+    }
+
     val addSniffedStream: (SniffedMediaResult, String) -> Unit = { sniffed, title ->
-        val existingIdx = detectedStreams.indexOfFirst { it.media.normalizedUrl == sniffed.url }
-        if (existingIdx < 0) {
-            val host = runCatching { sniffed.url.toUri().host.orEmpty().removePrefix("www.") }.getOrDefault("")
-            val safeTitle = title.ifBlank { host.ifBlank { "Stream" } }.take(120)
-            val parsed = ParsedMedia(
-                normalizedUrl = sniffed.url,
-                type = sniffed.type,
-                youtubeId = MediaUrlParser.extractYoutubeId(sniffed.url).orEmpty(),
-                suggestedTitle = safeTitle
+        val safeTitle = title.ifBlank {
+            runCatching { sniffed.url.toUri().host.orEmpty().removePrefix("www.") }.getOrDefault("Stream")
+        }.take(120)
+        val tag = when {
+            sniffed.type == MediaSourceType.HLS -> "HLS"
+            sniffed.qualityHint == "DASH" -> "DASH"
+            sniffed.qualityHint == "WEBM" -> "WEBM"
+            else -> "DEEP"
+        }
+        upsertDetectedStream(sniffed.url, safeTitle, tag, "", 0, 0, 0, sniffed.contentLengthBytes)
+    }
+
+    val ingestExplorerObject: (JSONObject) -> Unit = { obj ->
+        val url = obj.optString("url", "").trim()
+        if (url.startsWith("http", ignoreCase = true)) {
+            upsertDetectedStream(
+                url,
+                obj.optString("title", "").ifBlank { currentTitleRef.get() },
+                obj.optString("tag", "NET").ifBlank { "NET" }.uppercase(Locale.ROOT),
+                obj.optString("poster", ""),
+                obj.optInt("width", 0),
+                obj.optInt("height", 0),
+                obj.optInt("duration", 0),
+                0L
             )
-            val baseScore = MediaUrlParser.scoreMediaCandidate(sniffed.url, sniffed.type)
-            val sizeBonus = when {
-                sniffed.contentLengthBytes >= 100L * 1024 * 1024 -> 35
-                sniffed.contentLengthBytes >= 10L * 1024 * 1024 -> 20
-                sniffed.type == MediaSourceType.HLS -> 25
-                else -> 0
-            }
-            detectedStreams.add(
-                DetectedStream(
-                    media = parsed,
-                    quality = sniffed.qualityHint,
-                    host = host,
-                    sourceTag = "DEEP",
-                    score = baseScore + sizeBonus
-                )
-            )
-            detectedStreams.sortByDescending { it.score }
-            if (detectedStreams.size > 20) {
-                detectedStreams.removeAt(detectedStreams.lastIndex)
-            }
         }
     }
 
     val resetStreamsForNewPage: (String, String) -> Unit = { url, title ->
         detectedStreams.clear()
+        streamFilter = "ALL"
         StreamProbe.resetPage()
         val direct = MediaUrlParser.detectSupportedPageMedia(url, title)
         if (direct != null) {
@@ -262,11 +345,22 @@ fun MediaBrowserScreen(
 
     val triggerForceScan: () -> Unit = {
         webViewRef?.evaluateJavascript(DEEP_MEDIA_SNIFFER_JS, null)
-        webViewRef?.evaluateJavascript("if(window.__syncoraForceScan)window.__syncoraForceScan();", null)
-        webViewRef?.evaluateJavascript("if(typeof window.__syncoraGrabActiveVideo==='function')window.__syncoraGrabActiveVideo();") { value ->
-            val unquoted = value?.trim('"')?.trim('\'').orEmpty()
-            if (unquoted.startsWith("http", ignoreCase = true)) {
-                addDetectedStream(unquoted, currentPageTitle, "ACTIVE")
+        webViewRef?.evaluateJavascript("if(typeof window.__syncoraExploreMedia==='function')window.__syncoraExploreMedia();") { rawResult ->
+            val trimmed = rawResult?.trim().orEmpty()
+            if (trimmed.isNotEmpty() && trimmed != "null") {
+                runCatching {
+                    // evaluateJavascript returns a JSON-encoded string literal
+                    val decoded = if (trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
+                        org.json.JSONTokener(trimmed).nextValue() as? String
+                    } else trimmed
+                    if (!decoded.isNullOrBlank()) {
+                        val arr = JSONArray(decoded)
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            ingestExplorerObject(obj)
+                        }
+                    }
+                }
             }
         }
     }
@@ -612,9 +706,19 @@ fun MediaBrowserScreen(
                                             post {
                                                 addDetectedStream(
                                                     safeUrl,
-                                                    title.orEmpty().ifBlank { currentPageTitle },
+                                                    title.orEmpty().ifBlank { currentTitleRef.get() },
                                                     tag.orEmpty().ifBlank { "NET" }
                                                 )
+                                            }
+                                        }
+                                    }
+
+                                    @JavascriptInterface
+                                    fun onMediaFoundJson(json: String?) {
+                                        val raw = json.orEmpty().trim()
+                                        if (raw.startsWith("{")) {
+                                            post {
+                                                runCatching { ingestExplorerObject(JSONObject(raw)) }
                                             }
                                         }
                                     }
@@ -815,18 +919,22 @@ fun MediaBrowserScreen(
                                     }
 
                                     // Deep network stream sniffing (URL patterns + embeds)
+                                    val snapshotTitle = currentTitleRef.get()
+                                    val snapshotUrl = currentUrlRef.get()
                                     if (MediaUrlParser.isDirectVideoStreamUrl(reqUrlStr) ||
                                         MediaUrlParser.isKnownVideoEmbedUrl(reqUrlStr)
                                     ) {
                                         view?.post {
-                                            addDetectedStream(reqUrlStr, currentPageTitle, "NET")
+                                            addDetectedStream(reqUrlStr, snapshotTitle, "NET")
                                         }
-                                    } else if (StreamProbe.shouldProbeRequest(reqUrlStr, request.requestHeaders)) {
-                                        val ref = request.requestHeaders?.get("Referer").orEmpty().ifBlank { currentUrl }
+                                    }
+                                    // Always probe candidate PHP / extensionless streaming URLs with Range + magic bytes
+                                    if (StreamProbe.shouldProbeRequest(reqUrlStr, request.requestHeaders)) {
+                                        val ref = request.requestHeaders?.get("Referer").orEmpty().ifBlank { snapshotUrl }
                                         scope.launch {
                                             val sniffed = StreamProbe.probe(reqUrlStr, ref, cleanUa)
                                             if (sniffed != null) {
-                                                addSniffedStream(sniffed, currentPageTitle)
+                                                addSniffedStream(sniffed, snapshotTitle)
                                             }
                                         }
                                     }
@@ -1099,8 +1207,18 @@ fun MediaBrowserScreen(
             }
         }
 
-        // Detected Streams Picker Sheet (BrowserHere / 1DM style)
+        // Detected Streams Picker Sheet (Video Explorer style)
         if (showStreamsSheet) {
+            val hlsCount = detectedStreams.count { it.media.type == MediaSourceType.HLS || it.quality == "HLS" || it.quality == "MASTER" }
+            val embedCount = detectedStreams.count { it.sourceTag == "EMBED" || it.media.type == MediaSourceType.YOUTUBE }
+            val videoCount = detectedStreams.count { it.media.type == MediaSourceType.DIRECT && it.sourceTag != "EMBED" }
+            val filteredStreams = when (streamFilter) {
+                "HLS" -> detectedStreams.filter { it.media.type == MediaSourceType.HLS || it.quality == "HLS" || it.quality == "MASTER" }
+                "VIDEO" -> detectedStreams.filter { it.media.type == MediaSourceType.DIRECT && it.sourceTag != "EMBED" }
+                "EMBED" -> detectedStreams.filter { it.sourceTag == "EMBED" || it.media.type == MediaSourceType.YOUTUBE }
+                else -> detectedStreams.toList()
+            }
+
             ModalBottomSheet(
                 onDismissRequest = { showStreamsSheet = false },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1136,7 +1254,45 @@ fun MediaBrowserScreen(
                         }
                     }
 
-                    if (detectedStreams.isEmpty()) {
+                    if (detectedStreams.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterChip(
+                                selected = streamFilter == "ALL",
+                                onClick = { streamFilter = "ALL" },
+                                label = { Text("All (${detectedStreams.size})", maxLines = 1) },
+                                modifier = Modifier.testTag("explorer_filter_all")
+                            )
+                            if (videoCount > 0) {
+                                FilterChip(
+                                    selected = streamFilter == "VIDEO",
+                                    onClick = { streamFilter = "VIDEO" },
+                                    label = { Text("MP4 ($videoCount)", maxLines = 1) },
+                                    modifier = Modifier.testTag("explorer_filter_video")
+                                )
+                            }
+                            if (hlsCount > 0) {
+                                FilterChip(
+                                    selected = streamFilter == "HLS",
+                                    onClick = { streamFilter = "HLS" },
+                                    label = { Text("HLS ($hlsCount)", maxLines = 1) },
+                                    modifier = Modifier.testTag("explorer_filter_hls")
+                                )
+                            }
+                            if (embedCount > 0) {
+                                FilterChip(
+                                    selected = streamFilter == "EMBED",
+                                    onClick = { streamFilter = "EMBED" },
+                                    label = { Text("Embed ($embedCount)", maxLines = 1) },
+                                    modifier = Modifier.testTag("explorer_filter_embed")
+                                )
+                            }
+                        }
+                    }
+
+                    if (filteredStreams.isEmpty()) {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             shape = RoundedCornerShape(16.dp),
@@ -1153,7 +1309,7 @@ fun MediaBrowserScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "Open a video on the page, then tap Rescan. Available videos will appear here.",
+                                    text = "Play a video on the page, then tap Rescan. MP4, HLS/M3U8, WebM, and direct video links will appear here.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1165,10 +1321,27 @@ fun MediaBrowserScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        items(detectedStreams, key = { it.media.normalizedUrl }) { stream ->
-                            val posterUrl = if (stream.media.type == MediaSourceType.YOUTUBE && stream.media.youtubeId.isNotBlank()) {
-                                MediaUrlParser.youtubeThumbnailUrl(stream.media.youtubeId).orEmpty()
-                            } else ""
+                        items(filteredStreams, key = { it.media.normalizedUrl }) { stream ->
+                            val posterUrl = when {
+                                stream.posterUrl.isNotBlank() -> stream.posterUrl
+                                stream.media.type == MediaSourceType.YOUTUBE && stream.media.youtubeId.isNotBlank() ->
+                                    MediaUrlParser.youtubeThumbnailUrl(stream.media.youtubeId).orEmpty()
+                                else -> ""
+                            }
+                            val urlPathHint = runCatching {
+                                val u = stream.media.normalizedUrl.toUri()
+                                val p = u.path.orEmpty()
+                                val q = u.encodedQuery?.let { "?$it" }.orEmpty()
+                                (p + q).take(72)
+                            }.getOrDefault("")
+                            val metaBits = buildList {
+                                add(stream.quality)
+                                if (stream.host.isNotBlank()) add(stream.host)
+                                if (stream.width > 0 && stream.height > 0) add("${stream.width}x${stream.height}")
+                                if (stream.durationSec > 0) add(formatDurationSec(stream.durationSec))
+                                if (stream.contentLengthBytes > 0L) add(formatMediaSize(stream.contentLengthBytes))
+                            }.joinToString(" · ")
+                            val isCopied = copiedStreamUrl == stream.media.normalizedUrl
 
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1178,14 +1351,14 @@ fun MediaBrowserScreen(
                             ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Box(
-                                            modifier = Modifier.size(width = 64.dp, height = 40.dp)
+                                            modifier = Modifier.size(width = 72.dp, height = 44.dp)
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                                             contentAlignment = Alignment.Center
@@ -1193,29 +1366,45 @@ fun MediaBrowserScreen(
                                             if (posterUrl.isNotBlank()) {
                                                 AsyncImage(
                                                     model = posterUrl,
-                                                    contentDescription = null,
+                                                    contentDescription = stream.media.suggestedTitle,
                                                     contentScale = ContentScale.Crop,
                                                     modifier = Modifier.fillMaxSize()
                                                 )
                                             } else {
-                                                Icon(Icons.Outlined.PlayArrow, contentDescription = null)
+                                                Text(
+                                                    text = stream.quality.take(6),
+                                                    style = MonoMicroLabel,
+                                                    color = if (stream.media.type == MediaSourceType.HLS) DiscordGreen else MaterialTheme.colorScheme.primary
+                                                )
                                             }
                                         }
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
                                             Text(
                                                 text = stream.media.suggestedTitle,
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.SemiBold,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "${stream.host.ifBlank { stream.sourceTag }} · ${stream.quality}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            Text(
+                                                text = metaBits,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = DiscordGreen,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (urlPathHint.isNotBlank()) {
+                                                Text(
+                                                    text = urlPathHint,
+                                                    style = MonoMicroLabel,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
                                     Row(
@@ -1223,18 +1412,23 @@ fun MediaBrowserScreen(
                                         horizontalArrangement = Arrangement.End,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        IconButton(
+                                        TextButton(
                                             onClick = {
                                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                                 cm?.setPrimaryClip(ClipData.newPlainText("Video link", stream.media.normalizedUrl))
-                                            }
+                                                copiedStreamUrl = stream.media.normalizedUrl
+                                            },
+                                            modifier = Modifier.testTag("explorer_copy_link_button")
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Outlined.ContentCopy,
                                                 contentDescription = "Copy video link",
-                                                modifier = Modifier.size(18.dp)
+                                                modifier = Modifier.size(16.dp)
                                             )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(if (isCopied) "Copied" else "Copy")
                                         }
+                                        Spacer(modifier = Modifier.width(4.dp))
                                         Button(
                                             onClick = {
                                                 showStreamsSheet = false
@@ -1244,7 +1438,8 @@ fun MediaBrowserScreen(
                                                     posterUrl
                                                 )
                                             },
-                                            shape = CircleShape
+                                            shape = CircleShape,
+                                            modifier = Modifier.testTag("explorer_watch_button")
                                         ) {
                                             Text("Watch together")
                                         }
@@ -1311,4 +1506,20 @@ private fun resolveBrowserInput(raw: String): String {
     }
     val encoded = URLEncoder.encode(trimmed, "UTF-8")
     return "https://www.google.com/search?hl=en&q=$encoded"
+}
+
+private fun formatMediaSize(bytes: Long): String = when {
+    bytes >= 1024L * 1024 * 1024 -> String.format(Locale.US, "%.1f GB", bytes / (1024.0 * 1024 * 1024))
+    bytes >= 1024L * 1024 -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024))
+    bytes >= 1024L -> "${bytes / 1024L} KB"
+    else -> "$bytes B"
+}
+
+private fun formatDurationSec(seconds: Int): String {
+    val s = seconds.coerceAtLeast(0)
+    val h = s / 3600
+    val m = (s % 3600) / 60
+    val sec = s % 60
+    return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, sec)
+    else String.format(Locale.US, "%02d:%02d", m, sec)
 }

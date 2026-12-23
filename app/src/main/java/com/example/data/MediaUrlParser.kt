@@ -117,18 +117,21 @@ object MediaUrlParser {
         }
 
         val pathLower = uri.path?.lowercase(Locale.ROOT).orEmpty()
-        val type = if (pathLower.endsWith(".m3u8") || trimmed.contains(".m3u8?", ignoreCase = true)) {
+        val fullLower = trimmed.lowercase(Locale.ROOT)
+        val type = if (isHlsStreamUrl(fullLower, pathLower)) {
             MediaSourceType.HLS
         } else {
             MediaSourceType.DIRECT
         }
 
-        val fallbackName = uri.lastPathSegment
-            ?.substringBeforeLast('.')
-            ?.replace('_', ' ')
-            ?.replace('-', ' ')
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
+        val queryMediaName = extractQueryMediaFilename(uri)
+        val fallbackName = queryMediaName
+            ?: uri.lastPathSegment
+                ?.substringBeforeLast('.')
+                ?.replace('_', ' ')
+                ?.replace('-', ' ')
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
             ?: host
         val sanitizedUrl = stripTrackingParams(uri)
         val title = customTitle.trim().ifBlank { fallbackName }.take(120)
@@ -292,27 +295,73 @@ object MediaUrlParser {
         return builder.build().toString()
     }
 
+    private val queryVideoExtRegex = Regex(
+        """[?&][^=&#]+=[^&#]*\.(?:m3u8|m3u|mpd|mp4|webm|m4v|mov)(?:[&#]|$)""",
+        RegexOption.IGNORE_CASE
+    )
+    private val queryHlsExtRegex = Regex(
+        """[?&][^=&#]+=[^&#]*\.m3u8(?:[&#]|$)""",
+        RegexOption.IGNORE_CASE
+    )
+    private val noiseWordRegex = Regex(
+        """(?:/ads?/|/ad[-_]|preroll|vpaid|doubleclick|googlesyndication|ad_break|bumper_ad|preview_tiny|storyboard|sprite|(?:^|[/?&_-])vast(?:[/?&._=-]|$))""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private fun isHlsStreamUrl(fullLower: String, pathLower: String): Boolean =
+        pathLower.endsWith(".m3u8") ||
+            pathLower.endsWith(".m3u") ||
+            fullLower.contains(".m3u8?") ||
+            fullLower.contains(".m3u8#") ||
+            fullLower.contains(".m3u8&") ||
+            queryHlsExtRegex.containsMatchIn(fullLower) ||
+            fullLower.contains("format=m3u8") ||
+            fullLower.contains("type=m3u8") ||
+            fullLower.contains("mime=application%2fx-mpegurl") ||
+            fullLower.contains("mime=application/x-mpegurl") ||
+            fullLower.contains("mime=application/vnd.apple.mpegurl") ||
+            fullLower.contains("master.m3u8") ||
+            fullLower.contains("index.m3u8") ||
+            fullLower.contains("master.json")
+
+    private fun extractQueryMediaFilename(uri: Uri): String? {
+        val names = try {
+            uri.queryParameterNames
+        } catch (_: Exception) {
+            return null
+        }
+        for (name in names) {
+            for (value in uri.getQueryParameters(name)) {
+                val lower = value.lowercase(Locale.ROOT)
+                if (lower.endsWith(".mp4") || lower.endsWith(".m3u8") || lower.endsWith(".webm") ||
+                    lower.endsWith(".m4v") || lower.endsWith(".mov") || lower.endsWith(".mpd")
+                ) {
+                    val file = value.substringAfterLast('/').substringBeforeLast('.')
+                        .replace('_', ' ').replace('-', ' ').trim()
+                    if (file.isNotBlank()) return file
+                }
+            }
+        }
+        return null
+    }
+
     fun isVideoNoiseOrAd(rawUrl: String): Boolean {
         val lower = rawUrl.lowercase(Locale.ROOT)
-        return lower.contains("/ads/") ||
-            lower.contains("preroll") ||
-            lower.contains("vast") ||
-            lower.contains("vpaid") ||
-            lower.contains("doubleclick") ||
-            lower.contains("googlesyndication") ||
-            lower.contains("ad_break") ||
-            lower.contains("bumper_ad") ||
-            lower.contains("preview_tiny") ||
-            lower.contains("storyboard") ||
-            lower.contains("sprite") ||
-            lower.endsWith(".vtt") ||
-            lower.endsWith(".srt") ||
-            lower.endsWith(".jpg") ||
-            lower.endsWith(".png") ||
-            lower.endsWith(".webp") ||
-            lower.endsWith(".woff2") ||
-            lower.endsWith(".css") ||
-            lower.endsWith(".js")
+        val pathOnly = lower.substringBefore('?').substringBefore('#')
+        if (noiseWordRegex.containsMatchIn(lower)) return true
+        return pathOnly.endsWith(".vtt") ||
+            pathOnly.endsWith(".srt") ||
+            pathOnly.endsWith(".jpg") ||
+            pathOnly.endsWith(".jpeg") ||
+            pathOnly.endsWith(".png") ||
+            pathOnly.endsWith(".webp") ||
+            pathOnly.endsWith(".svg") ||
+            pathOnly.endsWith(".ico") ||
+            pathOnly.endsWith(".woff") ||
+            pathOnly.endsWith(".woff2") ||
+            pathOnly.endsWith(".ttf") ||
+            pathOnly.endsWith(".css") ||
+            pathOnly.endsWith(".js")
     }
 
     fun isDirectVideoStreamUrl(rawUrl: String): Boolean {
@@ -331,36 +380,30 @@ object MediaUrlParser {
         if (lowerHost.endsWith("googlevideo.com")) return false
         val pathLower = uri.path?.lowercase(Locale.ROOT).orEmpty()
         val fullLower = trimmed.lowercase(Locale.ROOT)
-        // Skip individual tiny HLS segments (.ts) — keep playlists/manifests and full files
-        if (pathLower.endsWith(".ts") && !pathLower.contains("master")) return false
-        return pathLower.endsWith(".m3u8") ||
-            pathLower.endsWith(".m3u") ||
+        // Skip individual tiny HLS/DASH segments (.ts / .m4s) — keep playlists/manifests and full files
+        if ((pathLower.endsWith(".ts") || pathLower.endsWith(".m4s")) && !pathLower.contains("master")) return false
+        return isHlsStreamUrl(fullLower, pathLower) ||
             pathLower.endsWith(".mpd") ||
             pathLower.endsWith(".mp4") ||
             pathLower.endsWith(".webm") ||
             pathLower.endsWith(".mov") ||
             pathLower.endsWith(".m4v") ||
-            fullLower.contains(".m3u8?") ||
             fullLower.contains(".mpd?") ||
             fullLower.contains(".mp4?") ||
             fullLower.contains(".webm?") ||
+            fullLower.contains(".mov?") ||
             fullLower.contains(".m4v?") ||
-            fullLower.contains("format=m3u8") ||
-            fullLower.contains("type=m3u8") ||
+            queryVideoExtRegex.containsMatchIn(fullLower) ||
             fullLower.contains("mime=video%2fmp4") ||
             fullLower.contains("mime=video/mp4") ||
             fullLower.contains("mime=video/webm") ||
-            fullLower.contains("/hls/") && fullLower.contains("playlist") ||
-            fullLower.contains("/dash/") && fullLower.contains("manifest") ||
-            fullLower.contains("master.m3u8") ||
-            fullLower.contains("index.m3u8") ||
-            fullLower.contains("master.json") ||
-            fullLower.contains("get_video") ||
-            fullLower.contains("videos=") ||
-            fullLower.contains("stream=") ||
-            pathLower.contains("get_video.php") ||
-            pathLower.contains("stream") ||
-            pathLower.contains("play")
+            (fullLower.contains("/hls/") && fullLower.contains("playlist")) ||
+            (fullLower.contains("/dash/") && fullLower.contains("manifest")) ||
+            (pathLower.endsWith("/get_video.php") && fullLower.contains("?")) ||
+            (pathLower.endsWith("/get_video") && fullLower.contains("?")) ||
+            Regex("""[?&](?:videos|video|file|src|stream)=[^&#]+""", RegexOption.IGNORE_CASE)
+                .containsMatchIn(fullLower) &&
+            (pathLower.endsWith(".php") || pathLower.contains("get_video") || pathLower.contains("/video"))
     }
 
     fun isKnownVideoEmbedUrl(rawUrl: String): Boolean {

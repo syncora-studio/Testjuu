@@ -106,4 +106,31 @@ class MediaUrlParserTest {
             urls
         )
     }
+
+    @Test
+    fun `detects php query param mp4 and hls streams without false positives`() {
+        val phpMp4 = "https://www.ccdko80.com/get_video.php?videos=c11/EP1.mp4"
+        assertTrue(MediaUrlParser.isDirectVideoStreamUrl(phpMp4))
+        val parsedMp4 = MediaUrlParser.parse(phpMp4).getOrThrow()
+        assertEquals(MediaSourceType.DIRECT, parsedMp4.type)
+        assertEquals("EP1", parsedMp4.suggestedTitle)
+
+        val phpHls = "https://cdn.example.com/get.php?src=live/master.m3u8&token=abc"
+        assertTrue(MediaUrlParser.isDirectVideoStreamUrl(phpHls))
+        val parsedHls = MediaUrlParser.parse(phpHls).getOrThrow()
+        assertEquals(MediaSourceType.HLS, parsedHls.type)
+        assertEquals("master", parsedHls.suggestedTitle)
+
+        // Ensure query-string image params and words like "devastation" are not falsely dropped
+        assertTrue(MediaUrlParser.isDirectVideoStreamUrl("https://cdn.example.com/clip.mp4?poster=thumb.jpg"))
+        assertTrue(MediaUrlParser.isDirectVideoStreamUrl("https://cdn.example.com/devastation.mp4"))
+        assertFalse(MediaUrlParser.isDirectVideoStreamUrl("https://cdn.example.com/ads/vast.xml"))
+        assertFalse(MediaUrlParser.isDirectVideoStreamUrl("https://cdn.example.com/seg_001.ts"))
+        assertFalse(MediaUrlParser.isDirectVideoStreamUrl("https://cdn.example.com/seg_001.m4s"))
+
+        // Ensure generic pages with "play" or "stream" in path are NOT falsely flagged
+        assertFalse(MediaUrlParser.isDirectVideoStreamUrl("https://example.com/play"))
+        assertFalse(MediaUrlParser.isDirectVideoStreamUrl("https://example.com/stream-list"))
+        assertFalse(MediaUrlParser.isDirectVideoStreamUrl("https://example.com/googleplay/store"))
+    }
 }
