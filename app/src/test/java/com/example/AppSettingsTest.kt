@@ -14,7 +14,7 @@ class AppSettingsTest {
     fun defaultsAreSensible() {
         val defaults = AppSettings()
         assertEquals(AppSettings.LANG_SYSTEM, defaults.language)
-        assertEquals(AppSettings.THEME_DARK, defaults.themeMode)
+        assertEquals(AppSettings.THEME_LIGHT, defaults.themeMode)
         assertEquals(AppSettings.QUALITY_AUTO, defaults.preferredQuality)
         assertTrue(defaults.autoSyncDefault)
         assertTrue(defaults.fullscreenLiveChatDefault)

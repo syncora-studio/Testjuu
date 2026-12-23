@@ -42,11 +42,12 @@ val InkMuted = Color(0xFF90949D)
 val InkDisabled = Color(0xFF555962)
 
 // Light mode calm graphite/slate tokens
-val LabPaper = Color(0xFFF4F5F7)
+val LabPaper = Color(0xFFF0F0F3)
 val LabSurface = Color(0xFFFFFFFF)
 val LabSurfaceHigh = Color(0xFFE9ECEF)
 val LabBorder = Color(0xFFD2D7DF)
-val LabCyan = Color(0xFF475569)
+val LabCyan = Color(0xFF171A1F)
+val LabLink = Color(0xFF0D65B5)
 val LabInk = Color(0xFF17191D)
 val LabInkSecondary = Color(0xFF525866)
 

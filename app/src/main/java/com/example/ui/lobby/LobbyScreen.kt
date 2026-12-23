@@ -312,7 +312,10 @@ fun LobbyScreen(
                                     Image(
                                         painter = painterResource(R.drawable.ic_syncora_mark),
                                         contentDescription = stringResource(R.string.cd_app_logo),
-                                        modifier = Modifier.size(24.dp)
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .background(Color(0xFF202630), RoundedCornerShape(8.dp))
+                                            .padding(3.dp)
                                     )
                                     Text(
                                         text = stringResource(R.string.app_name),

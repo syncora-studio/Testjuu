@@ -1,0 +1,198 @@
+/* Syncora interpretation of DJI's cinematic presentation and Expo's neutral UI. */
+#auth-view.studio-landing,
+#lobby-view {
+  --studio-bg: #f0f0f3;
+  --studio-panel: #ffffff;
+  --studio-raised: #e7e8ed;
+  --studio-line: #d9dbe2;
+  --studio-muted: #555d69;
+  --studio-silver: #dce3ed;
+  --ink: #1c2024;
+  --ink-secondary: #505865;
+  --ink-muted: #626975;
+  --bg-surface: #fff;
+  --bg-elevated: #e7e8ed;
+  --bg-hover: #e1e3e9;
+  --line: #d9dbe2;
+  --line-strong: #c6c9d2;
+  color: var(--ink);
+  background: var(--studio-bg);
+}
+#auth-view .studio-header {
+  background: #fffffff5;
+  border-color: #d9dbe2;
+  backdrop-filter: none;
+}
+#auth-view .studio-header-inner { min-height: 68px; }
+#auth-view .studio-brand, #lobby-view .brand-word { color: #1c2024; }
+#auth-view .studio-brand img, #lobby-view .brand-mark {
+  background: #202630;
+  border-radius: 8px;
+  padding: 3px;
+}
+#auth-view .studio-nav a { color: #505865; }
+#auth-view .studio-nav a:hover { color: #111418; }
+#auth-view .studio-signin, #auth-view .studio-primary,
+#lobby-view .btn-solid {
+  background: #171a1f;
+  border: 1px solid #171a1f;
+  color: #fff;
+  border-radius: 999px;
+  box-shadow: none;
+}
+#auth-view .studio-signin:hover, #auth-view .studio-primary:hover,
+#lobby-view .btn-solid:hover {
+  background: #303943;
+  border-color: #303943;
+  color: #fff;
+  transform: none;
+}
+#auth-view .studio-secondary {
+  background: #ffffff16;
+  color: #fff;
+  border: 1px solid #ffffff75;
+  border-radius: 999px;
+}
+#auth-view .studio-secondary:hover { background: #ffffff2b; }
+#auth-view .studio-hero {
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-height: clamp(390px, 43vw, 610px);
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: #141820;
+  color: #fff;
+}
+#auth-view .studio-hero-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  height: auto;
+  z-index: -1;
+}
+#auth-view .studio-hero-art picture {
+  position: absolute;
+  inset: 0 0 0 24%;
+  display: block;
+}
+#auth-view .studio-hero-art img {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  object-position: center 52%;
+  filter: none;
+  animation: studio-photo-enter 900ms ease-out both;
+}
+#auth-view .studio-hero-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg,#141820 0%,#141820f2 24%,#141820a8 42%,#14182018 72%),
+    linear-gradient(0deg,#10141e68,transparent 35%);
+}
+.studio-photo-caption {
+  position: absolute;
+  z-index: 1;
+  right: clamp(20px,4vw,60px);
+  bottom: 20px;
+  color: #ffffffc9;
+  font-size: 10px;
+  letter-spacing: .14em;
+  font-weight: 600;
+}
+#auth-view .studio-hero-copy {
+  width: min(650px, 58%);
+  padding: clamp(32px, 6vw, 96px);
+}
+#auth-view .studio-hero h1 {
+  font-size: clamp(42px, 5.1vw, 78px);
+  font-weight: 600;
+  letter-spacing: -.055em;
+  line-height: 1.04;
+  white-space: normal;
+}
+#auth-view .studio-hero h1 em { color: #cbd4e1; }
+#auth-view .studio-hero .studio-kicker, #auth-view .studio-hero .studio-lede { color: #e1e6ee; }
+#auth-view .studio-hero .studio-primary { background: #fff; color: #171a1f; border-color: #fff; }
+#auth-view .studio-hero .studio-primary:hover { background: #e0e8f3; border-color: #e0e8f3; }
+#auth-view .studio-section { border-color: #d5d7de; }
+#auth-view .studio-section-heading h2 { color: #1c2024; font-weight: 600; }
+#auth-view .studio-section-heading > p, #auth-view .studio-kicker,
+#auth-view .studio-footer { color: #555d69; }
+#auth-view .studio-hero .studio-kicker { color: #d3dce8; }
+#auth-view .studio-features article, #auth-view .studio-guide-card {
+  background: #fff;
+  color: #1c2024;
+  border: 1px solid #d9dbe2;
+  box-shadow: 0 2px 8px #242b3810;
+  border-radius: 16px;
+}
+#auth-view .studio-features p, #auth-view .studio-guide-card p { color: #555d69; }
+#auth-view .studio-feature-icon {
+  background: #eef1f6;
+  border-color: #d9dfe8;
+  color: #335b87;
+}
+#auth-view .studio-download .studio-secondary {
+  color: #1c2024;
+  background: #fff;
+  border-color: #c6c9d2;
+}
+#auth-view .studio-guide-card .btn-ghost { color: #505865; }
+#auth-view :focus-visible, #lobby-view :focus-visible { outline-color: #0070d5; }
+#lobby-view::before { background: #fff; border-color: #d9dbe2; }
+#lobby-view .topbar, #lobby-view .topbar-right, #lobby-view .nav-seg {
+  background: #fff;
+  border-color: #d9dbe2;
+}
+#lobby-view .topbar-right::before, #lobby-view .nav-seg::before { color: #626975; }
+#lobby-view .lobby-tab { color: #505865; }
+#lobby-view .lobby-tab.active { background: #e7eaf0; color: #1c2024; }
+#lobby-view .room-card, #lobby-view .empty-workspace {
+  background: #fff;
+  border: 1px solid #d9dbe2;
+  box-shadow: 0 2px 8px #242b3810;
+  color: #1c2024;
+}
+#lobby-view .room-card:hover { border-color: #aeb5c1; }
+#lobby-view .btn-outline, #lobby-view .input-code,
+#lobby-view input:not([type="file"]) {
+  background: #fff;
+  color: #1c2024;
+  border-color: #c6c9d2;
+  box-shadow: none;
+}
+#lobby-view .btn-outline:hover, #lobby-view .btn-ghost:hover { background: #e7e8ed; }
+#lobby-view .room-card-placeholder { background: #e2e6ed; }
+#lobby-view .user-chip-btn { background: #f0f0f3; border-color: #d9dbe2; }
+#lobby-view .empty-workspace-copy p { color: #555d69; }
+@keyframes studio-photo-enter {
+  from { transform: scale(1.035); opacity: .86; }
+  to { transform: scale(1); opacity: 1; }
+}
+@media (max-width: 700px) {
+  #auth-view .studio-hero { display: flex; flex-direction: column; align-items: stretch; min-height: 0; }
+  #auth-view .studio-hero-art { position: relative; inset: auto; height: clamp(185px, 53vw, 340px); z-index: 0; }
+  #auth-view .studio-hero-art picture { inset: 0; }
+  #auth-view .studio-hero-art::after { background: linear-gradient(0deg,#141820,transparent 38%); }
+  #auth-view .studio-photo-caption { right: 16px; bottom: 12px; font-size: 9px; }
+  #auth-view .studio-hero-copy { width: 100%; padding: 12px 22px 30px; }
+  #auth-view .studio-hero h1 { font-size: clamp(38px, 9.5vw, 58px); }
+  #auth-view .studio-header-inner { min-height: 60px; }
+  #lobby-view .nav-seg { background: #fff; border-color: #d9dbe2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #auth-view .studio-hero-art img { animation: none; }
+}
+@media (max-width: 900px) {
+  #lobby-view .topbar {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

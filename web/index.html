@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#151619" />
+  <meta name="theme-color" content="#f0f0f3" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Syncora — Watch Together</title>
   <link rel="stylesheet" href="./styles/base.css" />
@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="./styles/product-shell.css" />
   <link rel="stylesheet" href="./styles/social-ui.css" />
   <link rel="stylesheet" href="./styles/studio.css" />
+  <link rel="stylesheet" href="./styles/reference-theme.css" />
   <link rel="icon" type="image/svg+xml" href="./assets/syncora-mark.svg" />
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
   <script src="https://www.youtube.com/iframe_api" defer></script>
@@ -35,11 +36,14 @@
 
     <section id="top" class="studio-hero">
       <div class="studio-hero-art" aria-hidden="true">
-        <div class="studio-art-light"></div>
-        <img src="./assets/syncora-ribbon.webp" alt="" width="1200" height="900" fetchpriority="high" />
+        <picture>
+          <source media="(max-width: 700px)" srcset="./assets/friends-movie-night-760.webp" />
+          <img src="./assets/friends-movie-night-1400.webp" alt="" width="1400" height="933" fetchpriority="high" />
+        </picture>
+        <span class="studio-photo-caption">SYNCORA / SHARED VIEWING</span>
       </div>
       <div class="studio-hero-copy">
-        <p class="studio-kicker"><span></span> WATCH ROOMS</p>
+        <p class="studio-kicker"><span></span> SYNCORA WATCH ROOMS</p>
         <h1>Watch together.<br /><em>Stay in sync.</em></h1>
         <p class="studio-lede">A private space for movies and live chat with your friends.</p>
         <div class="studio-actions">
