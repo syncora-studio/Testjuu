@@ -354,7 +354,13 @@ object MediaUrlParser {
             fullLower.contains("/dash/") && fullLower.contains("manifest") ||
             fullLower.contains("master.m3u8") ||
             fullLower.contains("index.m3u8") ||
-            fullLower.contains("master.json")
+            fullLower.contains("master.json") ||
+            fullLower.contains("get_video") ||
+            fullLower.contains("videos=") ||
+            fullLower.contains("stream=") ||
+            pathLower.contains("get_video.php") ||
+            pathLower.contains("stream") ||
+            pathLower.contains("play")
     }
 
     fun isKnownVideoEmbedUrl(rawUrl: String): Boolean {

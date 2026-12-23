@@ -265,7 +265,7 @@ const val DEEP_MEDIA_SNIFFER_JS: String = """
   window.__syncoraSnifferV6=true;
 
   var seen=Object.create(null);
-  var streamRe=/(\.(m3u8|m3u|mpd|mp4|webm|m4v|mov)(\?|$|#)|format=m3u8|type=m3u8|mime=video(%2f|\/)|master\.json|\/hls\/.*playlist|\/dash\/.*manifest|\/manifest\b|playlist\.m3u|\/stream\/|\/play\/|\/video\/)/i;
+  var streamRe=/(\.(m3u8|m3u|mpd|mp4|webm|m4v|mov)(\?|$|#)|format=m3u8|type=m3u8|mime=video(%2f|\/)|master\.json|\/hls\/.*playlist|\/dash\/.*manifest|\/manifest\b|playlist\.m3u|\/stream\/|\/play\/|\/video\/|get_video|videos=|stream=)/i;
   var noiseRe=/(\/ads\/|preroll|vast|vpaid|doubleclick|googlesyndication|storyboard|sprite|\.vtt(\?|$)|\.srt(\?|$)|\.jpg(\?|$)|\.png(\?|$)|\.webp(\?|$)|\.css(\?|$)|\.woff|googlevideo\.com)/i;
   var embedRe=/(youtube\.com\/embed|youtube-nocookie\.com\/embed|player\.vimeo\.com|dailymotion\.com\/embed|player\.twitch\.tv|clips\.twitch\.tv|streamable\.com\/e|ok\.ru\/videoembed|archive\.org\/embed|dood\.|ds2play\.|filemoon\.|streamwish\.|strwish\.|wishembed\.|vidmoly\.|mixdrop\.|voe\.sx|streamtape\.|lulustream\.|vidsrc\.|2embed\.|superembed\.|autoembed\.)/i;
 
@@ -428,9 +428,48 @@ const val DEEP_MEDIA_SNIFFER_JS: String = """
     };
   }catch(e){}
 
+  // Hook URL.createObjectURL for MSE/Blob streams
+  try{
+    if(window.URL && window.URL.createObjectURL){
+      var origCreateObjectURL = window.URL.createObjectURL;
+      window.URL.createObjectURL = function(obj){
+        try{
+          if(obj instanceof MediaSource || obj instanceof Blob){
+            emit(location.href, 'MSE_BLOB', true);
+          }
+        }catch(e){}
+        return origCreateObjectURL.apply(this, arguments);
+      };
+    }
+  }catch(e){}
+
   // 5) Scan
   function scan(){
     try{
+       // Scan all <a> anchors and data attributes for video endpoints (e.g. get_video.php?videos=...)
+      var links = document.querySelectorAll('a[href], [data-src], [data-url], [data-video], [data-file], [data-stream]');
+      for(var l=0; l<links.length && l<150; l++){
+        var href = links[l].getAttribute('href') || links[l].getAttribute('data-src') || links[l].getAttribute('data-url') || links[l].getAttribute('data-video') || links[l].getAttribute('data-file') || links[l].getAttribute('data-stream') || '';
+        if(href && (streamRe.test(href) || href.indexOf('get_video') >= 0 || href.indexOf('videos=') >= 0)){
+          emit(href, 'LINK', true);
+        }
+      }
+      // Deep iframe recursive scan
+      try{
+        var frames = document.querySelectorAll('iframe');
+        for(var fi=0; fi<frames.length; fi++){
+          try{
+            var fDoc = frames[fi].contentDocument || frames[fi].contentWindow.document;
+            if(fDoc){
+              var fVids = fDoc.querySelectorAll('video');
+              for(var fv=0; fv<fVids.length; fv++){
+                var fSrc = fVids[fv].currentSrc || fVids[fv].src || '';
+                if(fSrc) emit(fSrc, 'IFRAME_VIDEO', true);
+              }
+            }
+          }catch(e){}
+        }
+      }catch(e){}
       // Also grab active <video> elements right away (covers PiP / HTML5 videos)
       var vids=document.querySelectorAll('video');
       for(var i=0;i<vids.length;i++){
