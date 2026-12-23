@@ -2084,18 +2084,20 @@ function renderRoomsGrid(rooms) {
   const grid = $("rooms-grid");
   grid.replaceChildren();
   if (rooms.length === 0) {
-    const empty = el("div", "console-card");
-    empty.style.gridColumn = "1 / -1";
-    empty.style.alignItems = "center";
-    empty.style.textAlign = "center";
-    empty.appendChild(el("div", "micro", "NO ACTIVE WATCH LABS"));
-    empty.appendChild(
-      el(
-        "p",
-        "auth-desc",
-        "Click + New Lab to initialize a synchronized room, launch from your Library, or enter a 6-character code from Android."
-      )
-    );
+    const empty = el("div", "empty-workspace");
+    const copy = el("div", "empty-workspace-copy");
+    copy.appendChild(el("h3", "", "Your first room starts here"));
+    copy.appendChild(el("p", "", "Create a room and invite friends, or join using a room code above."));
+    const create = el("button", "studio-primary", "Create a room");
+    create.type = "button";
+    create.addEventListener("click", () => $("open-create-btn").click());
+    copy.appendChild(create);
+    empty.appendChild(copy);
+    const art = el("img", "empty-workspace-art");
+    art.src = "./assets/syncora-ribbon.webp";
+    art.alt = "";
+    art.loading = "lazy";
+    empty.appendChild(art);
     grid.appendChild(empty);
     return;
   }
@@ -2120,6 +2122,14 @@ function renderRoomsGrid(rooms) {
       card.appendChild(cover);
     }
 
+    if (!posterUrl) {
+      const cover = el("div", "room-card-placeholder");
+      const mark = el("img", "");
+      mark.src = "./assets/syncora-mark.svg";
+      mark.alt = "";
+      cover.appendChild(mark);
+      card.appendChild(cover);
+    }
     const body = el("div", "room-card-body");
     const top = el("div");
     top.style.display = "flex";
@@ -2154,7 +2164,16 @@ function renderRoomsGrid(rooms) {
     foot.appendChild(el("span", "meta-label", room.hostUid === currentUser?.uid ? "Host" : "Guest"));
     card.appendChild(foot);
 
+    card.tabIndex = 0;
+    card.setAttribute("role", "button");
+    card.setAttribute("aria-label", `Open room ${room.title || room.roomCode}`);
     card.addEventListener("click", () => enterRoom(room.roomCode));
+    card.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        enterRoom(room.roomCode);
+      }
+    });
     grid.appendChild(card);
   }
 }

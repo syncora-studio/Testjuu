@@ -12,139 +12,89 @@
   <link rel="stylesheet" href="./styles/silver.css" />
   <link rel="stylesheet" href="./styles/product-shell.css" />
   <link rel="stylesheet" href="./styles/social-ui.css" />
+  <link rel="stylesheet" href="./styles/studio.css" />
   <link rel="icon" type="image/svg+xml" href="./assets/syncora-mark.svg" />
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
   <script src="https://www.youtube.com/iframe_api" defer></script>
 </head>
 <body>
-  <!-- AUTH / APPLE-STYLE ANIMATED PRODUCT SHOWCASE VIEW -->
-  <main id="auth-view" class="showcase-shell">
-    <nav class="apple-nav" aria-label="Primary">
-      <div class="apple-nav-inner">
-        <a href="#top" class="brand-lockup">
-          <span class="brand-mark" aria-hidden="true"><img src="./assets/syncora-mark.svg" alt="" /></span>
-          <span class="brand-word">Syncora</span>
+  <main id="auth-view" class="studio-landing">
+    <header class="studio-header">
+      <div class="studio-header-inner">
+        <a href="#top" class="studio-brand" aria-label="Syncora home">
+          <img src="./assets/syncora-mark.svg" alt="" width="30" height="30" /><span>Syncora</span>
         </a>
-        <div class="apple-nav-links">
+        <nav class="studio-nav" aria-label="Main navigation">
           <a href="#features">Features</a>
-          <a href="#experience">Experience</a>
+          <a href="#experience">How it works</a>
           <a href="#download">Download</a>
-        </div>
-        <div class="apple-nav-actions">
-          <a href="https://github.com/syncora-studio/syncora/releases/latest/download/Syncora-debug.apk" class="nav-pill-ghost" data-apk-download>
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-            <span>APK</span>
-          </a>
-          <button id="nav-signin-btn" class="nav-pill-solid" type="button">Sign in</button>
-        </div>
-        <details class="mobile-nav">
-          <summary aria-label="Open navigation"><span></span><span></span></summary>
-          <div class="mobile-nav-panel">
-            <a href="#features">Features <span>↗</span></a>
-            <a href="#experience">Experience <span>↗</span></a>
-            <a href="#download">Download <span>↗</span></a>
-          </div>
-        </details>
+        </nav>
+        <button id="nav-signin-btn" class="studio-signin" type="button">Sign in</button>
       </div>
-    </nav>
+    </header>
 
-    <section id="top" class="product-hero">
-      <div class="product-intro">
-        <p class="product-overline"><span></span> SYNCORA / WATCH ROOMS</p>
-        <h1>Movie night,<br /><em>in sync.</em></h1>
-        <p class="product-lede">Watch videos together in a private room. Talk, chat and share the moment on web or Android.</p>
-        <div class="product-actions">
-          <button id="google-signin-btn" class="product-primary" type="button">Sign in with Google <span aria-hidden="true">↗</span></button>
-          <a href="#download" class="product-secondary">Get Android app <span aria-hidden="true">↓</span></a>
+    <section id="top" class="studio-hero">
+      <div class="studio-hero-art" aria-hidden="true">
+        <div class="studio-art-light"></div>
+        <img src="./assets/syncora-ribbon.webp" alt="" width="1200" height="900" fetchpriority="high" />
+      </div>
+      <div class="studio-hero-copy">
+        <p class="studio-kicker"><span></span> WATCH ROOMS</p>
+        <h1>Watch together.<br /><em>Stay in sync.</em></h1>
+        <p class="studio-lede">A private space for movies, live chat and voice with your friends.</p>
+        <div class="studio-actions">
+          <button id="google-signin-btn" class="studio-primary" type="button">Get started <span aria-hidden="true">↗</span></button>
+          <a class="studio-secondary" href="#download">Get the app <span aria-hidden="true">↓</span></a>
         </div>
         <div id="auth-error" class="error-box hidden" role="alert"></div>
-        <details class="product-guide">
-          <summary>How it works <span aria-hidden="true">＋</span></summary>
-          <div class="tutorial-card" id="auth-tutorial-card" aria-live="polite">
-            <div class="tutorial-top">
-              <span class="tutorial-kicker" id="tut-kicker">1 / 3</span>
-              <div class="tutorial-dots" role="tablist" aria-label="Tutorial steps">
-                <button class="tut-dot active" data-tut-step="0" type="button" aria-label="Step 1"></button>
-                <button class="tut-dot" data-tut-step="1" type="button" aria-label="Step 2"></button>
-                <button class="tut-dot" data-tut-step="2" type="button" aria-label="Step 3"></button>
-              </div>
-              <button id="tut-skip-btn" class="tut-skip-btn" type="button">Skip</button>
-            </div>
-            <h3 id="tut-title">Watch in sync</h3><p id="tut-body">Open a room or enter a friend's code to watch together.</p>
-            <div class="tutorial-actions">
-              <button id="tut-prev-btn" class="btn-ghost" type="button" disabled>Back</button>
-              <button id="tut-next-btn" class="cinema-primary" type="button">Next →</button>
-            </div>
-          </div>
-        </details>
-      </div>
-      <div class="product-window" aria-label="Illustration of a Syncora watch room">
-        <div class="product-window-bar">
-          <span class="product-window-brand"><img src="./assets/syncora-mark.svg" alt="" /> Syncora</span>
-          <span class="product-window-status"><i></i> In sync</span>
-        </div>
-        <div class="product-room">
-          <div class="product-screen">
-            <img src="./assets/friends-movie-night-760.webp" srcset="./assets/friends-movie-night-760.webp 760w, ./assets/friends-movie-night-1400.webp 1400w" sizes="(max-width: 800px) 90vw, 45vw" alt="Friends watching a movie together" fetchpriority="high" />
-            <span class="product-play" aria-hidden="true">▶</span>
-          </div>
-          <div class="product-timeline"><i></i></div>
-          <div class="product-room-controls"><span>▶ &nbsp; 12:48</span><span>Room playback</span></div>
-        </div>
-        <div class="product-window-footer"><span><i></i> Private room</span><span>Web · Android</span></div>
       </div>
     </section>
 
-    <section id="features" class="product-features">
-      <div class="product-section-heading"><p class="product-overline">THE ROOM</p><h2>Everything in one place.</h2></div>
-      <div class="product-feature-list">
-        <article><span>01</span><h3>Shared playback</h3><p>Keep supported videos in sync across the room.</p></article>
-        <article><span>02</span><h3>Voice &amp; chat</h3><p>Talk and send messages while watching.</p></article>
-        <article><span>03</span><h3>Watch anywhere</h3><p>Join your rooms from the web or Android.</p></article>
-      </div>
-    </section>
-    <section id="experience" class="product-experience">
-      <div><p class="product-overline">YOUR SPACE</p><h2>Pick up where you left off.</h2><p>Find your friends, saved videos and watch history from your account.</p></div>
-      <a href="#download" class="product-secondary">Explore the app <span aria-hidden="true">↗</span></a>
-    </section>
-
-    <section id="download" class="showcase-section download-band" data-reveal>
-      <div class="section-center-head">
-        <p class="hero-kicker">Ready to watch</p>
-        <h2 class="display-title">One account. Every screen.</h2>
-        <p class="hero-desc">Your rooms, saved library posters, and messages sync automatically between web and Android.</p>
-      </div>
-      <div class="download-grid">
-        <div class="dl-card">
-          <span class="dl-platform">Android <span id="web-version-chip" class="dl-version-chip">v1.0</span></span>
-          <h3>Syncora for Android</h3>
-          <p>Take your screening room with you. Watch supported videos, chat and join voice calls on Android.</p>
-          <div class="dl-actions">
-            <a href="https://github.com/syncora-studio/syncora/releases/latest/download/Syncora-debug.apk" class="cta-primary" data-apk-download>
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-              <span>Download APK</span>
-            </a>
-            <a href="https://github.com/syncora-studio/syncora/actions" class="dl-link" target="_blank" rel="noopener noreferrer">All builds →</a>
-          </div>
-        </div>
-        <div class="dl-card">
-          <span class="dl-platform">Desktop &amp; Mobile Web</span>
-          <h3>Syncora Web</h3>
-          <p>Launch instantly in any modern browser — responsive from 320px phones to 4K displays.</p>
-          <div class="dl-actions">
-            <button id="download-signin-btn" class="cta-secondary" type="button">
-              <span>Open Web App</span>
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
-            </button>
-          </div>
-        </div>
+    <section id="features" class="studio-section">
+      <div class="studio-section-heading"><p class="studio-kicker">THE WORKSPACE</p><h2>Made for shared viewing.</h2></div>
+      <div class="studio-features">
+        <article>
+          <span class="studio-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></span>
+          <h3>Shared playback</h3><p>Watch supported videos together in a synchronized room.</p>
+        </article>
+        <article>
+          <span class="studio-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 3v-3H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 9h8m-8 4h5"/></svg></span>
+          <h3>Voice &amp; chat</h3><p>Talk and send messages while the video plays.</p>
+        </article>
+        <article>
+          <span class="studio-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m2-15a3 3 0 0 1 0 6m1 3a5 5 0 0 1 3 5"/></svg></span>
+          <h3>Friends &amp; rooms</h3><p>Keep your friends close and return to your saved rooms.</p>
+        </article>
       </div>
     </section>
 
-    <footer class="showcase-footer">
-      <span>Syncora</span>
-      <span>Private synchronized screenings · Web &amp; Android</span>
-    </footer>
+    <section id="experience" class="studio-section studio-guide">
+      <div class="studio-section-heading"><p class="studio-kicker">GETTING STARTED</p><h2>How it works.</h2></div>
+      <div class="tutorial-card studio-guide-card" id="auth-tutorial-card" aria-live="polite">
+        <div class="tutorial-top">
+          <span class="tutorial-kicker" id="tut-kicker">1 / 3</span>
+          <div class="tutorial-dots" role="tablist" aria-label="Guide steps">
+            <button class="tut-dot active" data-tut-step="0" type="button" aria-label="Step 1"></button>
+            <button class="tut-dot" data-tut-step="1" type="button" aria-label="Step 2"></button>
+            <button class="tut-dot" data-tut-step="2" type="button" aria-label="Step 3"></button>
+          </div>
+          <button id="tut-skip-btn" class="tut-skip-btn" type="button">Skip</button>
+        </div>
+        <h3 id="tut-title">Watch in sync</h3><p id="tut-body">Open a room or enter a friend's code to watch together.</p>
+        <div class="tutorial-actions">
+          <button id="tut-prev-btn" class="btn-ghost" type="button" disabled>Back</button>
+          <button id="tut-next-btn" class="studio-primary" type="button">Next →</button>
+        </div>
+      </div>
+    </section>
+    <section id="download" class="studio-section studio-download">
+      <div class="studio-section-heading"><p class="studio-kicker">SYNCORA</p><h2>Watch on your screen.</h2><p>Join from your browser or Android device.</p></div>
+      <div class="studio-actions">
+        <a href="https://github.com/syncora-studio/syncora/releases/latest/download/Syncora-debug.apk" class="studio-secondary" data-apk-download>Download APK <span id="web-version-chip">v1.0</span></a>
+        <button id="download-signin-btn" class="studio-primary" type="button">Open web app ↗</button>
+      </div>
+    </section>
+    <footer class="studio-footer"><span>Syncora</span><span>Watch rooms · Web &amp; Android</span></footer>
   </main>
 
   <!-- LOBBY VIEW -->
@@ -193,14 +143,15 @@
             <p class="section-sub">Create a room or paste an invite code or link to join.</p>
           </div>
           <form class="join-inline" onsubmit="return false;">
-            <input id="join-code-input" class="input-code" type="text" maxlength="6" placeholder="Code or invite link" autocapitalize="characters" autocomplete="off" aria-label="6-character invite code" />
+            <label for="join-code-input" class="join-label">Join with code</label>
+            <input id="join-code-input" class="input-code" type="text" maxlength="6" placeholder="Room code" title="Enter a 6-character room code" autocapitalize="characters" autocomplete="off" aria-label="6-character invite code" />
             <button id="join-room-btn" class="btn-outline" type="button">Join</button>
           </form>
         </div>
         <div id="lobby-error" class="error-box hidden"></div>
 
         <div class="section-head">
-          <span class="meta-label">Active</span>
+          <span class="meta-label">Room list</span>
           <span id="rooms-count" class="meta-mono">0</span>
         </div>
         <section id="rooms-grid" class="rooms-grid"></section>
