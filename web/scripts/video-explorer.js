@@ -1,16 +1,20 @@
 // Syncora Video Explorer scanner for accessible (same-origin) documents.
 // Cross-origin iframes and in-memory blob URLs cannot be shared as room URLs.
 
-const VIDEO_EXT_RE = /\.(?:m3u8|m3u|mpd|mp4|webm|m4v|mov)(?:[?&#]|$)/i;
-const QUERY_VIDEO_EXT_RE = /[?&][^=&#]+=[^&#]*\.(?:m3u8|m3u|mpd|mp4|webm|m4v|mov)(?:[&#]|$)/i;
-const HLS_EXT_RE = /\.m3u8(?:[?&#]|$)|\.m3u(?:[?&#]|$)|[?&][^=&#]+=[^&#]*\.m3u8(?:[&#]|$)|format=m3u8|type=m3u8|mime=application(?:%2f|\/)(?:x-mpegurl|vnd\.apple\.mpegurl)|master\.json/i;
-const DASH_EXT_RE = /\.mpd(?:[?&#]|$)|[?&][^=&#]+=[^&#]*\.mpd(?:[&#]|$)|dash\+xml/i;
-const WEBM_EXT_RE = /\.webm(?:[?&#]|$)|[?&][^=&#]+=[^&#]*\.webm(?:[&#]|$)|mime=video(?:%2f|\/)webm/i;
-const NON_MEDIA_PATH_RE = /\.(?:vtt|srt|ass|jpg|jpeg|png|webp|svg|ico|css|js|woff|woff2|ttf|ts|m4s)(?:[?#]|$)/i;
+const VIDEO_EXT_RE = /\.(?:m3u8|m3u|mpd|mp4|webm|m4v|mov|mkv|flv|ogv)(?:[?&#]|%3f|%26|%23|$)/i;
+const QUERY_VIDEO_EXT_RE = /[?&][^=&#]+=[^&#]*\.(?:m3u8|m3u|mpd|mp4|webm|m4v|mov|mkv|flv|ogv)(?:[&#]|%3f|%26|%23|$)/i;
+const HLS_EXT_RE = /\.m3u8(?:[?&#]|%3f|%26|%23|$)|\.m3u(?:[?&#]|%3f|%26|%23|$)|[?&][^=&#]+=[^&#]*\.m3u8(?:[&#]|%3f|%26|%23|$)|format=m3u8|type=m3u8|mime=application(?:%2f|\/)(?:x-mpegurl|vnd\.apple\.mpegurl)|master\.json/i;
+const DASH_EXT_RE = /\.mpd(?:[?&#]|%3f|%26|%23|$)|[?&][^=&#]+=[^&#]*\.mpd(?:[&#]|%3f|%26|%23|$)|dash\+xml/i;
+const WEBM_EXT_RE = /\.webm(?:[?&#]|%3f|%26|%23|$)|[?&][^=&#]+=[^&#]*\.webm(?:[&#]|%3f|%26|%23|$)|mime=video(?:%2f|\/)webm/i;
+const NON_MEDIA_PATH_RE = /\.(?:vtt|srt|ass|jpg|jpeg|png|webp|svg|ico|css|js|woff|woff2|ttf|ts|m4s)$/i;
 const NOISE_RE = /(?:\/ads?\/|\/ad[-_]|preroll|vpaid|doubleclick|googlesyndication|storyboard|sprite|(?:^|[/?&_=-])vast(?:[/?&._=-]|$))/i;
-const EMBED_RE = /(?:youtube\.com\/embed|youtube-nocookie\.com\/embed|player\.vimeo\.com|dailymotion\.com\/embed|player\.twitch\.tv|clips\.twitch\.tv|streamable\.com\/e|ok\.ru\/videoembed|archive\.org\/embed)/i;
-const PHP_VIDEO_ENDPOINT_RE = /\/get_video(?:\.php)?\?[^#]+/i;
-const INLINE_MEDIA_URL_RE = /(?:https?:(?:\\\/|\/){2}(?:\\\/|\\u0026|[^"'\s<>\\])+|\/[A-Za-z0-9_.\-/]*get_video\.php\?(?:\\u0026|[^"'\s<>\\])+)/gi;
+const EMBED_RE = /(?:youtube\.com\/embed|youtube-nocookie\.com\/embed|player\.vimeo\.com|dailymotion\.com\/embed|player\.twitch\.tv|clips\.twitch\.tv|streamable\.com\/e|ok\.ru\/videoembed|archive\.org\/embed|dood\.|ds2play\.|filemoon\.|streamwish\.|strwish\.|wishembed\.|vidmoly\.|mixdrop\.|voe\.sx|streamtape\.|lulustream\.|vidsrc\.|2embed\.|superembed\.|autoembed\.|mp4upload\.|uqload\.|vidoza\.|upstream\.|sendvid\.|sibnet\.|myvi\.|rutube\.ru|vk\.com\/video_ext|fembed\.|streamsb\.|sbplay\.|vidhide\.|vidhidevip\.|filelions\.|d0000d\.|d0o0d\.|doodstream\.|luluvdo\.|emturbovid\.|streamhub\.|hgcloud\.|goodstream\.|vkvideo\.|myvidplay\.|vidtube\.|strcloud\.|alions\.|vembed\.|sfastwish\.|cdnwish\.|mivalyo\.|cybervynx\.|\/embed[-/])/i;
+const PHP_VIDEO_ENDPOINT_RE = /\/(?:get_video|video|stream|play|dl|file)(?:\.php)?\?[^#]+/i;
+const INLINE_MEDIA_URL_RE = /(?:https?:(?:\\\/|\\u002f|\/){2}(?:\\\/|\\u002f|\\u0026|[^"'\s<>\\])+|\/\/[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?:\\\/|\\u002f|\/)(?:\\\/|\\u002f|\\u0026|[^"'\s<>\\])+|\/[A-Za-z0-9_.\-/]*(?:get_video|video|stream|play|dl|file)\.php\?(?:\\u0026|[^"'\s<>\\])+|(?:\.\/|\/)?[A-Za-z0-9_.\-/]+\.(?:m3u8|mp4|mpd|webm|mkv|flv|mov|m4v)(?:\?(?:\\u0026|[^"'\s<>\\])*)?)/gi;
+
+function pathOnlyOf(rawUrl) {
+  return String(rawUrl || "").split("#")[0].split("?")[0].toLowerCase();
+}
 
 export function isHlsStreamUrl(rawUrl) {
   const s = String(rawUrl || "").trim();
@@ -19,7 +23,7 @@ export function isHlsStreamUrl(rawUrl) {
 
 export function isDirectVideoUrl(rawUrl) {
   const s = String(rawUrl || "").trim();
-  if (!s || NON_MEDIA_PATH_RE.test(s) || NOISE_RE.test(s)) return false;
+  if (!s || NON_MEDIA_PATH_RE.test(pathOnlyOf(s)) || NOISE_RE.test(s)) return false;
   return (
     VIDEO_EXT_RE.test(s) ||
     QUERY_VIDEO_EXT_RE.test(s) ||
@@ -34,7 +38,7 @@ export function isDirectVideoUrl(rawUrl) {
 
 export function isStreamCandidateUrl(rawUrl) {
   const s = String(rawUrl || "").trim();
-  return Boolean(s && !NOISE_RE.test(s) && !NON_MEDIA_PATH_RE.test(s) && (isDirectVideoUrl(s) || EMBED_RE.test(s)));
+  return Boolean(s && !NOISE_RE.test(s) && !NON_MEDIA_PATH_RE.test(pathOnlyOf(s)) && (isDirectVideoUrl(s) || EMBED_RE.test(s)));
 }
 
 export function classifyMediaType(rawUrl) {
@@ -138,9 +142,15 @@ function scanDocument(document, found, depth = 0) {
     }
   }
 
-  // 2) Links & data-* media attributes (catches get_video.php?videos=c11/EP1.mp4)
-  const linkAttrs = ["href", "data-src", "data-url", "data-video", "data-file", "data-stream", "data-hls", "data-mp4"];
-  for (const node of safeQueryAll(document, "a[href],[data-src],[data-url],[data-video],[data-file],[data-stream],[data-hls],[data-mp4]")) {
+  // 2) Links & multi-server data-* attributes (watch.php, dramacafe, cimanow, etc.)
+  const linkAttrs = [
+    "href", "data-src", "data-lazy-src", "data-url", "data-video", "data-file",
+    "data-stream", "data-hls", "data-hls-src", "data-mp4", "data-mp4-src",
+    "data-embed", "data-server", "data-link", "data-watch", "data-player",
+    "data-iframe", "data-source",
+  ];
+  const linkSelector = "a[href]," + linkAttrs.slice(1).map((a) => `[${a}]`).join(",");
+  for (const node of safeQueryAll(document, linkSelector)) {
     for (const attr of linkAttrs) {
       const raw = node.getAttribute?.(attr) || "";
       if (!raw || !isStreamCandidateUrl(raw)) continue;
@@ -172,16 +182,19 @@ function scanDocument(document, found, depth = 0) {
     }
   }
 
-  // 5) Inline scripts (escaped slashes + query-string video URLs)
+  // 5) Inline scripts (http(s), \u002f escaped, protocol-relative //..., and relative media paths)
   for (const scriptEl of safeQueryAll(document, "script:not([src])")) {
     const body = scriptEl.textContent || "";
-    if (!body || body.length > 220000) continue;
-    if (!/\.(?:m3u8|mp4|mpd|webm)|get_video/i.test(body)) continue;
+    if (!body || body.length > 260000) continue;
+    if (!/\.(?:m3u8|mp4|mpd|webm|mkv|flv|mov|m4v)|(?:get_video|video|stream|play|dl|file)\.php/i.test(body)) continue;
     const matches = body.match(INLINE_MEDIA_URL_RE) || [];
     let count = 0;
     for (const raw of matches) {
-      if (count >= 16) break;
-      const cand = raw.replace(/\\\//g, "/").replace(/\\u0026/gi, "&");
+      if (count >= 24) break;
+      const cand = raw
+        .replace(/\\\//g, "/")
+        .replace(/\\u002f/gi, "/")
+        .replace(/\\u0026/gi, "&");
       if (isStreamCandidateUrl(cand)) {
         upsertMedia(found, cand, baseURI, { title: docTitle, source: "SCRIPT" });
         count += 1;
@@ -189,10 +202,15 @@ function scanDocument(document, found, depth = 0) {
     }
   }
 
-  // 6) Embed iframes + recursive same-origin frame scan
+  // 6) Embed iframes (including lazy data-src) + recursive same-origin frame scan
   for (const iframe of safeQueryAll(document, "iframe")) {
-    const fs = iframe.getAttribute?.("src") || iframe.src || "";
-    if (fs && EMBED_RE.test(fs)) {
+    const fs =
+      iframe.getAttribute?.("src") ||
+      iframe.getAttribute?.("data-src") ||
+      iframe.getAttribute?.("data-lazy-src") ||
+      iframe.src ||
+      "";
+    if (fs && EMBED_RE.test(fs) && !NOISE_RE.test(fs)) {
       upsertMedia(found, fs, baseURI, { title: iframe.getAttribute?.("title") || docTitle, type: "EMBED", source: "IFRAME" });
     }
     try {
@@ -293,7 +311,7 @@ function headFromArrayBuffer(buf) {
 function buildNetworkEntry(win, rawUrl, source, contentType = "", manifestType = "") {
   const baseURI = win?.location?.href || win?.document?.baseURI || "https://example.invalid/";
   const url = resolveHttpUrl(rawUrl, baseURI);
-  if (!url || NON_MEDIA_PATH_RE.test(url) || NOISE_RE.test(url)) return null;
+  if (!url || NON_MEDIA_PATH_RE.test(pathOnlyOf(url)) || NOISE_RE.test(url)) return null;
   const type = inferTypeFromMimeOrUrl(url, contentType, manifestType);
   const title = (
     extractQueryMediaTitle(url) ||
@@ -311,6 +329,21 @@ function buildNetworkEntry(win, rawUrl, source, contentType = "", manifestType =
     source,
     contentType: String(contentType || "").split(";")[0].trim(),
   };
+}
+
+function extractPayloadEntries(win, text, source, emit) {
+  if (!text || text.length > 120000) return;
+  if (!/(?:\.(?:m3u8|mp4|mpd|webm|mkv|flv|mov)|get_video|\/embed[-/]|<iframe)/i.test(text)) return;
+  const matches = text.match(INLINE_MEDIA_URL_RE) || [];
+  let count = 0;
+  for (const raw of matches) {
+    if (count >= 12) break;
+    const cand = raw.replace(/\\\//g, "/").replace(/\\u002f/gi, "/").replace(/\\u0026/gi, "&");
+    if (isStreamCandidateUrl(cand)) {
+      emit(buildNetworkEntry(win, cand, source));
+      count += 1;
+    }
+  }
 }
 
 /**
@@ -368,7 +401,7 @@ export function attachNetworkMediaObserver(win, onMedia) {
                     return;
                   }
                   const mimeBase = ct.split(";")[0].trim();
-                  if (!u || (mimeBase && SKIP_SNIFF_MIME_RE.test(mimeBase))) return;
+                  if (!u || (mimeBase && /^(?:font\/|text\/css|application\/javascript|text\/javascript)/i.test(mimeBase))) return;
                   const cl = Number.parseInt(resp.headers?.get?.("content-length") || "0", 10) || 0;
                   if ((cl === 0 || cl < 500000) && typeof resp.clone === "function") {
                     resp
@@ -378,12 +411,13 @@ export function attachNetworkMediaObserver(win, onMedia) {
                         const manifestType = sniffManifestType(txt);
                         if (manifestType) {
                           emit(buildNetworkEntry(win, u, "FETCH", ct, manifestType));
-                        } else if (isStreamCandidateUrl(u)) {
+                        } else if (isStreamCandidateUrl(u) && !ct.toLowerCase().includes("text/html")) {
                           emit(buildNetworkEntry(win, u, "FETCH", ct));
                         }
+                        if (txt && txt.length < 120000) extractPayloadEntries(win, txt, "FETCH", emit);
                       })
                       .catch(() => {});
-                  } else if (isStreamCandidateUrl(u)) {
+                  } else if (isStreamCandidateUrl(u) && !ct.toLowerCase().includes("text/html")) {
                     emit(buildNetworkEntry(win, u, "FETCH", ct));
                   }
                 } catch {
@@ -440,6 +474,9 @@ export function attachNetworkMediaObserver(win, onMedia) {
                   emit(buildNetworkEntry(win, u, "XHR", ct, manifestType));
                 } else if (isStreamCandidateUrl(u) && !ct.toLowerCase().includes("text/html")) {
                   emit(buildNetworkEntry(win, u, "XHR", ct));
+                }
+                if ((!xhr.responseType || xhr.responseType === "text") && typeof xhr.responseText === "string" && !ct.toLowerCase().includes("javascript")) {
+                  extractPayloadEntries(win, xhr.responseText, "XHR", emit);
                 }
               } catch {
                 // Ignore XHR inspection errors.

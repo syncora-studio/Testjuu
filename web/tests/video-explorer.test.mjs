@@ -294,3 +294,77 @@ test("attachRedirectGuard blocks external window.open and target=_blank redirect
   assert.equal(fakeWin.open, origOpen);
   assert.equal(clickHandler, null);
 });
+
+test("detects query-string thumb suffixes, encoded proxy HLS URLs, and protocol-relative or \\u002f script links", async () => {
+  const { explorePageMedia, isDirectVideoUrl, isHlsStreamUrl } = await import("../scripts/video-explorer.js");
+
+  const withThumb = "https://www.ccdko80.com/get_video.php?videos=c11/EP1.mp4&thumb=poster.jpg";
+  const encodedProxy = "https://proxy.example.org/fetch?url=https%3A%2F%2Fcdn.example.org%2Fmaster.m3u8%3Ftoken%3Dabc";
+  assert.equal(isDirectVideoUrl(withThumb), true);
+  assert.equal(isDirectVideoUrl(encodedProxy), true);
+  assert.equal(isHlsStreamUrl(encodedProxy), true);
+
+  const scriptNode = {
+    textContent: `
+      const a = "//cdn.example.org/hls/ep2.m3u8";
+      const b = "https:\\u002f\\u002fmedia.example.org\\u002fclip.mp4\\u0026hd=1";
+      const c = "/videos/trailer.mp4";
+    `,
+  };
+  const fakeDoc = {
+    baseURI: "https://watch.example.org/ep/2",
+    title: "Ep 2",
+    querySelectorAll: (sel) => (sel === "script:not([src])" ? [scriptNode] : []),
+  };
+  const found = explorePageMedia(fakeDoc, null).map((x) => x.url);
+  assert.equal(found.includes("https://cdn.example.org/hls/ep2.m3u8"), true);
+  assert.equal(found.includes("https://media.example.org/clip.mp4&hd=1"), true);
+  assert.equal(found.includes("https://watch.example.org/videos/trailer.mp4"), true);
+});
+
+test("detects multi-server data-embed attributes, lazy iframes, and AJAX server-switch payloads", async () => {
+  const { explorePageMedia, attachNetworkMediaObserver } = await import("../scripts/video-explorer.js");
+
+  const serverBtn = {
+    getAttribute: (k) => (k === "data-embed" ? "https://vidtube.one/embed-99.html" : k === "title" ? "Server 1" : null),
+    textContent: "Server 1",
+  };
+  const lazyFrame = {
+    getAttribute: (k) => (k === "data-src" ? "https://some-cdn.xyz/embed-abc123.html" : null),
+    src: "",
+  };
+  const fakeDoc = {
+    baseURI: "https://dramacafe-tv1.click/watch.php?vid=a8c521110",
+    title: "Watch Episode",
+    querySelectorAll: (sel) => {
+      if (sel.includes("[data-embed]")) return [serverBtn];
+      if (sel === "iframe") return [lazyFrame];
+      return [];
+    },
+  };
+  const discovered = explorePageMedia(fakeDoc, null).map((x) => x.url);
+  assert.equal(discovered.includes("https://vidtube.one/embed-99.html"), true);
+  assert.equal(discovered.includes("https://some-cdn.xyz/embed-abc123.html"), true);
+
+  // AJAX server-switch JSON payload returning an escaped HLS URL
+  const origFetch = async () => ({
+    url: "https://dramacafe-tv1.click/ajax/server.php",
+    headers: { get: (k) => (k.toLowerCase() === "content-type" ? "application/json" : "80") },
+    clone() {
+      return {
+        text: async () => '{"status":true,"file":"https:\\/\\/cdn.server.xyz\\/hls\\/master.m3u8?token=ok"}',
+      };
+    },
+  });
+  const fakeWin = {
+    location: { href: "https://dramacafe-tv1.click/watch.php?vid=a8c521110" },
+    document: { baseURI: "https://dramacafe-tv1.click/watch.php?vid=a8c521110", title: "Watch Episode" },
+    fetch: origFetch,
+  };
+  const live = [];
+  const detach = attachNetworkMediaObserver(fakeWin, (entry) => live.push(entry));
+  await fakeWin.fetch("https://dramacafe-tv1.click/ajax/server.php");
+  await new Promise((r) => setTimeout(r, 15));
+  detach();
+  assert.equal(live.some((e) => e.url === "https://cdn.server.xyz/hls/master.m3u8?token=ok" && e.type === "HLS"), true);
+});

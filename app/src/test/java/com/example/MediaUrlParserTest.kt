@@ -132,5 +132,17 @@ class MediaUrlParserTest {
         assertFalse(MediaUrlParser.isDirectVideoStreamUrl("https://example.com/play"))
         assertFalse(MediaUrlParser.isDirectVideoStreamUrl("https://example.com/stream-list"))
         assertFalse(MediaUrlParser.isDirectVideoStreamUrl("https://example.com/googleplay/store"))
+
+        // URL-encoded proxy links and additional PHP video endpoints
+        assertTrue(MediaUrlParser.isDirectVideoStreamUrl("https://proxy.example.com/fetch?url=https%3A%2F%2Fcdn.site%2Fmaster.m3u8%3Ftoken%3D123"))
+        assertTrue(MediaUrlParser.isDirectVideoStreamUrl("https://cdn.example.com/play.php?id=991"))
+        assertTrue(MediaUrlParser.isDirectVideoStreamUrl("https://cdn.example.com/get_video.php?videos=ep1.mp4&thumb=cover.jpg"))
+        assertTrue(MediaUrlParser.isDirectVideoStreamUrl("https://cdn.example.com/movie.mkv"))
+
+        // Multi-server watch pages (HTML) must NOT be misclassified as raw MP4 streams, while their embeds ARE detected
+        assertFalse(MediaUrlParser.isDirectVideoStreamUrl("https://dramacafe-tv1.click/watch.php?vid=a8c521110"))
+        assertTrue(MediaUrlParser.isKnownVideoEmbedUrl("https://vidhidevip.com/v/abc123"))
+        assertTrue(MediaUrlParser.isKnownVideoEmbedUrl("https://some-cdn.xyz/embed-abc123.html"))
+        assertFalse(MediaUrlParser.isKnownVideoEmbedUrl("https://popads.net/embed-123.html"))
     }
 }

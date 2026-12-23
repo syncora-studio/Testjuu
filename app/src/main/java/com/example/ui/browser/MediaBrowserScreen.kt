@@ -271,7 +271,8 @@ fun MediaBrowserScreen(
         contentLengthBytes: Long
     ) -> Unit = { rawUrl, title, sourceTag, posterUrl, width, height, durationSec, contentLengthBytes ->
         val cleanUrl = rawUrl.trim()
-        if (cleanUrl.startsWith("http", ignoreCase = true) && !MediaUrlParser.isVideoNoiseOrAd(cleanUrl)) {
+        val isProbeConfirmed = sourceTag in setOf("DEEP", "HLS", "DASH", "WEBM") && contentLengthBytes > 0L
+        if (cleanUrl.startsWith("http", ignoreCase = true) && (isProbeConfirmed || !MediaUrlParser.isVideoNoiseOrAd(cleanUrl))) {
             val isExplicitMediaTag = sourceTag in setOf("MP4", "HLS", "DASH", "WEBM", "VIDEO", "DEEP", "EMBED")
             val parsed = MediaUrlParser.detectSupportedPageMedia(cleanUrl, title)
                 ?: if (MediaUrlParser.isDirectVideoStreamUrl(cleanUrl) ||
@@ -386,10 +387,17 @@ fun MediaBrowserScreen(
         }
     }
 
-    val resetStreamsForNewPage: (String, String) -> Unit = { url, title ->
-        detectedStreams.clear()
-        streamFilter = "ALL"
-        StreamProbe.resetPage()
+    val lastPageKeyRef = remember { AtomicReference("") }
+
+    val resetStreamsForNewPage: (String, String, Boolean) -> Unit = { url, title, forceClear ->
+        val pageKey = url.substringBefore('#').trim()
+        val isDifferentPage = forceClear || (pageKey.isNotEmpty() && pageKey != lastPageKeyRef.get())
+        if (isDifferentPage) {
+            lastPageKeyRef.set(pageKey)
+            detectedStreams.clear()
+            streamFilter = "ALL"
+            StreamProbe.resetPage()
+        }
         val direct = MediaUrlParser.detectSupportedPageMedia(url, title)
         if (direct != null) {
             addDetectedStream(direct.normalizedUrl, direct.suggestedTitle, "PAGE")
@@ -439,7 +447,7 @@ fun MediaBrowserScreen(
                 recentUrls.add(0, target)
                 if (recentUrls.size > 8) recentUrls.removeAt(recentUrls.lastIndex)
             }
-            resetStreamsForNewPage(target, currentPageTitle)
+            resetStreamsForNewPage(target, currentPageTitle, true)
             webViewRef?.loadUrl(target)
         }
     }
@@ -1010,7 +1018,7 @@ fun MediaBrowserScreen(
                                     if (safeUrl.startsWith("http", true)) {
                                         currentUrl = safeUrl
                                         addressText = safeUrl
-                                        resetStreamsForNewPage(safeUrl, currentPageTitle)
+                                        resetStreamsForNewPage(safeUrl, currentPageTitle, false)
                                     }
                                     canGoBack = view?.canGoBack() == true
                                     if (currentAdShield) {
@@ -1049,6 +1057,8 @@ fun MediaBrowserScreen(
                                         view?.evaluateJavascript(ANTI_ADBLOCK_AND_REDIRECT_JS, null)
                                     }
                                     view?.evaluateJavascript(DEEP_MEDIA_SNIFFER_JS, null)
+                                    view?.post { triggerForceScan() }
+                                    view?.postDelayed({ triggerForceScan() }, 1500L)
                                 }
                             }
 

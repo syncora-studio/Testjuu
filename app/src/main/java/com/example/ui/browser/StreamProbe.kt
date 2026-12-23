@@ -27,12 +27,12 @@ data class SniffedMediaResult(
  */
 object StreamProbe {
 
-    private const val MAX_PROBES_PER_PAGE = 24
-    private const val MIN_VIDEO_BYTES = 64 * 1024L // skip tiny ad bumpers/spinners
+    private const val MAX_PROBES_PER_PAGE = 64
+    private const val MIN_VIDEO_BYTES = 32 * 1024L // skip tiny ad bumpers/spinners
 
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(3, TimeUnit.SECONDS)
-        .readTimeout(3, TimeUnit.SECONDS)
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(6, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
@@ -56,18 +56,30 @@ object StreamProbe {
     ): Boolean {
         if (!url.startsWith("http", ignoreCase = true)) return false
         if (url.length > 2048) return false
-        if (MediaUrlParser.isVideoNoiseOrAd(url)) return false
         val host = runCatching { android.net.Uri.parse(url).host.orEmpty() }.getOrDefault("")
         if (host.isEmpty() || MediaUrlParser.isBlockedAdHost(host)) return false
         if (host.lowercase(Locale.ROOT).endsWith("googlevideo.com")) return false
 
+        val secFetchDest = headers?.entries
+            ?.firstOrNull { it.key.equals("Sec-Fetch-Dest", ignoreCase = true) }
+            ?.value.orEmpty().lowercase(Locale.ROOT)
+        // Always probe Chromium video/audio requests regardless of URL extension or query shape!
+        if (secFetchDest == "video" || secFetchDest == "audio") return true
+        // Skip obvious non-media browser subresource destinations
+        if (secFetchDest == "image" || secFetchDest == "style" || secFetchDest == "font" ||
+            secFetchDest == "script" || secFetchDest == "document" || secFetchDest == "manifest"
+        ) {
+            return false
+        }
+
         val lower = url.lowercase(Locale.ROOT)
-        // Skip obvious non-media static assets
-        val pathOnly = lower.substringBefore('?')
-        if (pathOnly.endsWith(".woff") || pathOnly.endsWith(".ttf") ||
-            pathOnly.endsWith(".ico") || pathOnly.endsWith(".json") && !pathOnly.contains("master") ||
-            pathOnly.endsWith(".html") || pathOnly.endsWith(".htm") || pathOnly.endsWith(".xml") ||
-            pathOnly.endsWith(".ts") || pathOnly.endsWith(".m4s")
+        val pathOnly = lower.substringBefore('?').substringBefore('#')
+        if (pathOnly.endsWith(".woff") || pathOnly.endsWith(".woff2") || pathOnly.endsWith(".ttf") ||
+            pathOnly.endsWith(".ico") || pathOnly.endsWith(".css") || pathOnly.endsWith(".js") ||
+            (pathOnly.endsWith(".json") && !pathOnly.contains("master")) ||
+            pathOnly.endsWith(".html") || pathOnly.endsWith(".htm") ||
+            pathOnly.endsWith(".ts") || pathOnly.endsWith(".m4s") ||
+            pathOnly.endsWith(".vtt") || pathOnly.endsWith(".srt")
         ) {
             return false
         }
@@ -78,12 +90,40 @@ object StreamProbe {
         val pathHint = lower.contains("/stream") || lower.contains("/play") ||
             lower.contains("/hls") || lower.contains("/dash") || lower.contains("/manifest") ||
             lower.contains("playlist") || lower.contains("master.") || lower.contains("index-") ||
-            lower.contains("mime=video") || lower.contains("videoplayback") ||
-            lower.contains("get_video") || lower.contains("videos=") ||
+            lower.contains("m3u8") || lower.contains(".mpd") || lower.contains(".mp4") ||
+            lower.contains(".webm") || lower.contains("mime=video") || lower.contains("videoplayback") ||
+            lower.contains("get_video") || lower.contains("videos=") || lower.contains("file=") ||
+            lower.contains("source=") || lower.contains("/media/") ||
             pathOnly.endsWith("video.php") || pathOnly.endsWith("stream.php") ||
-            pathOnly.endsWith("file.php") || pathOnly.endsWith("dl.php")
+            pathOnly.endsWith("play.php") || pathOnly.endsWith("file.php") || pathOnly.endsWith("dl.php")
 
         return hasRange || mediaAccept || pathHint
+    }
+
+    private fun originFromReferer(referer: String): String {
+        if (!referer.startsWith("http", ignoreCase = true)) return ""
+        return runCatching {
+            val uri = android.net.Uri.parse(referer)
+            val scheme = uri.scheme.orEmpty()
+            val authority = uri.authority.orEmpty()
+            if (scheme.isNotBlank() && authority.isNotBlank()) "$scheme://$authority" else ""
+        }.getOrDefault("")
+    }
+
+    private fun buildProbeRequest(url: String, referer: String, userAgent: String, useRange: Boolean): Request {
+        val cookie = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull().orEmpty()
+        val reqBuilder = Request.Builder()
+            .url(url)
+            .header("Accept", "*/*")
+        if (useRange) reqBuilder.header("Range", "bytes=0-1023")
+        if (userAgent.isNotBlank()) reqBuilder.header("User-Agent", userAgent)
+        if (referer.startsWith("http", ignoreCase = true)) {
+            reqBuilder.header("Referer", referer)
+            val origin = originFromReferer(referer)
+            if (origin.isNotBlank()) reqBuilder.header("Origin", origin)
+        }
+        if (cookie.isNotBlank()) reqBuilder.header("Cookie", cookie)
+        return reqBuilder.build()
     }
 
     suspend fun probe(
@@ -95,18 +135,30 @@ object StreamProbe {
         if (!probedUrls.add(url)) return@withContext null
         pageProbeCount.incrementAndGet()
 
-        val cookie = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull().orEmpty()
-        val reqBuilder = Request.Builder()
-            .url(url)
-            .header("Range", "bytes=0-1023")
-            .header("Accept", "*/*")
-        if (userAgent.isNotBlank()) reqBuilder.header("User-Agent", userAgent)
-        if (referer.startsWith("http", ignoreCase = true)) reqBuilder.header("Referer", referer)
-        if (cookie.isNotBlank()) reqBuilder.header("Cookie", cookie)
+        val firstAttempt = executeProbe(url, referer, userAgent, useRange = true)
+        if (firstAttempt.result != null) return@withContext firstAttempt.result
+        if (firstAttempt.retryWithoutRange) {
+            return@withContext executeProbe(url, referer, userAgent, useRange = false).result
+        }
+        null
+    }
 
-        try {
-            client.newCall(reqBuilder.build()).execute().use { resp ->
-                if (!resp.isSuccessful && resp.code != 206) return@withContext null
+    private data class ProbeOutcome(val result: SniffedMediaResult?, val retryWithoutRange: Boolean)
+
+    private fun executeProbe(
+        url: String,
+        referer: String,
+        userAgent: String,
+        useRange: Boolean
+    ): ProbeOutcome {
+        return try {
+            client.newCall(buildProbeRequest(url, referer, userAgent, useRange)).execute().use { resp ->
+                if (useRange && (resp.code == 403 || resp.code == 405 || resp.code == 416 || resp.code == 501)) {
+                    return ProbeOutcome(null, retryWithoutRange = true)
+                }
+                if (!resp.isSuccessful && resp.code != 206) {
+                    return ProbeOutcome(null, retryWithoutRange = false)
+                }
                 val contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
                 val contentRange = resp.header("Content-Range")
                 val hasFullTotal = !contentRange.isNullOrBlank() && !contentRange.trim().endsWith("/*")
@@ -119,28 +171,35 @@ object StreamProbe {
                 val headText = if (readCount > 0) {
                     String(peekBytes, 0, readCount, Charsets.UTF_8)
                 } else ""
+                val headTrimmed = headText.removePrefix("\uFEFF").trimStart()
 
                 // 1) HLS playlist detection (catches disguised .txt / .jpg / .bin playlists!)
                 if (contentType.contains("mpegurl") ||
                     contentType.contains("x-mpegurl") ||
-                    headText.trimStart().startsWith("#EXTM3U")
+                    headTrimmed.startsWith("#EXTM3U")
                 ) {
-                    val quality = if (headText.contains("EXT-X-STREAM-INF")) "MASTER" else "HLS"
-                    return@withContext SniffedMediaResult(
-                        url = url,
-                        type = MediaSourceType.HLS,
-                        qualityHint = quality,
-                        contentLengthBytes = totalBytes
+                    val quality = if (headTrimmed.contains("EXT-X-STREAM-INF")) "MASTER" else "HLS"
+                    return ProbeOutcome(
+                        SniffedMediaResult(
+                            url = url,
+                            type = MediaSourceType.HLS,
+                            qualityHint = quality,
+                            contentLengthBytes = totalBytes
+                        ),
+                        retryWithoutRange = false
                     )
                 }
 
                 // 2) DASH manifest detection
-                if (contentType.contains("dash+xml") || headText.contains("<MPD", ignoreCase = true)) {
-                    return@withContext SniffedMediaResult(
-                        url = url,
-                        type = MediaSourceType.DIRECT,
-                        qualityHint = "DASH",
-                        contentLengthBytes = totalBytes
+                if (contentType.contains("dash+xml") || headTrimmed.contains("<MPD", ignoreCase = true)) {
+                    return ProbeOutcome(
+                        SniffedMediaResult(
+                            url = url,
+                            type = MediaSourceType.DIRECT,
+                            qualityHint = "DASH",
+                            contentLengthBytes = totalBytes
+                        ),
+                        retryWithoutRange = false
                     )
                 }
 
@@ -157,23 +216,28 @@ object StreamProbe {
                     peekBytes[3] == 0xA3.toByte()
 
                 if (contentType.startsWith("video/") || isMp4Magic || isWebmMagic) {
-                    if (totalBytes in 1L until MIN_VIDEO_BYTES) return@withContext null
+                    if (totalBytes in 1L until MIN_VIDEO_BYTES) {
+                        return ProbeOutcome(null, retryWithoutRange = false)
+                    }
                     val badge = when {
                         contentType.contains("webm") || isWebmMagic -> "WEBM"
                         totalBytes >= 150L * 1024 * 1024 -> "HD MP4"
                         else -> MediaUrlParser.inferQualityBadge(url, MediaSourceType.DIRECT)
                     }
-                    return@withContext SniffedMediaResult(
-                        url = url,
-                        type = MediaSourceType.DIRECT,
-                        qualityHint = badge,
-                        contentLengthBytes = totalBytes
+                    return ProbeOutcome(
+                        SniffedMediaResult(
+                            url = url,
+                            type = MediaSourceType.DIRECT,
+                            qualityHint = badge,
+                            contentLengthBytes = totalBytes
+                        ),
+                        retryWithoutRange = false
                     )
                 }
-                null
+                ProbeOutcome(null, retryWithoutRange = false)
             }
         } catch (_: Exception) {
-            null
+            ProbeOutcome(null, retryWithoutRange = false)
         }
     }
 
