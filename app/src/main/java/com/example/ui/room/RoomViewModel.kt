@@ -3,6 +3,7 @@ package com.example.ui.room
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AudioRouteControl
 import com.example.data.LibraryCategory
 import com.example.data.LibraryItem
 import com.example.data.LocalPlayerTelemetry
@@ -93,6 +94,17 @@ class RoomViewModel(
             if (fsErr == null && err is CancellationException) throw err
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val visibleMessages: StateFlow<List<RoomMessage>> = messages
+        .map(AudioRouteControl::filterVisibleMessages)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val audioRoutedToPhone: StateFlow<Boolean> = messages
+        .map { list -> AudioRouteControl.isAudioRoutedToPhone(list, currentUserId) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), false)
+
+    private val _localMuted = MutableStateFlow(false)
+    val localMuted: StateFlow<Boolean> = _localMuted.asStateFlow()
 
     val queue: StateFlow<List<QueueItem>> = repository.observeQueue(roomCode, currentUserId)
         .catch { err ->
@@ -623,6 +635,23 @@ class RoomViewModel(
                 .onSuccess { _toastMessage.value = "${peer.displayName} added to Friends" }
                 .onFailure { err ->
                     _toastMessage.value = extractFirestoreMessage(err, "Unable to add friend.")
+                }
+        }
+    }
+
+    fun toggleLocalMute() {
+        _localMuted.value = !_localMuted.value
+    }
+
+    fun togglePrivateAudioOnPhone() {
+        val nextPhone = !audioRoutedToPhone.value
+        val marker = if (nextPhone) AudioRouteControl.TARGET_PHONE else AudioRouteControl.TARGET_TV
+        // Keep phone unmuted when taking audio from TV.
+        if (nextPhone) _localMuted.value = false
+        viewModelScope.launch {
+            repository.sendMessage(roomCode, marker, kind = "SYSTEM")
+                .onFailure { err ->
+                    _toastMessage.value = extractFirestoreMessage(err, "Unable to switch audio output.")
                 }
         }
     }

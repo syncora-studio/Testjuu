@@ -352,4 +352,15 @@
     <string name="browser_redirect_open">فتح</string>
     <string name="browser_address_hint">ابحث أو أدخل الرابط</string>
     <string name="browser_exit_fs_cd">الخروج من ملء الشاشة</string>
+
+    <!-- TV Quiet Chat, Private Audio Routing & Explorer Save -->
+    <string name="settings_tv_mute_chat">إسكات الرسائل على التلفاز</string>
+    <string name="settings_tv_mute_chat_sub">إبقاء الرسائل على الهاتف أثناء المشاهدة على التلفاز</string>
+    <string name="tv_chat_on_phone">الرسائل على الهاتف</string>
+    <string name="audio_on_phone">تشغيل الصوت على الهاتف</string>
+    <string name="audio_on_tv">إعادة الصوت إلى التلفاز</string>
+    <string name="audio_on_phone_badge">الصوت على الهاتف</string>
+    <string name="cd_mute_toggle">كتم أو تشغيل صوت الفيديو</string>
+    <string name="explorer_save_library">حفظ في المكتبة</string>
+    <string name="explorer_saved_library">تم الحفظ في المكتبة</string>
 </resources>

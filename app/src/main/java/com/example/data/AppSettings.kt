@@ -17,6 +17,7 @@ data class AppSettings(
     val fitModeCover: Boolean = false,
     val autoSyncDefault: Boolean = true,
     val fullscreenLiveChatDefault: Boolean = true,
+    val tvMuteChatOverlay: Boolean = true,
     val hudAutoHideMs: Long = HUD_DELAY_FAST_MS,
     val defaultKbLang: String = KB_EN,
     val adShieldEnabled: Boolean = true,
@@ -132,6 +133,7 @@ class AppSettingsStore(context: Context) {
             fitModeCover = prefs.getBoolean(KEY_FIT_COVER, false),
             autoSyncDefault = prefs.getBoolean(KEY_AUTO_SYNC, true),
             fullscreenLiveChatDefault = prefs.getBoolean(KEY_FS_LIVE_CHAT, true),
+            tvMuteChatOverlay = prefs.getBoolean(KEY_TV_MUTE_CHAT, true),
             hudAutoHideMs = delay,
             defaultKbLang = kb,
             adShieldEnabled = prefs.getBoolean(KEY_AD_SHIELD, true),
@@ -151,6 +153,7 @@ class AppSettingsStore(context: Context) {
             .putBoolean(KEY_FIT_COVER, next.fitModeCover)
             .putBoolean(KEY_AUTO_SYNC, next.autoSyncDefault)
             .putBoolean(KEY_FS_LIVE_CHAT, next.fullscreenLiveChatDefault)
+            .putBoolean(KEY_TV_MUTE_CHAT, next.tvMuteChatOverlay)
             .putLong(KEY_HUD_DELAY, next.hudAutoHideMs)
             .putString(KEY_KB_LANG, next.defaultKbLang)
             .putBoolean(KEY_AD_SHIELD, next.adShieldEnabled)
@@ -181,6 +184,7 @@ class AppSettingsStore(context: Context) {
     fun setFitModeCover(cover: Boolean) = update { it.copy(fitModeCover = cover) }
     fun setAutoSyncDefault(enabled: Boolean) = update { it.copy(autoSyncDefault = enabled) }
     fun setFullscreenLiveChatDefault(enabled: Boolean) = update { it.copy(fullscreenLiveChatDefault = enabled) }
+    fun setTvMuteChatOverlay(enabled: Boolean) = update { it.copy(tvMuteChatOverlay = enabled) }
 
     fun setHudAutoHideMs(delayMs: Long) {
         if (delayMs in AppSettings.supportedHudDelays) {
@@ -212,6 +216,7 @@ class AppSettingsStore(context: Context) {
         private const val KEY_FIT_COVER = "fit_mode_cover"
         private const val KEY_AUTO_SYNC = "auto_sync_default"
         private const val KEY_FS_LIVE_CHAT = "fullscreen_live_chat_default"
+        private const val KEY_TV_MUTE_CHAT = "tv_mute_chat_overlay"
         private const val KEY_HUD_DELAY = "hud_auto_hide_ms"
         private const val KEY_KB_LANG = "default_kb_lang"
         private const val KEY_AD_SHIELD = "ad_shield_enabled"

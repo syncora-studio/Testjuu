@@ -1,10 +1,13 @@
 package com.example.ui.browser
 
 import android.annotation.SuppressLint
+import android.app.UiModeManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Message
 import android.view.View
 import android.view.ViewGroup
@@ -91,6 +94,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
@@ -144,9 +152,14 @@ fun MediaBrowserScreen(
     busy: Boolean,
     onToggleAdShield: (Boolean) -> Unit,
     onWatchWithFriends: (title: String, url: String, posterUrl: String) -> Unit,
+    onSaveToLibrary: ((title: String, url: String, posterUrl: String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isTv = remember(context) {
+        val uiModeManager = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+        uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+    }
     val hostView = LocalView.current
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -627,8 +640,47 @@ fun MediaBrowserScreen(
         onWatchWithFriends(title, url, poster)
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val isCompactBrowser = maxWidth < 680.dp
+    // Pause WebView JS/timers when idle on Start Page to conserve RAM/CPU on TV and phones.
+    LaunchedEffect(showStartPage, webViewRef) {
+        val wv = webViewRef ?: return@LaunchedEffect
+        if (showStartPage) {
+            wv.evaluateJavascript("if(typeof window.__syncoraSetPaused==='function')window.__syncoraSetPaused(true);", null)
+            wv.onPause()
+            wv.pauseTimers()
+        } else {
+            wv.resumeTimers()
+            wv.onResume()
+            wv.evaluateJavascript("if(typeof window.__syncoraSetPaused==='function')window.__syncoraSetPaused(false);", null)
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { event ->
+                if (!isTv || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.Menu, Key.Bookmark -> {
+                        if (!showStartPage && !showStreamsSheet) triggerForceScan()
+                        showStreamsSheet = !showStreamsSheet
+                        true
+                    }
+                    Key.MediaPlayPause -> {
+                        if (!showStartPage) {
+                            webViewRef?.evaluateJavascript(
+                                "(function(){var v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})();",
+                                null
+                            )
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    else -> false
+                }
+            }
+    ) {
+        val isCompactBrowser = maxWidth < 680.dp && !isTv
 
         Column(modifier = Modifier.fillMaxSize()) {
             BrowserAddressBar(
@@ -688,6 +740,10 @@ fun MediaBrowserScreen(
                             isFocusable = true
                             isFocusableInTouchMode = true
                             setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                // Keep WebView bound gently so ExoPlayer/TV UI never gets starved.
+                                setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
+                            }
 
                             settings.apply {
                                 javaScriptEnabled = true
@@ -702,6 +758,11 @@ fun MediaBrowserScreen(
                                 setSupportZoom(true)
                                 setSupportMultipleWindows(true)
                                 javaScriptCanOpenWindowsAutomatically = false
+                                @Suppress("DEPRECATION")
+                                saveFormData = false
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                    offscreenPreRaster = false
+                                }
                                 cacheMode = WebSettings.LOAD_DEFAULT
                                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                                 userAgentString = userAgentString
@@ -1175,7 +1236,7 @@ fun MediaBrowserScreen(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .padding(10.dp)
-                            .width(348.dp)
+                            .width(if (isTv) 380.dp else 348.dp)
                             .liquidGlass(RoundedCornerShape(22.dp), elevated = true)
                             .padding(top = 8.dp)
                     ) {
@@ -1198,6 +1259,7 @@ fun MediaBrowserScreen(
                                 showStreamsSheet = false
                                 extractingEmbed = stream
                             },
+                            onSaveToLibrary = onSaveToLibrary,
                             onHideUrl = { url -> if (url !in userHiddenUrls) userHiddenUrls.add(url) },
                             onUnhideUrl = { url -> userHiddenUrls.remove(url) },
                             onClose = { showStreamsSheet = false }
@@ -1248,6 +1310,7 @@ fun MediaBrowserScreen(
                         showStreamsSheet = false
                         extractingEmbed = stream
                     },
+                    onSaveToLibrary = onSaveToLibrary,
                     onHideUrl = { url -> if (url !in userHiddenUrls) userHiddenUrls.add(url) },
                     onUnhideUrl = { url -> userHiddenUrls.remove(url) }
                 )

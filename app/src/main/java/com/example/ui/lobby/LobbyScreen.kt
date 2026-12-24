@@ -109,6 +109,7 @@ import com.example.data.AppSettingsStore
 import com.example.data.AppUpdateChecker
 import com.example.data.AppUpdateInfo
 import com.example.data.IncomingMediaIntent
+import com.example.data.LibraryCategory
 import com.example.data.MediaSourceType
 import com.example.data.NetworkMonitor
 import com.example.data.PlayInAppUpdateManager
@@ -496,6 +497,15 @@ fun LobbyScreen(
                                     initialMediaUrl = url,
                                     initialPosterUrl = posterUrl,
                                     onCreated = onOpenRoom
+                                )
+                            },
+                            onSaveToLibrary = { title, url, posterUrl ->
+                                viewModel.addLibraryItem(
+                                    title = title.ifBlank { defaultRoomTitle },
+                                    url = url,
+                                    posterUrl = posterUrl,
+                                    category = LibraryCategory.VIDEO,
+                                    note = ""
                                 )
                             },
                             modifier = Modifier

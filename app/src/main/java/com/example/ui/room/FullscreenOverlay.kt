@@ -47,11 +47,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.ChatBubble
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Mic
@@ -141,9 +144,16 @@ fun FullscreenStageWithLiveChat(
     voicePlayback: VoiceNotePlaybackState,
     showOverlayChat: Boolean,
     audioDucking: Boolean = false,
+    isTv: Boolean = false,
+    tvQuietChatActive: Boolean = false,
+    isMuted: Boolean = false,
+    tvMutedByPhone: Boolean = false,
+    audioRoutedToPhone: Boolean = false,
     hudAutoHideMs: Long = HUD_AUTO_HIDE_MS,
     defaultKbLangCode: String = "en",
     onToggleOverlayChat: () -> Unit,
+    onToggleMute: () -> Unit = {},
+    onToggleAudioToPhone: () -> Unit = {},
     onExitFullscreen: () -> Unit,
     onTelemetry: (LocalPlayerTelemetry) -> Unit,
     onUserPlayStateChanged: (playing: Boolean, positionMs: Long, rate: Double) -> Unit,
@@ -412,6 +422,22 @@ fun FullscreenStageWithLiveChat(
                     )
                 }
 
+                if (tvMutedByPhone) {
+                    StatusPill(
+                        label = stringResource(R.string.audio_on_phone_badge),
+                        color = MaterialTheme.colorScheme.primary,
+                        containerColor = Color(0xCC18181B),
+                        dotActive = true
+                    )
+                } else if (tvQuietChatActive) {
+                    StatusPill(
+                        label = stringResource(R.string.tv_chat_on_phone),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        containerColor = Color(0xCC18181B),
+                        dotActive = false
+                    )
+                }
+
                 StatusPill(
                     label = "${syncStatus.label} ${formatDriftMs(driftMs)}",
                     color = when (syncStatus) {
@@ -422,6 +448,36 @@ fun FullscreenStageWithLiveChat(
                     containerColor = Color(0xCC18181B),
                     dotActive = syncStatus != SyncLockStatus.STANDBY
                 )
+
+                IconButton(
+                    onClick = { wakeHud(); onToggleMute() },
+                    modifier = Modifier
+                        .tvFocusHalo(CircleShape)
+                        .testTag("fullscreen_mute_button")
+                ) {
+                    Icon(
+                        imageVector = if (isMuted || tvMutedByPhone) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
+                        contentDescription = stringResource(R.string.cd_mute_toggle),
+                        tint = if (isMuted || tvMutedByPhone) DriftAmber else Color.White
+                    )
+                }
+
+                if (!isTv) {
+                    IconButton(
+                        onClick = { wakeHud(); onToggleAudioToPhone() },
+                        modifier = Modifier
+                            .tvFocusHalo(CircleShape)
+                            .testTag("fullscreen_audio_to_phone_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Headphones,
+                            contentDescription = stringResource(
+                                if (audioRoutedToPhone) R.string.audio_on_tv else R.string.audio_on_phone
+                            ),
+                            tint = if (audioRoutedToPhone) MaterialTheme.colorScheme.primary else Color.White
+                        )
+                    }
+                }
 
                 IconButton(
                     onClick = { wakeHud(); onForceSync() },

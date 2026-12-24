@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -383,6 +384,18 @@ fun SettingsSheet(
                     checked = settings.fullscreenLiveChatDefault,
                     tag = "settings_toggle_fschat",
                     onCheckedChange = settingsStore::setFullscreenLiveChatDefault
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                SettingsToggleRow(
+                    icon = Icons.Outlined.Tv,
+                    accent = MaterialTheme.colorScheme.primary,
+                    title = stringResource(R.string.settings_tv_mute_chat),
+                    subtitle = stringResource(R.string.settings_tv_mute_chat_sub),
+                    checked = settings.tvMuteChatOverlay,
+                    tag = "tv_mute_chat_toggle",
+                    onCheckedChange = settingsStore::setTvMuteChatOverlay
                 )
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

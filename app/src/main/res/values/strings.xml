@@ -361,4 +361,15 @@
     <string name="browser_redirect_open">Open</string>
     <string name="browser_address_hint">Search or enter URL</string>
     <string name="browser_exit_fs_cd">Exit fullscreen</string>
+
+    <!-- TV Quiet Chat, Private Audio Routing & Explorer Save -->
+    <string name="settings_tv_mute_chat">Quiet chat on TV</string>
+    <string name="settings_tv_mute_chat_sub">Keep incoming messages on your phone when watching on TV</string>
+    <string name="tv_chat_on_phone">Messages on phone</string>
+    <string name="audio_on_phone">Listen on phone</string>
+    <string name="audio_on_tv">Return audio to TV</string>
+    <string name="audio_on_phone_badge">Audio on phone</string>
+    <string name="cd_mute_toggle">Mute or unmute video audio</string>
+    <string name="explorer_save_library">Save to Library</string>
+    <string name="explorer_saved_library">Saved to Library</string>
 </resources>

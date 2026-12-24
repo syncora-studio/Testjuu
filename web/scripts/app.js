@@ -642,6 +642,9 @@ async function handleAuthUserChanged(user) {
   startLibraryListener();
   startFriendsListener();
   startHistoryListener();
+  if (await handleSyncoraImportHash()) {
+    return;
+  }
   const urlRoom = normalizeCode(new URLSearchParams(location.search).get("room"));
   if (urlRoom.length === 6) {
     await joinAndOpenRoom(urlRoom);
@@ -649,6 +652,143 @@ async function handleAuthUserChanged(user) {
     openLobby();
   }
 }
+
+const SYNCORA_AUDIO_PREFIX = "SYNCORA_AUDIO:";
+
+function isAudioControlMessage(msg) {
+  return String(msg?.text || "").startsWith(SYNCORA_AUDIO_PREFIX);
+}
+
+function decodeSyncoraImportHash() {
+  const hash = location.hash || "";
+  if (!hash.startsWith("#syncora_import=")) return null;
+  const encoded = hash.slice("#syncora_import=".length).trim();
+  if (!encoded) return null;
+  try {
+    const b64 = encoded.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+    const bin = atob(padded);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const json = new TextDecoder().decode(bytes);
+    const payload = JSON.parse(json);
+    if (!payload || typeof payload !== "object") return null;
+    const rawUrl = safeHttpUrl(String(payload.url || "").trim());
+    if (!rawUrl) return null;
+    const action = String(payload.action || "save").toLowerCase();
+    return {
+      action: action === "cast" || action === "watch" ? action : "save",
+      url: rawUrl.slice(0, 1800),
+      title: String(payload.title || "").trim().slice(0, 120),
+      poster: safeHttpUrl(String(payload.poster || "").trim()).slice(0, 1000),
+      roomCode: normalizeCode(payload.roomCode || ""),
+    };
+  } catch (err) {
+    console.warn("Invalid syncora_import payload:", err);
+    return null;
+  }
+}
+
+async function handleSyncoraImportHash() {
+  const payload = decodeSyncoraImportHash();
+  if (!payload || !currentUser) return false;
+  history.replaceState(null, "", location.pathname + location.search);
+  try {
+    const parsed = parseMediaUrl(payload.url, payload.title);
+    const title = (payload.title || parsed.suggestedTitle).slice(0, 120);
+    const posterUrl =
+      payload.poster ||
+      (parsed.youtubeId ? `https://img.youtube.com/vi/${parsed.youtubeId}/hqdefault.jpg` : "");
+
+    if (payload.action === "save") {
+      await addDoc(collection(db, "users", currentUser.uid, "library"), {
+        ownerUid: currentUser.uid,
+        title,
+        mediaUrl: parsed.normalizedUrl,
+        posterUrl,
+        mediaType: parsed.type,
+        youtubeId: parsed.youtubeId,
+        category: "VIDEO",
+        note: "Saved from browser extension",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      openLobby();
+      document.querySelector('.lobby-tab[data-lobby-tab="library"]')?.click();
+      showToast(`Saved "${title}" to Library`);
+      return true;
+    }
+
+    // Cast / watch immediately in target room, active room, or a new room.
+    if (payload.roomCode.length === 6) {
+      await joinAndOpenRoom(payload.roomCode);
+      const roomRef = doc(db, "rooms", payload.roomCode);
+      const snap = await getDoc(roomRef);
+      if (snap.exists()) {
+        const nextSeq = Math.min(100000000, Math.floor(Number(snap.data().syncSeq) || 0) + 1);
+        await updateDoc(roomRef, {
+          mediaUrl: parsed.normalizedUrl,
+          mediaTitle: title,
+          mediaType: parsed.type,
+          youtubeId: parsed.youtubeId,
+          posterUrl,
+          playing: true,
+          positionMs: 0,
+          playbackRate: 1.0,
+          syncSeq: nextSeq,
+          stateUpdatedBy: currentUser.uid,
+          stateUpdatedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        await sendSystemMessage(payload.roomCode, `Loaded [${parsed.type}] ${title}`);
+        showToast(`Cast "${title}" to room ${payload.roomCode}`);
+      }
+      return true;
+    }
+
+    if (activeRoomCode && activeRoom) {
+      await loadMediaLink(parsed.normalizedUrl, title, posterUrl);
+      showToast(`Cast "${title}" to room ${activeRoomCode}`);
+      return true;
+    }
+
+    const code = await allocateRoomCode();
+    await setDoc(doc(db, "rooms", code), {
+      hostUid: currentUser.uid,
+      title: title.slice(0, 80) || "Watch Lab Session",
+      memberUids: [currentUser.uid],
+      mediaUrl: parsed.normalizedUrl,
+      mediaTitle: title,
+      mediaType: parsed.type,
+      youtubeId: parsed.youtubeId,
+      posterUrl,
+      playing: true,
+      positionMs: 0,
+      playbackRate: 1.0,
+      syncSeq: 1,
+      stateUpdatedBy: currentUser.uid,
+      stateUpdatedAt: serverTimestamp(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await sendSystemMessage(code, `Created Watch Lab ${code}`);
+    await sendSystemMessage(code, `Loaded [${parsed.type}] ${title}`);
+    await upsertUserProfile(code);
+    enterRoom(code);
+    showToast(`Started room ${code} with "${title}"`);
+    return true;
+  } catch (err) {
+    openLobby();
+    showToast(err?.message || "Unable to import video from extension.");
+    return true;
+  }
+}
+
+window.addEventListener("hashchange", () => {
+  if (currentUser && location.hash.startsWith("#syncora_import=")) {
+    handleSyncoraImportHash();
+  }
+});
 
 async function initBackend({ retry = false } = {}) {
   if (backendReady) return true;
@@ -4114,9 +4254,10 @@ function buildChatRow(msg) {
 function renderMessages(messages) {
   const list = $("messages-list");
   if (!list) return;
+  const visible = messages.filter((m) => !isAudioControlMessage(m));
   const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 96;
 
-  if (messages.length === 0) {
+  if (visible.length === 0) {
     if (!list.querySelector(".chat-empty-state")) {
       list.replaceChildren();
       const empty = el("div", "meta-label chat-empty-state", "No messages yet");
@@ -4134,7 +4275,7 @@ function renderMessages(messages) {
 
   const wanted = new Set();
   let addedAny = false;
-  messages.forEach((msg, idx) => {
+  visible.forEach((msg, idx) => {
     const key = msgKey(msg, idx);
     wanted.add(key);
     let node = existing.get(key);
@@ -4195,9 +4336,10 @@ function buildFsChatRow(msg) {
 function renderFullscreenMessages(messages) {
   const list = $("fs-messages-list");
   if (!list) return;
+  const visible = messages.filter((m) => !isAudioControlMessage(m));
   const now = Date.now();
   const activeKeys = new Set();
-  messages.forEach((msg, idx) => {
+  visible.forEach((msg, idx) => {
     const k = msgKey(msg, idx);
     activeKeys.add(k);
     if (!fsSeenTimes.has(k)) fsSeenTimes.set(k, now);

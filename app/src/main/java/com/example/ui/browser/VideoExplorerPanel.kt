@@ -30,6 +30,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.BookmarkAdded
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -105,6 +107,7 @@ fun VideoExplorerPanel(
     onOpenLog: () -> Unit,
     onWatchStream: (title: String, url: String, posterUrl: String, stream: DetectedStream) -> Unit,
     onExtractEmbed: (DetectedStream) -> Unit,
+    onSaveToLibrary: ((title: String, url: String, posterUrl: String) -> Unit)? = null,
     onHideUrl: (String) -> Unit,
     onUnhideUrl: (String) -> Unit,
     onClose: () -> Unit = {},
@@ -114,6 +117,7 @@ fun VideoExplorerPanel(
     var menuExpanded by remember { mutableStateOf(false) }
     var showHidden by remember { mutableStateOf(false) }
     var copiedUrl by remember { mutableStateOf<String?>(null) }
+    val savedUrls = remember { mutableStateMapOf<String, Boolean>() }
     val selectedVariantByGroup = remember { mutableStateMapOf<String, String>() }
 
     LaunchedEffect(copiedUrl) {
@@ -344,6 +348,7 @@ fun VideoExplorerPanel(
                         group = group,
                         selectedUrl = chosenUrl,
                         isCopied = copiedUrl == chosenUrl,
+                        isSaved = savedUrls[chosenUrl] == true,
                         isHidden = false,
                         onSelectVariant = { variantUrl ->
                             selectedVariantByGroup[group.groupKey] = variantUrl
@@ -352,6 +357,12 @@ fun VideoExplorerPanel(
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                             cm?.setPrimaryClip(ClipData.newPlainText("Video link", url))
                             copiedUrl = url
+                        },
+                        onSave = onSaveToLibrary?.let { saveFn ->
+                            { url, poster ->
+                                savedUrls[url] = true
+                                saveFn(group.primary.media.suggestedTitle.take(120), url, poster)
+                            }
                         },
                         onPrimaryAction = { url, poster ->
                             if (group.primary.isEmbedPage) {
@@ -416,12 +427,19 @@ fun VideoExplorerPanel(
                                         group = group,
                                         selectedUrl = chosenUrl,
                                         isCopied = copiedUrl == chosenUrl,
+                                        isSaved = savedUrls[chosenUrl] == true,
                                         isHidden = true,
                                         onSelectVariant = { selectedVariantByGroup[group.groupKey] = it },
                                         onCopy = { url ->
                                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                             cm?.setPrimaryClip(ClipData.newPlainText("Video link", url))
                                             copiedUrl = url
+                                        },
+                                        onSave = onSaveToLibrary?.let { saveFn ->
+                                            { url, poster ->
+                                                savedUrls[url] = true
+                                                saveFn(group.primary.media.suggestedTitle.take(120), url, poster)
+                                            }
                                         },
                                         onPrimaryAction = { url, poster ->
                                             if (group.primary.isEmbedPage) {
@@ -475,9 +493,11 @@ private fun VideoExplorerCard(
     group: ExplorerVideoGroup,
     selectedUrl: String,
     isCopied: Boolean,
+    isSaved: Boolean,
     isHidden: Boolean,
     onSelectVariant: (String) -> Unit,
     onCopy: (String) -> Unit,
+    onSave: ((url: String, posterUrl: String) -> Unit)? = null,
     onPrimaryAction: (url: String, posterUrl: String) -> Unit,
     onToggleHidden: () -> Unit
 ) {
@@ -722,6 +742,24 @@ private fun VideoExplorerCard(
                     tint = if (isCopied) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
+            }
+
+            if (onSave != null) {
+                IconButton(
+                    onClick = { onSave(selectedUrl, posterUrl) },
+                    modifier = Modifier
+                        .tvFocusHalo(CircleShape)
+                        .testTag("explorer_save_button")
+                ) {
+                    Icon(
+                        imageVector = if (isSaved) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd,
+                        contentDescription = stringResource(
+                            if (isSaved) R.string.explorer_saved_library else R.string.explorer_save_library
+                        ),
+                        tint = if (isSaved) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.weight(1f))

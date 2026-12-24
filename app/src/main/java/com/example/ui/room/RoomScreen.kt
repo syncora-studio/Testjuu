@@ -37,11 +37,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
@@ -164,7 +167,9 @@ fun RoomScreen(
     val room by viewModel.room.collectAsStateWithLifecycle()
     val roomError by viewModel.roomError.collectAsStateWithLifecycle()
     val participants by viewModel.participants.collectAsStateWithLifecycle()
-    val messages by viewModel.messages.collectAsStateWithLifecycle()
+    val messages by viewModel.visibleMessages.collectAsStateWithLifecycle()
+    val audioRoutedToPhone by viewModel.audioRoutedToPhone.collectAsStateWithLifecycle()
+    val localMuted by viewModel.localMuted.collectAsStateWithLifecycle()
     val queue by viewModel.queue.collectAsStateWithLifecycle()
     val libraryItems by viewModel.libraryItems.collectAsStateWithLifecycle()
     val telemetry by viewModel.localTelemetry.collectAsStateWithLifecycle()
@@ -175,8 +180,8 @@ fun RoomScreen(
     val isRecordingVoiceNote by viewModel.isRecordingVoiceNote.collectAsStateWithLifecycle()
     val voiceRecordElapsedMs by viewModel.voiceRecordElapsedMs.collectAsStateWithLifecycle()
     val voiceNotePlayback by viewModel.voiceNotePlayback.collectAsStateWithLifecycle()
-    val volumeMultiplier by viewModel.videoVolumeMultiplier.collectAsStateWithLifecycle()
-    val isDucking = volumeMultiplier < 0.99f
+    val baseVolumeMultiplier by viewModel.videoVolumeMultiplier.collectAsStateWithLifecycle()
+    val isDucking = baseVolumeMultiplier < 0.99f
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
 
     val configuration = LocalConfiguration.current
@@ -185,6 +190,8 @@ fun RoomScreen(
         uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
     }
     val isCompactPhone = configuration.smallestScreenWidthDp < 600 && !isTv
+    val tvMutedByPhone = isTv && audioRoutedToPhone
+    val volumeMultiplier = if (localMuted || tvMutedByPhone) 0f else baseVolumeMultiplier
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var showLoadSheet by remember { mutableStateOf(false) }
@@ -192,9 +199,10 @@ fun RoomScreen(
     var showSettings by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
     var isFullscreen by remember { mutableStateOf(false) }
-    var showOverlayChat by remember(settings.fullscreenLiveChatDefault) {
-        mutableStateOf(settings.fullscreenLiveChatDefault)
+    var showOverlayChat by remember(settings.fullscreenLiveChatDefault, settings.tvMuteChatOverlay, isTv) {
+        mutableStateOf(if (isTv && settings.tvMuteChatOverlay) false else settings.fullscreenLiveChatDefault)
     }
+    val tvQuietChatActive = isTv && settings.tvMuteChatOverlay && !showOverlayChat
     val isOnline by rememberIsOnline()
     var wasOffline by remember { mutableStateOf(false) }
 
@@ -288,9 +296,16 @@ fun RoomScreen(
             voicePlayback = voiceNotePlayback,
             showOverlayChat = showOverlayChat,
             audioDucking = isDucking,
+            isTv = isTv,
+            tvQuietChatActive = tvQuietChatActive,
+            isMuted = localMuted,
+            tvMutedByPhone = tvMutedByPhone,
+            audioRoutedToPhone = audioRoutedToPhone,
             hudAutoHideMs = settings.hudAutoHideMs,
             defaultKbLangCode = settings.defaultKbLang,
             onToggleOverlayChat = { showOverlayChat = !showOverlayChat },
+            onToggleMute = viewModel::toggleLocalMute,
+            onToggleAudioToPhone = viewModel::togglePrivateAudioOnPhone,
             onExitFullscreen = { isFullscreen = false },
             onTelemetry = viewModel::onLocalTelemetry,
             onUserPlayStateChanged = viewModel::onUserPlayStateChanged,
@@ -585,8 +600,15 @@ fun RoomScreen(
                     syncStatus = syncStatus,
                     syncLockEnabled = syncLockEnabled,
                     isDucking = isDucking,
+                    isTv = isTv,
+                    tvQuietChatActive = tvQuietChatActive,
+                    isMuted = localMuted,
+                    tvMutedByPhone = tvMutedByPhone,
+                    audioRoutedToPhone = audioRoutedToPhone,
                     onForceSync = viewModel::forceReSync,
                     onToggleSyncLock = viewModel::toggleSyncLock,
+                    onToggleMute = viewModel::toggleLocalMute,
+                    onToggleAudioToPhone = viewModel::togglePrivateAudioOnPhone,
                     onSelectRate = viewModel::setPlaybackRate,
                     onTogglePlayPause = viewModel::togglePlayPause,
                     onSeekRelative = viewModel::seekRelative,
@@ -1031,8 +1053,15 @@ private fun TelemetryStrip(
     syncStatus: SyncLockStatus,
     syncLockEnabled: Boolean,
     isDucking: Boolean = false,
+    isTv: Boolean = false,
+    tvQuietChatActive: Boolean = false,
+    isMuted: Boolean = false,
+    tvMutedByPhone: Boolean = false,
+    audioRoutedToPhone: Boolean = false,
     onForceSync: () -> Unit,
     onToggleSyncLock: () -> Unit,
+    onToggleMute: () -> Unit = {},
+    onToggleAudioToPhone: () -> Unit = {},
     onSelectRate: (Double) -> Unit,
     onTogglePlayPause: () -> Unit,
     onSeekRelative: (Long) -> Unit,
@@ -1089,6 +1118,20 @@ private fun TelemetryStrip(
                             color = DriftAmber,
                             containerColor = DriftAmber.copy(alpha = 0.16f),
                             dotActive = true
+                        )
+                    } else if (tvMutedByPhone && !isTight) {
+                        StatusPill(
+                            label = stringResource(R.string.audio_on_phone_badge),
+                            color = MaterialTheme.colorScheme.primary,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            dotActive = true
+                        )
+                    } else if (tvQuietChatActive && !isTight) {
+                        StatusPill(
+                            label = stringResource(R.string.tv_chat_on_phone),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            dotActive = false
                         )
                     }
 
@@ -1257,6 +1300,38 @@ private fun TelemetryStrip(
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1
                     )
+
+                    IconButton(
+                        onClick = onToggleMute,
+                        modifier = Modifier
+                            .tvFocusHalo(CircleShape)
+                            .testTag("mute_toggle_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isMuted || tvMutedByPhone) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
+                            contentDescription = stringResource(R.string.cd_mute_toggle),
+                            tint = if (isMuted || tvMutedByPhone) DriftAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+
+                    if (!isTv) {
+                        IconButton(
+                            onClick = onToggleAudioToPhone,
+                            modifier = Modifier
+                                .tvFocusHalo(CircleShape)
+                                .testTag("audio_to_phone_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Headphones,
+                                contentDescription = stringResource(
+                                    if (audioRoutedToPhone) R.string.audio_on_tv else R.string.audio_on_phone
+                                ),
+                                tint = if (audioRoutedToPhone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
 
                     IconButton(
                         onClick = onEnterFullscreen,
