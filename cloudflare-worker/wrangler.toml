@@ -1,6 +1,7 @@
 name = "syncora-worker"
 main = "worker.js"
 compatibility_date = "2026-01-01"
+# account_id is populated automatically by CLOUDFLARE_ACCOUNT_ID env secret in CI/CD
 
 [vars]
 # Comma-separated list of allowed origins for /turn requests.
