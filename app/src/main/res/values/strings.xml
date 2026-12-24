@@ -372,4 +372,19 @@
     <string name="cd_mute_toggle">Mute or unmute video audio</string>
     <string name="explorer_save_library">Save to Library</string>
     <string name="explorer_saved_library">Saved to Library</string>
+
+    <!-- Sync Diagnostics -->
+    <string name="diag_title">Sync Diagnostics</string>
+    <string name="diag_open_cd">Open sync diagnostics</string>
+    <string name="diag_drift">Drift</string>
+    <string name="diag_jumps">Jumps</string>
+    <string name="diag_stalls">Stalls</string>
+    <string name="diag_soft_nudges">Soft speed nudges</string>
+    <string name="diag_peak_drift">Peak drift</string>
+    <string name="diag_clock_offset">Server clock offset</string>
+    <string name="diag_rate">Current rate</string>
+    <string name="diag_mode">Correction mode</string>
+    <string name="diag_mode_soft">Soft speed + Seek fallback</string>
+    <string name="diag_mode_seek_only">Seek-only (YouTube player)</string>
+    <string name="diag_reset">Reset</string>
 </resources>

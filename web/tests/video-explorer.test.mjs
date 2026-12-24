@@ -412,3 +412,44 @@ test("recognizes vkvideo and similar watch clip reel and embed URLs without fals
   assert.equal(isStreamCandidateUrl("https://example.org/blog/my-video-post"), false);
 });
 
+test("extracts iframe src, canonicalizes mega.nz links with fragment key, and reads blob MSE video metadata", async () => {
+  const {
+    extractEmbedSrc,
+    canonicalizeMediaUrl,
+    isStreamCandidateUrl,
+    isEmbedFrameUrl,
+    explorePageMedia,
+  } = await import("../scripts/video-explorer.js");
+
+  const megaFile = "https://mega.nz/file/ZMBUVKTK#XGoF3c_Uw8aFlNMyQkK6rND5TR3Q3noogT-m3tJnw9g";
+  const megaEmbed = "https://mega.nz/embed/ZMBUVKTK#XGoF3c_Uw8aFlNMyQkK6rND5TR3Q3noogT-m3tJnw9g";
+  const iframeSnippet = `<iframe src="${megaEmbed}" width="640" height="360" frameborder="0" allowfullscreen></iframe>`;
+
+  assert.equal(extractEmbedSrc(iframeSnippet), megaEmbed);
+  assert.equal(canonicalizeMediaUrl(megaFile), megaEmbed);
+  assert.equal(isStreamCandidateUrl(megaFile), true);
+  assert.equal(isEmbedFrameUrl(megaFile), true);
+  assert.equal(isEmbedFrameUrl("https://cdn.example.org/movie.mp4"), false);
+
+  const blobVideo = {
+    currentSrc: "blob:https://mega.nz/75defdc5-7613-4e8d-a786-980d0258e304",
+    videoWidth: 1920,
+    videoHeight: 1080,
+    duration: 5400,
+    getAttribute: (k) => (k === "title" ? "Mega Feature" : null),
+    querySelector: () => null,
+  };
+  const fakeDoc = {
+    baseURI: megaFile,
+    title: "Mega Feature",
+    querySelectorAll: (sel) => (sel === "video" ? [blobVideo] : []),
+  };
+  const detected = explorePageMedia(fakeDoc, null);
+  assert.equal(detected.length, 1);
+  assert.equal(detected[0].url, megaEmbed);
+  assert.equal(detected[0].width, 1920);
+  assert.equal(detected[0].height, 1080);
+  assert.equal(detected[0].duration, 5400);
+});
+
+

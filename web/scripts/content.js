@@ -25,7 +25,7 @@ export const LIBRARY_CATEGORIES = ["ALL", "MOVIE", "SERIES", "VIDEO", "STREAM"];
 export const QUICK_PRESETS = [
   {
     title: "NASA ISS Earth View",
-    subtitle: "YouTube · Orbital telemetry feed",
+    subtitle: "YouTube · Live Earth view",
     url: "https://www.youtube.com/watch?v=fO9e9jnhYK8",
     type: "YOUTUBE",
     posterUrl: "https://img.youtube.com/vi/fO9e9jnhYK8/hqdefault.jpg",
@@ -39,14 +39,14 @@ export const QUICK_PRESETS = [
   },
   {
     title: "Big Buck Bunny",
-    subtitle: "Direct MP4 · Reference 1080p stream",
+    subtitle: "Direct MP4 · 1080p sample film",
     url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
     type: "DIRECT",
     posterUrl: "",
   },
   {
     title: "Tears of Steel",
-    subtitle: "Direct MP4 · Sci-Fi VFX benchmark",
+    subtitle: "Direct MP4 · Sci-Fi short film",
     url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
     type: "DIRECT",
     posterUrl: "",

@@ -42,6 +42,26 @@
 .studio-nav a, .studio-footer { color: var(--studio-muted); }
 .studio-nav a { text-decoration: none; font-weight: 550; font-size: 14px; }
 .studio-nav a:hover { color: white; }
+.studio-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+#landing-lang-select.setting-select {
+  min-width: 96px;
+  min-height: 40px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #f1f3f6;
+}
+#landing-settings-btn {
+  padding: 0 14px;
+}
+@media (max-width: 520px) {
+  #landing-settings-btn .settings-btn-label { display: none; }
+}
 .studio-signin, .studio-primary, .studio-secondary {
   min-height: 44px;
   display: inline-flex;
@@ -270,10 +290,11 @@
   #lobby-view::before {
     content: "";
     position: fixed;
-    inset: 0 auto 0 0;
+    inset-block: 0;
+    inset-inline-start: 0;
     width: 224px;
     background: var(--studio-panel);
-    border-right: 1px solid var(--studio-line);
+    border-inline-end: 1px solid var(--studio-line);
     z-index: -1;
   }
   #lobby-view .topbar, #lobby-view .brand-group { display: contents; }
@@ -281,7 +302,7 @@
     grid-area: 1 / 1;
     align-self: center;
     justify-self: start;
-    margin-left: 20px;
+    margin-inline-start: 20px;
   }
   #lobby-view .nav-seg {
     grid-area: 2 / 1;
@@ -411,8 +432,8 @@
 @media (min-width: 901px) {
   #lobby-view .lobby-tab { justify-content: flex-start; }
   #lobby-view .topbar-right::before {
-    content: "Personal workspace";
-    margin-right: auto;
+    content: attr(data-workspace-label);
+    margin-inline-end: auto;
     color: #a9b0bc;
     font-size: 14px;
     font-weight: 550;
@@ -489,4 +510,48 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .studio-art-light, .studio-hero-art img { animation: none; }
+}
+[data-theme="light"] #auth-view.studio-landing,
+[data-theme="light"] #lobby-view,
+[data-theme="light"] #room-view {
+  background: var(--bg-canvas);
+  color: var(--ink);
+}
+[data-theme="light"] .studio-header,
+[data-theme="light"] #lobby-view::before,
+[data-theme="light"] #lobby-view .topbar,
+[data-theme="light"] #lobby-view .topbar-right,
+[data-theme="light"] #room-view .room-topbar {
+  background: rgba(255, 255, 255, 0.86);
+  border-color: var(--line);
+}
+[data-theme="light"] .studio-brand,
+[data-theme="light"] .studio-section-heading h2,
+[data-theme="light"] .studio-features h3,
+[data-theme="light"] #lobby-view .brand-word,
+[data-theme="light"] #lobby-view .lobby-tab.active,
+[data-theme="light"] #lobby-view .user-chip-btn {
+  color: var(--ink);
+}
+[data-theme="light"] .studio-nav a,
+[data-theme="light"] .studio-features p,
+[data-theme="light"] .studio-guide-card p,
+[data-theme="light"] .studio-section-heading > p:not(.studio-kicker),
+[data-theme="light"] .studio-footer {
+  color: var(--ink-secondary);
+}
+[data-theme="light"] .studio-features article,
+[data-theme="light"] #auth-view .studio-guide-card,
+[data-theme="light"] #lobby-view .room-card,
+[data-theme="light"] .empty-workspace {
+  background: var(--bg-surface);
+  border-color: var(--line);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
+}
+[data-theme="light"] #landing-lang-select.setting-select,
+[data-theme="light"] .studio-signin,
+[data-theme="light"] .studio-secondary {
+  background: rgba(15, 15, 22, 0.06);
+  border-color: var(--line-strong);
+  color: var(--ink);
 }

@@ -1,58 +1,128 @@
-const DEFAULT_SYNCORA_URL = "https://ais-pre-ggt474epqv6is4p3l5jdhp-760198579229.europe-west3.run.app";
+const DEFAULT_SYNCORA_URL = "https://syncora-studio.github.io/syncora";
+const LEGACY_PREVIEW_HOST_RE = /^https?:\/\/ais-(?:pre|dev)-[^/]+\.run\.app/i;
 
 const STRINGS = {
   ar: {
     dir: "rtl",
-    langToggle: "EN",
     title: "مستكشف الفيديو",
     count: (n) => `${n} فيديو مكتشف`,
     appUrl: "رابط تطبيق Syncora للويب",
     roomCode: "رمز الغرفة (اختياري للبث المباشر)",
     saveSettings: "حفظ الإعدادات",
+    resetUrl: "الرابط الرسمي",
     filterAll: "الكل",
     filterEmbed: "تضمين",
     mainBadge: "رئيسي",
-    embedBadge: "صفحة تضمين",
+    embedBadge: "مشغل مضمّن",
+    liveBadge: "مباشر",
     shortBadge: "مقطع قصير",
     smallBadge: "حجم صغير",
-    adBadge: "إعلان/ضجيج",
+    adBadge: "إعلان",
     save: "حفظ للمكتبة",
-    cast: "بث للتلفاز/الغرفة",
-    watch: "مشاهدة الآن",
+    cast: "فتح في الغرفة",
     copy: "نسخ",
     copied: "تم النسخ!",
-    hiddenSection: (n) => `مخفي تلقائياً (${n})`,
-    empty: "لم يتم اكتشاف فيديو رئيسي بعد.\nشغّل الفيديو داخل الصفحة ثم اضغط إعادة الفحص.",
+    copyFailed: "تعذر النسخ",
+    invalidUrl: "الرابط يجب أن يبدأ بـ https:// أو http://",
+    hiddenSection: (n) => `مقاطع مخفية (${n})`,
+    empty: "لم يتم اكتشاف فيديو رئيسي بعد.\nشغّل الفيديو داخل الصفحة لثانية ثم اضغط إعادة الفحص ↻.",
     savedSettings: "تم حفظ الإعدادات",
+    resetSettings: "تمت استعادة رابط Syncora الرسمي",
+    durMinutes: (m, s) => (m > 0 ? `${m} دقيقة` : `${s} ث`),
   },
   en: {
     dir: "ltr",
-    langToggle: "عربي",
     title: "Video Explorer",
     count: (n) => `${n} video(s) found`,
     appUrl: "Syncora Web App URL",
-    roomCode: "Room code (optional for instant cast)",
+    roomCode: "Room code (optional for instant open)",
     saveSettings: "Save settings",
+    resetUrl: "Official URL",
     filterAll: "All",
     filterEmbed: "Embed",
     mainBadge: "MAIN",
-    embedBadge: "Embed page",
+    embedBadge: "Embedded player",
+    liveBadge: "LIVE",
     shortBadge: "Short clip",
     smallBadge: "Tiny file",
     adBadge: "Ad/noise",
     save: "Save",
-    cast: "Cast to Room/TV",
-    watch: "Watch now",
+    cast: "Open in Room",
     copy: "Copy",
     copied: "Copied!",
+    copyFailed: "Copy failed",
+    invalidUrl: "URL must start with https:// or http://",
     hiddenSection: (n) => `Auto-hidden (${n})`,
-    empty: "No main video detected yet.\nStart playing the video on the page, then click rescan.",
+    empty: "No main video detected yet.\nPlay the video on the page for a moment, then click rescan ↻.",
     savedSettings: "Settings saved",
+    resetSettings: "Restored official Syncora URL",
+    durMinutes: (m, s) => (m > 0 ? `${m} min` : `${s}s`),
+  },
+  fr: {
+    dir: "ltr",
+    title: "Explorateur vidéo",
+    count: (n) => `${n} vidéo(s) trouvée(s)`,
+    appUrl: "URL Web Syncora",
+    roomCode: "Code de salle (optionnel)",
+    saveSettings: "Enregistrer",
+    resetUrl: "URL officielle",
+    filterAll: "Tout",
+    filterEmbed: "Intégré",
+    mainBadge: "PRINCIPAL",
+    embedBadge: "Lecteur intégré",
+    liveBadge: "DIRECT",
+    shortBadge: "Clip court",
+    smallBadge: "Petit fichier",
+    adBadge: "Publicité",
+    save: "Enregistrer",
+    cast: "Ouvrir en salle",
+    copy: "Copier",
+    copied: "Copié !",
+    copyFailed: "Échec de copie",
+    invalidUrl: "L'URL doit commencer par https:// ou http://",
+    hiddenSection: (n) => `Masqués automatiquement (${n})`,
+    empty: "Aucune vidéo principale détectée.\nLancez la vidéo sur la page puis cliquez sur actualiser ↻.",
+    savedSettings: "Paramètres enregistrés",
+    resetSettings: "URL officielle Syncora restaurée",
+    durMinutes: (m, s) => (m > 0 ? `${m} min` : `${s}s`),
+  },
+  es: {
+    dir: "ltr",
+    title: "Explorador de video",
+    count: (n) => `${n} video(s) encontrados`,
+    appUrl: "URL Web de Syncora",
+    roomCode: "Código de sala (opcional)",
+    saveSettings: "Guardar ajustes",
+    resetUrl: "URL oficial",
+    filterAll: "Todo",
+    filterEmbed: "Incrustado",
+    mainBadge: "PRINCIPAL",
+    embedBadge: "Reproductor incrustado",
+    liveBadge: "EN VIVO",
+    shortBadge: "Clip corto",
+    smallBadge: "Archivo pequeño",
+    adBadge: "Anuncio",
+    save: "Guardar",
+    cast: "Abrir en sala",
+    copy: "Copiar",
+    copied: "¡Copiado!",
+    copyFailed: "Error al copiar",
+    invalidUrl: "La URL debe empezar por https:// o http://",
+    hiddenSection: (n) => `Ocultos automáticamente (${n})`,
+    empty: "No se detectó ningún video principal.\nReproduce el video un instante y pulsa actualizar ↻.",
+    savedSettings: "Ajustes guardados",
+    resetSettings: "URL oficial de Syncora restaurada",
+    durMinutes: (m, s) => (m > 0 ? `${m} min` : `${s}s`),
   },
 };
 
+function detectBrowserLang() {
+  const sys = String(navigator.language || "en").toLowerCase().slice(0, 2);
+  return STRINGS[sys] ? sys : "en";
+}
+
 let state = {
-  lang: (navigator.language || "").toLowerCase().startsWith("ar") ? "ar" : "en",
+  lang: detectBrowserLang(),
   appUrl: DEFAULT_SYNCORA_URL,
   roomCode: "",
   filter: "ALL",
@@ -61,6 +131,7 @@ let state = {
   activeTabId: null,
 };
 
+const probedVideos = new Set();
 const $ = (id) => document.getElementById(id);
 
 function showToast(text) {
@@ -68,7 +139,7 @@ function showToast(text) {
   el.textContent = text;
   el.classList.remove("hidden");
   clearTimeout(showToast._timer);
-  showToast._timer = setTimeout(() => el.classList.add("hidden"), 2000);
+  showToast._timer = setTimeout(() => el.classList.add("hidden"), 2200);
 }
 
 function formatBytes(bytes) {
@@ -78,14 +149,31 @@ function formatBytes(bytes) {
   return `${Math.round(bytes / 1024)} KB`;
 }
 
-function formatDuration(sec) {
+function formatDuration(sec, lang) {
   if (!sec || sec <= 0) return "";
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = sec % 60;
-  return h > 0
+  const totalSec = Math.round(sec);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  const clock = h > 0
     ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
     : `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  const t = STRINGS[lang] || STRINGS.en;
+  const totalMin = Math.round(totalSec / 60);
+  if (totalSec >= 60) {
+    return `${clock} · ${t.durMinutes(totalMin, totalSec)}`;
+  }
+  return `${clock} · ${t.durMinutes(0, totalSec)}`;
+}
+
+function qualityLabel(item) {
+  if (item.height >= 2160) return "4K";
+  if (item.height >= 1440) return "1440p";
+  if (item.height >= 1080) return "1080p";
+  if (item.height >= 720) return "720p";
+  if (item.height >= 480) return "480p";
+  if (item.height >= 360) return "360p";
+  return item.format || "VIDEO";
 }
 
 function encodePayload(obj) {
@@ -98,6 +186,7 @@ function encodePayload(obj) {
 
 function sanitizeAppUrl(raw) {
   const candidate = String(raw || "").trim() || DEFAULT_SYNCORA_URL;
+  if (LEGACY_PREVIEW_HOST_RE.test(candidate)) return DEFAULT_SYNCORA_URL;
   try {
     const u = new URL(candidate);
     if (u.protocol === "https:" || u.protocol === "http:") {
@@ -109,8 +198,40 @@ function sanitizeAppUrl(raw) {
   return "";
 }
 
-function openSyncoraAction(action, item) {
-  const base = sanitizeAppUrl(state.appUrl) || DEFAULT_SYNCORA_URL;
+async function resolveTargetBaseUrl() {
+  const configured = sanitizeAppUrl(state.appUrl) || DEFAULT_SYNCORA_URL;
+  try {
+    const tabs = await chrome.tabs.query({});
+    const configuredOrigin = new URL(configured).origin;
+    const matchTab = tabs.find((tab) => {
+      const u = String(tab.url || "");
+      if (!u.startsWith("http")) return false;
+      try {
+        const parsed = new URL(u);
+        return (
+          parsed.origin === configuredOrigin ||
+          parsed.hostname === "syncora-studio.github.io" ||
+          (parsed.hostname.includes("syncora") && parsed.pathname.includes("syncora"))
+        );
+      } catch {
+        return false;
+      }
+    });
+    if (matchTab?.url) {
+      const parsed = new URL(matchTab.url);
+      if (parsed.hostname === "syncora-studio.github.io") {
+        return `${parsed.origin}/syncora`;
+      }
+      return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`;
+    }
+  } catch {
+    // Fallback to configured URL.
+  }
+  return configured;
+}
+
+async function openSyncoraAction(action, item) {
+  const base = await resolveTargetBaseUrl();
   const payload = {
     action,
     url: item.url,
@@ -122,23 +243,27 @@ function openSyncoraAction(action, item) {
   let target = `${base}/#syncora_import=${encoded}`;
   try {
     const u = new URL(base);
+    const cleanPath = u.pathname.replace(/\/+$/, "");
+    u.pathname = cleanPath || "/";
+    u.search = "";
     u.hash = `syncora_import=${encoded}`;
     target = u.href;
   } catch {
-    // Keep string fallback above.
+    // Keep fallback string.
   }
   chrome.tabs.create({ url: target });
 }
 
 function applyLocale() {
-  const t = STRINGS[state.lang];
+  const t = STRINGS[state.lang] || STRINGS.en;
   document.documentElement.lang = state.lang;
   document.documentElement.dir = t.dir;
-  $("lang-btn").textContent = t.langToggle;
+  $("lang-select").value = state.lang;
   $("title-text").textContent = t.title;
   $("label-app-url").textContent = t.appUrl;
   $("label-room-code").textContent = t.roomCode;
   $("save-settings-btn").textContent = t.saveSettings;
+  $("reset-url-btn").textContent = t.resetUrl;
   $("filter-all").textContent = t.filterAll;
   $("filter-embed").textContent = t.filterEmbed;
 }
@@ -153,16 +278,25 @@ function matchFilter(item) {
 }
 
 function createCard(item, isTopMain) {
-  const t = STRINGS[state.lang];
+  const t = STRINGS[state.lang] || STRINGS.en;
   const card = document.createElement("article");
   card.className = `card${isTopMain ? " main" : ""}`;
 
   const top = document.createElement("div");
   top.className = "card-top";
 
+  const qLabel = qualityLabel(item);
   const badge = document.createElement("div");
-  badge.className = `badge-box${item.format === "EMBED" ? " embed" : ""}`;
-  badge.textContent = item.height >= 2160 ? "4K" : item.height >= 1080 ? "1080p" : item.height >= 720 ? "720p" : item.format;
+  badge.className = `badge-box${item.format === "EMBED" ? " embed" : item.height >= 720 ? " hd" : ""}`;
+  const mainQ = document.createElement("span");
+  mainQ.textContent = qLabel;
+  badge.appendChild(mainQ);
+  if (qLabel !== item.format) {
+    const subFmt = document.createElement("span");
+    subFmt.className = "badge-sub";
+    subFmt.textContent = item.format;
+    badge.appendChild(subFmt);
+  }
 
   const info = document.createElement("div");
   info.className = "card-info";
@@ -173,6 +307,17 @@ function createCard(item, isTopMain) {
     const p = document.createElement("span");
     p.className = "pill pill-main";
     p.textContent = t.mainBadge;
+    badgesLine.appendChild(p);
+  }
+  if (item.isLive) {
+    const p = document.createElement("span");
+    p.className = "pill pill-live";
+    p.textContent = t.liveBadge;
+    badgesLine.appendChild(p);
+  } else if (item.duration > 0) {
+    const p = document.createElement("span");
+    p.className = "pill pill-dur";
+    p.textContent = `⏱ ${formatDuration(item.duration, state.lang)}`;
     badgesLine.appendChild(p);
   }
   if (item.format === "EMBED") {
@@ -192,10 +337,11 @@ function createCard(item, isTopMain) {
   title.className = "card-title";
   title.textContent = item.title || item.host || "Video";
 
-  const metaParts = [item.format];
-  if (item.duration > 0) metaParts.push(formatDuration(item.duration));
+  const metaParts = [];
+  if (item.width > 0 && item.height > 0) metaParts.push(`${item.width}×${item.height}`);
   if (item.bytes > 0) metaParts.push(formatBytes(item.bytes));
   if (item.host) metaParts.push(item.host);
+  if (metaParts.length === 0) metaParts.push(item.format);
   const meta = document.createElement("p");
   meta.className = "card-meta";
   meta.textContent = metaParts.join(" · ");
@@ -230,7 +376,7 @@ function createCard(item, isTopMain) {
       await navigator.clipboard.writeText(item.url);
       showToast(t.copied);
     } catch {
-      showToast("Copy failed");
+      showToast(t.copyFailed);
     }
   });
 
@@ -243,8 +389,42 @@ function createCard(item, isTopMain) {
   return card;
 }
 
+function probeDirectVideoInPopup(item) {
+  if (!item || (item.format !== "MP4" && item.format !== "WEBM" && item.format !== "VIDEO")) return;
+  if (item.duration > 0 && item.height > 0) return;
+  if (probedVideos.has(item.url) || probedVideos.size >= 4) return;
+  probedVideos.add(item.url);
+
+  const vid = document.createElement("video");
+  vid.preload = "metadata";
+  vid.muted = true;
+  let settled = false;
+  const cleanup = () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    vid.removeAttribute("src");
+    vid.load();
+  };
+  const timer = setTimeout(cleanup, 4000);
+  vid.onloadedmetadata = () => {
+    const dur = Number.isFinite(vid.duration) && vid.duration > 0 ? Math.round(vid.duration) : 0;
+    const w = vid.videoWidth || 0;
+    const h = vid.videoHeight || 0;
+    cleanup();
+    if (dur > 0 || h > 0) {
+      item.duration = Math.max(item.duration || 0, dur);
+      item.width = Math.max(item.width || 0, w);
+      item.height = Math.max(item.height || 0, h);
+      render();
+    }
+  };
+  vid.onerror = cleanup;
+  vid.src = item.url;
+}
+
 function render() {
-  const t = STRINGS[state.lang];
+  const t = STRINGS[state.lang] || STRINGS.en;
   const mainItems = state.items.filter((it) => !it.hiddenReason);
   const hiddenItems = state.items.filter((it) => Boolean(it.hiddenReason));
   const filteredMain = mainItems.filter(matchFilter);
@@ -261,6 +441,7 @@ function render() {
   } else {
     filteredMain.forEach((item, idx) => {
       list.appendChild(createCard(item, idx === 0 && !item.hiddenReason));
+      probeDirectVideoInPopup(item);
     });
   }
 
@@ -297,7 +478,6 @@ async function triggerRescan() {
   try {
     await chrome.tabs.sendMessage(state.activeTabId, { type: "SYNCORA_FORCE_SCAN" });
   } catch {
-    // Content script isn't injected yet on tabs opened before extension install/reload.
     try {
       await chrome.scripting.executeScript({
         target: { tabId: state.activeTabId, allFrames: true },
@@ -307,14 +487,23 @@ async function triggerRescan() {
       // Tab may be chrome:// or restricted.
     }
   }
-  setTimeout(fetchTabMedia, 350);
+  chrome.runtime.sendMessage({ type: "SYNCORA_PROBE_LIST", tabId: state.activeTabId }).catch(() => {});
+  setTimeout(fetchTabMedia, 380);
 }
 
 async function init() {
   const stored = await chrome.storage.sync.get(["syncoraAppUrl", "syncoraRoomCode", "syncoraLang"]);
-  if (stored.syncoraAppUrl) state.appUrl = stored.syncoraAppUrl;
+  const rawStoredUrl = String(stored.syncoraAppUrl || "").trim();
+  if (rawStoredUrl) {
+    if (LEGACY_PREVIEW_HOST_RE.test(rawStoredUrl)) {
+      state.appUrl = DEFAULT_SYNCORA_URL;
+      await chrome.storage.sync.set({ syncoraAppUrl: DEFAULT_SYNCORA_URL });
+    } else {
+      state.appUrl = sanitizeAppUrl(rawStoredUrl) || DEFAULT_SYNCORA_URL;
+    }
+  }
   if (stored.syncoraRoomCode) state.roomCode = stored.syncoraRoomCode;
-  if (stored.syncoraLang === "ar" || stored.syncoraLang === "en") state.lang = stored.syncoraLang;
+  if (STRINGS[stored.syncoraLang]) state.lang = stored.syncoraLang;
 
   $("app-url-input").value = state.appUrl;
   $("room-code-input").value = state.roomCode;
@@ -326,9 +515,17 @@ async function init() {
   await fetchTabMedia();
   triggerRescan();
 
-  $("lang-btn").addEventListener("click", async () => {
-    state.lang = state.lang === "ar" ? "en" : "ar";
-    await chrome.storage.sync.set({ syncoraLang: state.lang });
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg?.type === "SYNCORA_MEDIA_UPDATED" && msg.tabId === state.activeTabId) {
+      fetchTabMedia();
+    }
+  });
+
+  $("lang-select").addEventListener("change", async (e) => {
+    const next = e.target.value;
+    if (!STRINGS[next]) return;
+    state.lang = next;
+    await chrome.storage.sync.set({ syncoraLang: next });
     applyLocale();
     render();
   });
@@ -339,10 +536,18 @@ async function init() {
     $("settings-panel").classList.toggle("hidden");
   });
 
+  $("reset-url-btn").addEventListener("click", async () => {
+    state.appUrl = DEFAULT_SYNCORA_URL;
+    $("app-url-input").value = DEFAULT_SYNCORA_URL;
+    await chrome.storage.sync.set({ syncoraAppUrl: DEFAULT_SYNCORA_URL });
+    showToast((STRINGS[state.lang] || STRINGS.en).resetSettings);
+  });
+
   $("save-settings-btn").addEventListener("click", async () => {
+    const t = STRINGS[state.lang] || STRINGS.en;
     const cleanUrl = sanitizeAppUrl($("app-url-input").value);
     if (!cleanUrl) {
-      showToast(state.lang === "ar" ? "الرابط يجب أن يبدأ بـ https:// أو http://" : "URL must start with https:// or http://");
+      showToast(t.invalidUrl);
       return;
     }
     const rawRoom = $("room-code-input").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
@@ -352,7 +557,7 @@ async function init() {
     $("room-code-input").value = rawRoom;
     await chrome.storage.sync.set({ syncoraAppUrl: cleanUrl, syncoraRoomCode: rawRoom });
     $("settings-panel").classList.add("hidden");
-    showToast(STRINGS[state.lang].savedSettings);
+    showToast(t.savedSettings);
   });
 
   document.querySelectorAll(".chip").forEach((chip) => {

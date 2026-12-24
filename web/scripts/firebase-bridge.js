@@ -47,6 +47,9 @@ export function isPopupFallbackError(err) {
 }
 
 export async function loadFirebaseServices() {
+  if (typeof window !== "undefined" && window.__SYNCORA_FIREBASE_SERVICES__) {
+    return window.__SYNCORA_FIREBASE_SERVICES__;
+  }
   if (cachedServices) return cachedServices;
   if (inflightPromise) return inflightPromise;
 
@@ -58,7 +61,7 @@ export async function loadFirebaseServices() {
     ]),
     "Firebase SDK"
   )
-    .then(([appMod, authMod, fsMod]) => {
+    .then(async ([appMod, authMod, fsMod]) => {
       const app = appMod.initializeApp({
         apiKey: FIREBASE_CONFIG.apiKey,
         authDomain: FIREBASE_CONFIG.authDomain,
@@ -66,6 +69,17 @@ export async function loadFirebaseServices() {
         storageBucket: FIREBASE_CONFIG.storageBucket,
         messagingSenderId: FIREBASE_CONFIG.messagingSenderId,
       });
+      if (FIREBASE_CONFIG.appCheckSiteKey) {
+        try {
+          const acMod = await import(`${SDK_BASE}/firebase-appcheck.js`);
+          acMod.initializeAppCheck(app, {
+            provider: new acMod.ReCaptchaV3Provider(FIREBASE_CONFIG.appCheckSiteKey),
+            isTokenAutoRefreshEnabled: true,
+          });
+        } catch (acErr) {
+          console.warn("Firebase App Check initialization skipped:", acErr);
+        }
+      }
       const auth = authMod.getAuth(app);
       const db = fsMod.getFirestore(app, FIREBASE_CONFIG.databaseId);
 

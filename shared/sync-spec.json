@@ -1,0 +1,381 @@
+{
+  "schemaVersion": 1,
+  "constants": {
+    "lockedThresholdMs": 350,
+    "pausedSeekThresholdMs": 500,
+    "hardSeekThresholdMs": 1800,
+    "softNudgeSlowFactor": 0.97,
+    "softNudgeFastFactor": 1.03,
+    "softNudgeCooldownMs": 1200,
+    "hardSeekCooldownMs": 2400,
+    "minPlaybackRate": 0.25,
+    "maxPlaybackRate": 4.0,
+    "minNudgeRate": 0.5,
+    "maxNudgeRate": 2.0,
+    "maxPositionMs": 86400000
+  },
+  "expectedPositionCases": [
+    {
+      "name": "paused_room_returns_clamped_position",
+      "input": {
+        "playing": false,
+        "positionMs": 42500,
+        "playbackRate": 1.25,
+        "anchorServerMs": 1000000,
+        "nowLocalMs": 1005000,
+        "serverClockOffsetMs": 200
+      },
+      "expectedMs": 42500
+    },
+    {
+      "name": "playing_room_scales_elapsed_by_rate_and_clock_offset",
+      "input": {
+        "playing": true,
+        "positionMs": 10000,
+        "playbackRate": 1.5,
+        "anchorServerMs": 1000000,
+        "nowLocalMs": 1001800,
+        "serverClockOffsetMs": 200
+      },
+      "expectedMs": 13000
+    },
+    {
+      "name": "missing_anchor_falls_back_to_estimated_now_zero_elapsed",
+      "input": {
+        "playing": true,
+        "positionMs": 5000,
+        "playbackRate": 1.0,
+        "anchorServerMs": 0,
+        "nowLocalMs": 2000000,
+        "serverClockOffsetMs": -150
+      },
+      "expectedMs": 5000
+    },
+    {
+      "name": "future_anchor_clamps_elapsed_at_zero",
+      "input": {
+        "playing": true,
+        "positionMs": 8000,
+        "playbackRate": 1.0,
+        "anchorServerMs": 1005000,
+        "nowLocalMs": 1000000,
+        "serverClockOffsetMs": 100
+      },
+      "expectedMs": 8000
+    }
+  ],
+  "evaluateTickCases": [
+    {
+      "name": "none_media_stays_standby",
+      "input": {
+        "syncLockEnabled": true,
+        "mediaType": "NONE",
+        "roomPlaying": false,
+        "roomRate": 1.0,
+        "expectedPositionMs": 5000,
+        "localPositionMs": 0,
+        "localPlaying": false,
+        "localReady": true,
+        "localBuffering": false,
+        "currentlyNudging": true,
+        "nowMs": 10000,
+        "lastAutoCorrectAtMs": 0
+      },
+      "expected": {
+        "status": "STANDBY",
+        "driftMs": 0,
+        "action": "NONE",
+        "targetPositionMs": 0,
+        "targetRate": 1.0,
+        "nextNudging": false,
+        "nextLastAutoCorrectAtMs": 0
+      }
+    },
+    {
+      "name": "decoupled_resets_nudge_rate_once",
+      "input": {
+        "syncLockEnabled": false,
+        "mediaType": "DIRECT",
+        "roomPlaying": true,
+        "roomRate": 1.25,
+        "expectedPositionMs": 20000,
+        "localPositionMs": 19000,
+        "localPlaying": true,
+        "localReady": true,
+        "localBuffering": false,
+        "currentlyNudging": true,
+        "nowMs": 10000,
+        "lastAutoCorrectAtMs": 5000
+      },
+      "expected": {
+        "status": "DECOUPLED",
+        "driftMs": -1000,
+        "action": "SET_RATE",
+        "targetPositionMs": 20000,
+        "targetRate": 1.25,
+        "nextNudging": false,
+        "nextLastAutoCorrectAtMs": 5000
+      }
+    },
+    {
+      "name": "buffering_reports_syncing_without_seeking",
+      "input": {
+        "syncLockEnabled": true,
+        "mediaType": "HLS",
+        "roomPlaying": true,
+        "roomRate": 1.0,
+        "expectedPositionMs": 15000,
+        "localPositionMs": 10000,
+        "localPlaying": false,
+        "localReady": false,
+        "localBuffering": true,
+        "currentlyNudging": false,
+        "nowMs": 10000,
+        "lastAutoCorrectAtMs": 0
+      },
+      "expected": {
+        "status": "SYNCING",
+        "driftMs": -5000,
+        "action": "NONE",
+        "targetPositionMs": 15000,
+        "targetRate": 1.0,
+        "nextNudging": false,
+        "nextLastAutoCorrectAtMs": 0
+      }
+    },
+    {
+      "name": "within_350ms_locked_and_clears_active_nudge",
+      "input": {
+        "syncLockEnabled": true,
+        "mediaType": "DIRECT",
+        "roomPlaying": true,
+        "roomRate": 1.0,
+        "expectedPositionMs": 30000,
+        "localPositionMs": 29750,
+        "localPlaying": true,
+        "localReady": true,
+        "localBuffering": false,
+        "currentlyNudging": true,
+        "nowMs": 15000,
+        "lastAutoCorrectAtMs": 10000
+      },
+      "expected": {
+        "status": "LOCKED",
+        "driftMs": -250,
+        "action": "SET_RATE",
+        "targetPositionMs": 30000,
+        "targetRate": 1.0,
+        "nextNudging": false,
+        "nextLastAutoCorrectAtMs": 10000
+      }
+    },
+    {
+      "name": "behind_by_900ms_on_direct_triggers_soft_nudge_103",
+      "input": {
+        "syncLockEnabled": true,
+        "mediaType": "DIRECT",
+        "roomPlaying": true,
+        "roomRate": 1.0,
+        "expectedPositionMs": 30900,
+        "localPositionMs": 30000,
+        "localPlaying": true,
+        "localReady": true,
+        "localBuffering": false,
+        "currentlyNudging": false,
+        "nowMs": 20000,
+        "lastAutoCorrectAtMs": 15000
+      },
+      "expected": {
+        "status": "NUDGING",
+        "driftMs": -900,
+        "action": "SET_RATE",
+        "targetPositionMs": 30900,
+        "targetRate": 1.03,
+        "nextNudging": true,
+        "nextLastAutoCorrectAtMs": 20000
+      }
+    },
+    {
+      "name": "ahead_by_900ms_on_hls_triggers_soft_nudge_097",
+      "input": {
+        "syncLockEnabled": true,
+        "mediaType": "HLS",
+        "roomPlaying": true,
+        "roomRate": 1.0,
+        "expectedPositionMs": 30000,
+        "localPositionMs": 30900,
+        "localPlaying": true,
+        "localReady": true,
+        "localBuffering": false,
+        "currentlyNudging": false,
+        "nowMs": 20000,
+        "lastAutoCorrectAtMs": 15000
+      },
+      "expected": {
+        "status": "NUDGING",
+        "driftMs": 900,
+        "action": "SET_RATE",
+        "targetPositionMs": 30000,
+        "targetRate": 0.97,
+        "nextNudging": true,
+        "nextLastAutoCorrectAtMs": 20000
+      }
+    },
+    {
+      "name": "soft_nudge_respects_1200ms_cooldown",
+      "input": {
+        "syncLockEnabled": true,
+        "mediaType": "DIRECT",
+        "roomPlaying": true,
+        "roomRate": 1.0,
+        "expectedPositionMs": 30800,
+        "localPositionMs": 30000,
+        "localPlaying": true,
+        "localReady": true,
+        "localBuffering": false,
+        "currentlyNudging": true,
+        "nowMs": 20500,
+        "lastAutoCorrectAtMs": 20000
+      },
+      "expected": {
+        "status": "NUDGING",
+        "driftMs": -800,
+        "action": "NONE",
+        "targetPositionMs": 30800,
+        "targetRate": 1.0,
+        "nextNudging": true,
+        "nextLastAutoCorrectAtMs": 20000
+      }
+    },
+    {
+      "name": "youtube_skips_soft_nudge_rate_change",
+      "input": {
+        "syncLockEnabled": true,
+        "mediaType": "YOUTUBE",
+        "roomPlaying": true,
+        "roomRate": 1.0,
+        "expectedPositionMs": 30900,
+        "localPositionMs": 30000,
+        "localPlaying": true,
+        "localReady": true,
+        "localBuffering": false,
+        "currentlyNudging": false,
+        "nowMs": 20000,
+        "lastAutoCorrectAtMs": 15000
+      },
+      "expected": {
+        "status": "NUDGING",
+        "driftMs": -900,
+        "action": "NONE",
+        "targetPositionMs": 30900,
+        "targetRate": 1.0,
+        "nextNudging": false,
+        "nextLastAutoCorrectAtMs": 15000
+      }
+    },
+    {
+      "name": "large_drift_over_1800ms_triggers_hard_seek_play",
+      "input": {
+        "syncLockEnabled": true,
+        "mediaType": "DIRECT",
+        "roomPlaying": true,
+        "roomRate": 1.25,
+        "expectedPositionMs": 45000,
+        "localPositionMs": 42000,
+        "localPlaying": true,
+        "localReady": true,
+        "localBuffering": false,
+        "currentlyNudging": true,
+        "nowMs": 30000,
+        "lastAutoCorrectAtMs": 25000
+      },
+      "expected": {
+        "status": "DRIFT",
+        "driftMs": -3000,
+        "action": "PLAY_AT",
+        "targetPositionMs": 45000,
+        "targetRate": 1.25,
+        "nextNudging": false,
+        "nextLastAutoCorrectAtMs": 30000
+      }
+    },
+    {
+      "name": "paused_mismatch_over_500ms_triggers_hard_seek_pause",
+      "input": {
+        "syncLockEnabled": true,
+        "mediaType": "YOUTUBE",
+        "roomPlaying": false,
+        "roomRate": 1.0,
+        "expectedPositionMs": 12000,
+        "localPositionMs": 12700,
+        "localPlaying": false,
+        "localReady": true,
+        "localBuffering": false,
+        "currentlyNudging": false,
+        "nowMs": 30000,
+        "lastAutoCorrectAtMs": 20000
+      },
+      "expected": {
+        "status": "DRIFT",
+        "driftMs": 700,
+        "action": "PAUSE_AT",
+        "targetPositionMs": 12000,
+        "targetRate": 1.0,
+        "nextNudging": false,
+        "nextLastAutoCorrectAtMs": 30000
+      }
+    },
+    {
+      "name": "play_state_mismatch_triggers_hard_resync",
+      "input": {
+        "syncLockEnabled": true,
+        "mediaType": "DIRECT",
+        "roomPlaying": false,
+        "roomRate": 1.0,
+        "expectedPositionMs": 12000,
+        "localPositionMs": 12050,
+        "localPlaying": true,
+        "localReady": true,
+        "localBuffering": false,
+        "currentlyNudging": false,
+        "nowMs": 30000,
+        "lastAutoCorrectAtMs": 20000
+      },
+      "expected": {
+        "status": "DRIFT",
+        "driftMs": 50,
+        "action": "PAUSE_AT",
+        "targetPositionMs": 12000,
+        "targetRate": 1.0,
+        "nextNudging": false,
+        "nextLastAutoCorrectAtMs": 30000
+      }
+    },
+    {
+      "name": "hard_seek_respects_2400ms_cooldown",
+      "input": {
+        "syncLockEnabled": true,
+        "mediaType": "DIRECT",
+        "roomPlaying": true,
+        "roomRate": 1.0,
+        "expectedPositionMs": 45000,
+        "localPositionMs": 40000,
+        "localPlaying": true,
+        "localReady": true,
+        "localBuffering": false,
+        "currentlyNudging": false,
+        "nowMs": 26000,
+        "lastAutoCorrectAtMs": 24000
+      },
+      "expected": {
+        "status": "DRIFT",
+        "driftMs": -5000,
+        "action": "NONE",
+        "targetPositionMs": 45000,
+        "targetRate": 1.0,
+        "nextNudging": false,
+        "nextLastAutoCorrectAtMs": 24000
+      }
+    }
+  ]
+}

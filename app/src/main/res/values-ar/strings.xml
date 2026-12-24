@@ -363,4 +363,19 @@
     <string name="cd_mute_toggle">كتم أو تشغيل صوت الفيديو</string>
     <string name="explorer_save_library">حفظ في المكتبة</string>
     <string name="explorer_saved_library">تم الحفظ في المكتبة</string>
+
+    <!-- Sync Diagnostics -->
+    <string name="diag_title">تشخيص المزامنة</string>
+    <string name="diag_open_cd">فتح لوحة تشخيص المزامنة</string>
+    <string name="diag_drift">الفرق الزمني</string>
+    <string name="diag_jumps">القفزات</string>
+    <string name="diag_stalls">التعليق</string>
+    <string name="diag_soft_nudges">تصحيحات السرعة الناعمة</string>
+    <string name="diag_peak_drift">أقصى فرق</string>
+    <string name="diag_clock_offset">فرق ساعة الخادم</string>
+    <string name="diag_rate">السرعة الحالية</string>
+    <string name="diag_mode">نمط التصحيح</string>
+    <string name="diag_mode_soft">تصحيح ناعم + قفز عند الفرق الكبير</string>
+    <string name="diag_mode_seek_only">قفز فقط (مشغل يوتيوب)</string>
+    <string name="diag_reset">تصفير</string>
 </resources>

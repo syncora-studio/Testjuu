@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Syncora Video Explorer",
-  "version": "1.0.0",
-  "description": "Detect MP4, HLS, DASH, WebM, VK Video, and embed streams to save to your Syncora Library or cast straight to your rooms and TV.",
+  "version": "1.1.0",
+  "description": "Detect MP4, HLS, DASH, WebM, Mega.nz, VK Video, and embed streams with duration & quality inspection for Syncora.",
   "permissions": [
     "activeTab",
     "scripting",

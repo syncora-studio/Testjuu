@@ -27,11 +27,24 @@
           <img src="./assets/syncora-mark.svg" alt="" width="30" height="30" /><span>Syncora</span>
         </a>
         <nav class="studio-nav" aria-label="Main navigation">
-          <a href="#features">Features</a>
-          <a href="#experience">How it works</a>
-          <a href="#download">Download</a>
+          <a href="#features" data-i18n="nav.features">Features</a>
+          <a href="#experience" data-i18n="nav.experience">How it works</a>
+          <a href="#download" data-i18n="nav.download">Download</a>
         </nav>
-        <button id="nav-signin-btn" class="studio-signin" type="button">Sign in</button>
+        <div class="studio-header-actions">
+          <select id="landing-lang-select" class="setting-select" aria-label="Language" data-i18n-aria="settings.language">
+            <option value="system" data-i18n="settings.lang.system">System</option>
+            <option value="en">English</option>
+            <option value="ar">العربية</option>
+            <option value="fr">Français</option>
+            <option value="es">Español</option>
+          </select>
+          <button id="landing-settings-btn" class="studio-signin" type="button" title="Settings" aria-label="Settings" data-i18n-title="nav.settings" data-i18n-aria="nav.settings">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.78 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span class="settings-btn-label" data-i18n="nav.settings">Settings</span>
+          </button>
+          <button id="nav-signin-btn" class="studio-signin" type="button" data-i18n="nav.signin">Sign in</button>
+        </div>
       </div>
     </header>
 
@@ -41,40 +54,49 @@
           <source media="(max-width: 700px)" srcset="./assets/friends-movie-night-760.webp" />
           <img src="./assets/friends-movie-night-1400.webp" alt="" width="1400" height="933" fetchpriority="high" />
         </picture>
-        <span class="studio-photo-caption">SYNCORA / SHARED VIEWING</span>
+        <span class="studio-photo-caption" data-i18n="hero.photoCaption">SYNCORA / SHARED VIEWING</span>
       </div>
       <div class="studio-hero-copy">
-        <p class="studio-kicker"><span></span> SYNCORA WATCH ROOMS</p>
-        <h1>Watch together.<br /><em>Stay in sync.</em></h1>
-        <p class="studio-lede">A private space for movies and live chat with your friends.</p>
+        <p class="studio-kicker"><span></span> <span data-i18n="hero.kicker">SYNCORA WATCH ROOMS</span></p>
+        <h1 data-i18n-html="hero.headline">Watch together.<br /><em>Stay in sync.</em></h1>
+        <p class="studio-lede" data-i18n="hero.lede">A private space for movies and live chat with your friends.</p>
         <div class="studio-actions">
           <button id="google-signin-btn" class="studio-primary" type="button">Get started <span aria-hidden="true">↗</span></button>
-          <a class="studio-secondary" href="#download">Get the app <span aria-hidden="true">↓</span></a>
+          <a class="studio-secondary" href="#download"><span data-i18n="hero.getApp">Get the app</span> <span aria-hidden="true">↓</span></a>
         </div>
         <div id="auth-error" class="error-box hidden" role="alert"></div>
       </div>
     </section>
 
     <section id="features" class="studio-section">
-      <div class="studio-section-heading"><p class="studio-kicker">THE WORKSPACE</p><h2>Made for shared viewing.</h2></div>
+      <div class="studio-section-heading">
+        <p class="studio-kicker" data-i18n="features.workspace">THE WORKSPACE</p>
+        <h2 data-i18n="features.madeFor">Made for shared viewing.</h2>
+      </div>
       <div class="studio-features">
         <article>
           <span class="studio-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></span>
-          <h3>Shared playback</h3><p>Watch supported videos together in a synchronized room.</p>
+          <h3 data-i18n="features.c1Title">Shared playback</h3>
+          <p data-i18n="features.c1Body">Watch supported videos together in a synchronized room.</p>
         </article>
         <article>
           <span class="studio-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 3v-3H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 9h8m-8 4h5"/></svg></span>
-          <h3>Live chat</h3><p>Share messages and reactions while the video plays.</p>
+          <h3 data-i18n="features.c2Title">Live chat</h3>
+          <p data-i18n="features.c2Body">Share messages and reactions while the video plays.</p>
         </article>
         <article>
           <span class="studio-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m2-15a3 3 0 0 1 0 6m1 3a5 5 0 0 1 3 5"/></svg></span>
-          <h3>Friends &amp; rooms</h3><p>Keep your friends close and return to your saved rooms.</p>
+          <h3 data-i18n="features.c3Title">Friends &amp; rooms</h3>
+          <p data-i18n="features.c3Body">Keep your friends close and return to your saved rooms.</p>
         </article>
       </div>
     </section>
 
     <section id="experience" class="studio-section studio-guide">
-      <div class="studio-section-heading"><p class="studio-kicker">GETTING STARTED</p><h2>How it works.</h2></div>
+      <div class="studio-section-heading">
+        <p class="studio-kicker" data-i18n="guide.kicker">GETTING STARTED</p>
+        <h2 data-i18n="guide.heading">How it works.</h2>
+      </div>
       <div class="tutorial-card studio-guide-card" id="auth-tutorial-card" aria-live="polite">
         <div class="tutorial-top">
           <span class="tutorial-kicker" id="tut-kicker">1 / 3</span>
@@ -83,34 +105,36 @@
             <button class="tut-dot" data-tut-step="1" type="button" aria-label="Step 2"></button>
             <button class="tut-dot" data-tut-step="2" type="button" aria-label="Step 3"></button>
           </div>
-          <button id="tut-skip-btn" class="tut-skip-btn" type="button">Skip</button>
+          <button id="tut-skip-btn" class="tut-skip-btn" type="button" data-i18n="guide.skip">Skip</button>
         </div>
-        <h3 id="tut-title">Watch in sync</h3><p id="tut-body">Open a room or enter a friend's code to watch together.</p>
+        <h3 id="tut-title">Watch in sync</h3>
+        <p id="tut-body">Open a room or enter a friend's code to watch together.</p>
         <div class="tutorial-actions">
-          <button id="tut-prev-btn" class="btn-ghost" type="button" disabled>Back</button>
-          <button id="tut-next-btn" class="studio-primary" type="button">Next →</button>
+          <button id="tut-prev-btn" class="btn-ghost" type="button" disabled data-i18n="guide.back">Back</button>
+          <button id="tut-next-btn" class="studio-primary" type="button" data-i18n="guide.next">Next →</button>
         </div>
       </div>
     </section>
+
     <section id="download" class="studio-section studio-download">
       <div class="studio-section-heading">
-        <p class="studio-kicker">SYNCORA ECOSYSTEM</p>
-        <h2>Watch on your screen &amp; browser.</h2>
-        <p>Install the Chrome/Edge browser extension to detect streams instantly, or download the Android app.</p>
+        <p class="studio-kicker" data-i18n="dl.ecoKicker">SYNCORA ECOSYSTEM</p>
+        <h2 data-i18n="dl.ecoTitle">Watch on your screen &amp; browser.</h2>
+        <p data-i18n="dl.ecoDesc">Install the Chrome/Edge browser extension to detect streams instantly, or download the Android app.</p>
       </div>
       <div class="studio-actions" style="flex-wrap: wrap; gap: 12px; align-items: center;">
         <a href="https://github.com/syncora-studio/syncora/releases/latest/download/Syncora-debug.apk" class="studio-secondary" data-apk-download>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-right:6px"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-          Download Android APK <span id="web-version-chip">v1.0</span>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-inline-end:6px"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          <span data-i18n="hero.downloadApk">Download Android APK</span> <span id="web-version-chip">v1.0</span>
         </a>
         <a href="./browser-extension.zip" class="studio-secondary" download="Syncora-Video-Explorer.zip" title="Download Chrome/Edge Browser Extension package">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-right:6px"><path d="M4 16v1a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-1"/><path d="m12 12-4-4h3V4h2v4h3l-4 4Z"/></svg>
-          Browser Extension (.zip)
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-inline-end:6px"><path d="M4 16v1a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-1"/><path d="m12 12-4-4h3V4h2v4h3l-4 4Z"/></svg>
+          <span data-i18n="dl.extBtn">Browser Extension (.zip)</span>
         </a>
-        <button id="download-signin-btn" class="studio-primary" type="button">Open web app ↗</button>
+        <button id="download-signin-btn" class="studio-primary" type="button"><span data-i18n="dl.btnWeb">Open web app</span> <span aria-hidden="true">↗</span></button>
       </div>
     </section>
-    <footer class="studio-footer"><span>Syncora</span><span>Watch rooms · Web, TV &amp; Android</span></footer>
+    <footer class="studio-footer"><span>Syncora</span><span data-i18n="footer.roomsLine">Watch rooms · Web, TV &amp; Android</span></footer>
   </main>
 
   <!-- LOBBY VIEW -->
@@ -122,31 +146,34 @@
           <span class="brand-word">Syncora</span>
         </button>
         <nav class="nav-seg" role="tablist" aria-label="Lobby sections">
-          <button class="lobby-tab active" data-lobby-tab="labs" role="tab" aria-selected="true" tabindex="0" type="button"><svg class="lobby-nav-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>Rooms</button>
-          <button class="lobby-tab" data-lobby-tab="library" role="tab" aria-selected="false" tabindex="-1" type="button"><svg class="lobby-nav-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="14" height="16" rx="2"/><path d="M3 7v11m7-9h6m-6 4h6"/></svg>Library <span id="lobby-lib-badge" class="tab-count hidden">0</span></button>
-          <button class="lobby-tab" data-lobby-tab="friends" role="tab" aria-selected="false" tabindex="-1" type="button"><svg class="lobby-nav-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a6 6 0 0 1 12 0v2m1-14a3 3 0 0 1 0 6m2 2a5 5 0 0 1 3 5"/></svg>Friends <span id="lobby-friends-badge" class="tab-count hidden">0</span></button>
-          <button class="lobby-tab" data-lobby-tab="history" role="tab" aria-selected="false" tabindex="-1" type="button"><svg class="lobby-nav-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-7L3 8m0-5v5h5m4-1v5l4 2"/></svg>History</button>
+          <button class="lobby-tab active" data-lobby-tab="labs" role="tab" aria-selected="true" tabindex="0" type="button"><svg class="lobby-nav-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg><span data-i18n="lobby.rooms">Rooms</span></button>
+          <button class="lobby-tab" data-lobby-tab="library" role="tab" aria-selected="false" tabindex="-1" type="button"><svg class="lobby-nav-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="14" height="16" rx="2"/><path d="M3 7v11m7-9h6m-6 4h6"/></svg><span data-i18n="lobby.library">Library</span> <span id="lobby-lib-badge" class="tab-count hidden">0</span></button>
+          <button class="lobby-tab" data-lobby-tab="friends" role="tab" aria-selected="false" tabindex="-1" type="button"><svg class="lobby-nav-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a6 6 0 0 1 12 0v2m1-14a3 3 0 0 1 0 6m2 2a5 5 0 0 1 3 5"/></svg><span data-i18n="lobby.friends">Friends</span> <span id="lobby-friends-badge" class="tab-count hidden">0</span></button>
+          <button class="lobby-tab" data-lobby-tab="history" role="tab" aria-selected="false" tabindex="-1" type="button"><svg class="lobby-nav-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-7L3 8m0-5v5h5m4-1v5l4 2"/></svg><span data-i18n="lobby.history">History</span></button>
         </nav>
       </div>
-      <div class="topbar-right">
+      <div class="topbar-right" data-workspace-label="Syncora">
         <a href="https://github.com/syncora-studio/syncora/releases/latest/download/Syncora-debug.apk" class="btn-ghost hide-xs" data-apk-download>
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-          <span>APK</span>
+          <span data-i18n="nav.apk">APK</span>
         </a>
         <button id="open-add-library-btn" class="btn-ghost hidden" type="button">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-          <span>Title</span>
+          <span data-i18n="lobby.titleBtn">Title</span>
         </button>
         <button id="open-create-btn" class="btn-solid btn-compact" type="button">
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-          <span>New room</span>
+          <span data-i18n="lobby.newRoom">New room</span>
+        </button>
+        <button id="lobby-settings-btn" class="nav-icon-btn" type="button" title="Settings" aria-label="Settings" data-i18n-title="nav.settings" data-i18n-aria="nav.settings">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.78 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
         <button id="open-profile-btn" class="user-chip user-chip-btn" type="button" title="Open profile & friend code">
           <img id="lobby-avatar" class="avatar hidden" alt="" />
           <div id="lobby-avatar-fallback" class="avatar">G</div>
           <span id="lobby-user-name" class="user-label">Guest</span>
         </button>
-        <button id="signout-btn" class="btn-ghost" title="Sign out" aria-label="Sign out" type="button"><svg class="signout-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5m5-4 4-4-4-4m-6 4h10"/></svg><span>Sign out</span></button>
+        <button id="signout-btn" class="btn-ghost" title="Sign out" aria-label="Sign out" data-i18n-title="lobby.signout" data-i18n-aria="lobby.signout" type="button"><svg class="signout-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5m5-4 4-4-4-4m-6 4h10"/></svg><span data-i18n="lobby.signout">Sign out</span></button>
       </div>
     </header>
 
@@ -155,19 +182,19 @@
       <section id="lobby-labs-pane" class="lobby-pane">
         <div class="lobby-hero-strip">
           <div>
-            <h2 class="section-display">Your rooms</h2>
-            <p class="section-sub">Create a room or paste an invite code or link to join.</p>
+            <h2 class="section-display" data-i18n="lobby.yourRooms">Your rooms</h2>
+            <p class="section-sub" data-i18n="lobby.roomsSubAlt">Create a room or paste an invite code or link to join.</p>
           </div>
           <form class="join-inline" onsubmit="return false;">
-            <label for="join-code-input" class="join-label">Join with code</label>
-            <input id="join-code-input" class="input-code" type="text" maxlength="6" placeholder="Room code" title="Enter a 6-character room code" autocapitalize="characters" autocomplete="off" aria-label="6-character invite code" />
-            <button id="join-room-btn" class="btn-outline" type="button">Join</button>
+            <label for="join-code-input" class="join-label" data-i18n="lobby.joinWithCode">Join with code</label>
+            <input id="join-code-input" class="input-code" type="text" maxlength="6" placeholder="Room code" data-i18n-placeholder="lobby.codeShortPh" title="Enter a 6-character room code" autocapitalize="characters" autocomplete="off" aria-label="6-character invite code" />
+            <button id="join-room-btn" class="btn-outline" type="button" data-i18n="lobby.join">Join</button>
           </form>
         </div>
         <div id="lobby-error" class="error-box hidden"></div>
 
         <div class="section-head">
-          <span class="meta-label">Room list</span>
+          <span class="meta-label" data-i18n="lobby.roomList">Room list</span>
           <span id="rooms-count" class="meta-mono">0</span>
         </div>
         <section id="rooms-grid" class="rooms-grid"></section>
@@ -177,10 +204,10 @@
       <section id="lobby-library-pane" class="lobby-pane hidden">
         <div class="lobby-hero-strip">
           <div>
-            <h2 class="section-display">Library</h2>
-            <p class="section-sub">Save films, series, and streams with posters for one-click rooms.</p>
+            <h2 class="section-display" data-i18n="lobby.library">Library</h2>
+            <p class="section-sub" data-i18n="lobby.libSub">Save films, series, and streams with posters for one-click rooms.</p>
           </div>
-          <button id="lobby-lib-add-inline" class="btn-outline" type="button">+ Add title</button>
+          <button id="lobby-lib-add-inline" class="btn-outline" type="button" data-i18n="lobby.addTitle">+ Add title</button>
         </div>
         <div id="lobby-lib-filters" class="filter-chips"></div>
         <div id="lobby-library-grid" class="poster-grid"></div>
@@ -190,27 +217,27 @@
       <section id="lobby-friends-pane" class="lobby-pane hidden">
         <div class="lobby-hero-strip">
           <div>
-            <h2 class="section-display">Friends</h2>
-            <p class="section-sub">Add friends using their 6-8 character personal code.</p>
+            <h2 class="section-display" data-i18n="lobby.friends">Friends</h2>
+            <p class="section-sub" data-i18n="friends.sub">Add friends using their 6-8 character personal code.</p>
           </div>
           <div class="friend-code-pill">
-            <span class="meta-label">My code</span>
+            <span class="meta-label" data-i18n="friends.myCode">My code</span>
             <strong id="friends-my-code">------</strong>
-            <button id="friends-copy-code-btn" class="btn-ghost btn-compact" type="button">Copy</button>
+            <button id="friends-copy-code-btn" class="btn-ghost btn-compact" type="button" data-i18n="friends.copy">Copy</button>
           </div>
         </div>
         <form id="add-friend-form" class="friends-toolbar" onsubmit="return false;">
-          <input id="friend-code-input" class="input-code friend-code-input" type="text" maxlength="8" placeholder="Friend code" autocapitalize="characters" autocomplete="off" aria-label="Friend code" />
-          <button id="add-friend-btn" class="btn-solid btn-compact" type="button">Add friend</button>
+          <input id="friend-code-input" class="input-code friend-code-input" type="text" maxlength="8" placeholder="Friend code" data-i18n-placeholder="friends.codePh" autocapitalize="characters" autocomplete="off" aria-label="Friend code" />
+          <button id="add-friend-btn" class="btn-solid btn-compact" type="button" data-i18n="friends.add">Add friend</button>
         </form>
         <div id="friends-error" class="error-box hidden"></div>
         <div class="friends-filter">
-          <label for="friends-search">Find in your friends</label>
-          <input id="friends-search" type="search" placeholder="Name or username" autocomplete="off" />
-          <button id="friends-refresh" class="btn-ghost btn-compact" type="button">Refresh status</button>
+          <label for="friends-search" data-i18n="friends.searchLbl">Find in your friends</label>
+          <input id="friends-search" type="search" placeholder="Name or username" data-i18n-placeholder="friends.searchPh" autocomplete="off" />
+          <button id="friends-refresh" class="btn-ghost btn-compact" type="button" data-i18n="friends.refresh">Refresh status</button>
         </div>
         <div class="section-head">
-          <span class="meta-label">Connected</span>
+          <span class="meta-label" data-i18n="friends.connected">Connected</span>
           <span id="friends-count" class="meta-mono">0</span>
         </div>
         <section id="friends-list" class="friends-grid"></section>
@@ -220,8 +247,8 @@
       <section id="lobby-history-pane" class="lobby-pane hidden">
         <div class="lobby-hero-strip">
           <div>
-            <h2 class="section-display">Watch history</h2>
-            <p class="section-sub">Jump back into recently played videos and rooms.</p>
+            <h2 class="section-display" data-i18n="history.title">Watch history</h2>
+            <p class="section-sub" data-i18n="history.sub">Jump back into recently played videos and rooms.</p>
           </div>
         </div>
         <section id="history-list" class="history-list"></section>
@@ -233,9 +260,9 @@
   <div id="room-view" class="hidden">
     <header class="topbar room-topbar">
       <div class="brand-group">
-        <button id="room-back-btn" class="btn-ghost" aria-label="Back to rooms" type="button">
+        <button id="room-back-btn" class="btn-ghost" aria-label="Back to rooms" data-i18n-aria="room.back" type="button">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg>
-          <span>Rooms</span>
+          <span data-i18n="room.back">Rooms</span>
         </button>
         <span class="topbar-divider" aria-hidden="true"></span>
         <div class="room-title-block">
@@ -246,17 +273,20 @@
       <div class="topbar-right">
         <button id="room-voice-btn" class="btn-ghost voice-quick-btn" type="button" title="Join or leave live voice call">
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
-          <span id="room-voice-label">Voice</span>
+          <span id="room-voice-label" data-i18n="room.tab.voice">Voice</span>
         </button>
         <button id="shield-toggle-btn" class="btn-shield active" type="button" title="Toggle Ad & Tracker Shield">
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          <span id="shield-label">Shield</span>
+          <span id="shield-label" data-i18n="room.shield">Shield</span>
         </button>
-        <button id="copy-code-btn" class="btn-ghost hide-xs" type="button">Copy code</button>
-        <button id="copy-link-btn" class="btn-ghost" type="button">Invite</button>
+        <button id="copy-code-btn" class="btn-ghost hide-xs" type="button" data-i18n="room.copyCode">Copy code</button>
+        <button id="copy-link-btn" class="btn-ghost" type="button" data-i18n="room.invite">Invite</button>
+        <button id="room-settings-btn" class="nav-icon-btn" type="button" title="Settings" aria-label="Settings" data-i18n-title="nav.settings" data-i18n-aria="nav.settings">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.78 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
         <button id="open-load-btn" class="btn-solid btn-compact" type="button">
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-          <span>Load video</span>
+          <span data-i18n="room.loadVideo">Load video</span>
         </button>
       </div>
     </header>
@@ -269,28 +299,26 @@
             <div class="empty-icon-ring" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
             </div>
-            <p class="empty-title">No video loaded</p>
-            <p class="empty-sub">Paste a YouTube, HLS, or direct MP4 link to begin watching together cleanly.</p>
-            <button id="empty-load-btn" class="btn-solid" type="button">Load video</button>
+            <p class="empty-title" data-i18n="room.noVideo">No video loaded</p>
+            <p class="empty-sub" data-i18n="room.noVideoSub">Paste a YouTube, HLS, or direct MP4 link to begin watching together cleanly.</p>
+            <button id="empty-load-btn" class="btn-solid" type="button" data-i18n="room.loadVideo">Load video</button>
           </div>
           <div id="yt-player-host" class="hidden"></div>
+          <div id="embed-player-host" class="hidden"></div>
           <video id="native-video" class="hidden" playsinline referrerpolicy="no-referrer"></video>
 
-          <!-- Clean unified interaction layer: catches mouse move & play/pause clicks cleanly even over YouTube iframes -->
           <div id="stage-hit-layer" class="stage-hit-layer hidden" aria-hidden="true"></div>
 
-          <!-- Clean PhaseSync Pause Overlay: replaces YouTube's forced title/More videos/play chrome -->
           <button id="stage-pause-overlay" class="stage-pause-overlay hidden" type="button" aria-label="Play video">
             <span class="pause-play-disc" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M7.5 4.8v14.4L19.5 12z"/></svg>
             </span>
             <span class="pause-copy">
-              <strong id="stage-pause-title">Paused</strong>
-              <span id="stage-pause-sub">Click to resume in sync</span>
+              <strong id="stage-pause-title" data-i18n="room.paused">Paused</strong>
+              <span id="stage-pause-sub" data-i18n="room.clickResume">Click to resume in sync</span>
             </span>
           </button>
 
-          <!-- Auto-hiding Fullscreen Top Bar (vanishes completely after 2.2s idle) -->
           <div id="fs-hud-top" class="fs-hud-top">
             <div class="fs-hud-left">
               <span id="fs-room-title" class="fs-title">Watch Party</span>
@@ -302,27 +330,25 @@
             <div class="fs-hud-controls">
               <button id="fs-resync-btn" class="fs-btn" title="Re-sync playback" type="button">
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
-                <span>Sync</span>
+                <span data-i18n="room.sync">Sync</span>
               </button>
-              <button id="fs-history-toggle-btn" class="fs-btn" title="Toggle auto-fade vs full chat (H)" type="button">Live</button>
-              <button id="fs-chat-toggle-btn" class="fs-btn active" title="Show/hide floating chat (C)" type="button">Chat</button>
+              <button id="fs-history-toggle-btn" class="fs-btn" title="Toggle auto-fade vs full chat (H)" type="button" data-i18n="room.live">Live</button>
+              <button id="fs-chat-toggle-btn" class="fs-btn active" title="Show/hide floating chat (C)" type="button" data-i18n="room.chat">Chat</button>
               <button id="fs-exit-btn" class="fs-btn fs-btn-exit" title="Exit fullscreen (Esc)" type="button">
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>
-                <span>Exit</span>
+                <span data-i18n="room.exit">Exit</span>
               </button>
             </div>
           </div>
 
-          <!-- Pure Broadcast Live Chat (shadowed text, pointer-events: none in live mode, fades after 8s) -->
           <aside id="fs-chat-overlay" class="fs-chat-overlay" aria-live="polite">
             <div class="fs-chat-head hidden" id="fs-chat-head">
-              <span>Chat history</span>
-              <button id="fs-chat-hide-btn" class="fs-mini-btn" type="button">Auto-fade</button>
+              <span data-i18n="room.chatHistory">Chat history</span>
+              <button id="fs-chat-hide-btn" class="fs-mini-btn" type="button" data-i18n="room.autoFade">Auto-fade</button>
             </div>
             <div id="fs-messages-list" class="fs-messages-list"></div>
           </aside>
 
-          <!-- Auto-hiding Unified Fullscreen Bottom Dock (scrubber + transport + reply/mic trigger) -->
           <div id="fs-hud-bottom" class="fs-hud-bottom">
             <div class="fs-scrub-row">
               <span id="fs-time-cur" class="meta-mono fs-time">00:00</span>
@@ -346,7 +372,7 @@
               <div id="fs-wake-dock" class="fs-wake-dock">
                 <button id="fs-open-composer-btn" class="fs-trigger-pill" title="Open reply (K or Enter)" type="button">
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></svg>
-                  <span>Reply</span>
+                  <span data-i18n="room.reply">Reply</span>
                 </button>
                 <button id="fs-quick-mic-btn" class="fs-trigger-circle" title="Record voice note (max 25s)" aria-label="Record voice note" type="button">
                   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
@@ -355,7 +381,6 @@
             </div>
           </div>
 
-          <!-- Reply composer uses the device keyboard -->
           <div id="fs-quick-bar" class="fs-quick-bar hidden" role="dialog" aria-label="Live reply composer">
             <div class="fs-popup-head">
               <div class="fs-quick-reactions" id="fs-quick-reactions"></div>
@@ -372,8 +397,8 @@
               <span class="rec-dot"></span>
               <span id="fs-rec-timer" class="meta-mono">0:00 / 0:25</span>
               <span class="rec-spacer"></span>
-              <button id="fs-rec-cancel-btn" class="rec-btn cancel" type="button">Cancel</button>
-              <button id="fs-rec-send-btn" class="rec-btn send" type="button">Send</button>
+              <button id="fs-rec-cancel-btn" class="rec-btn cancel" type="button" data-i18n="room.cancel">Cancel</button>
+              <button id="fs-rec-send-btn" class="rec-btn send" type="button" data-i18n="room.send">Send</button>
             </div>
 
             <div id="fs-composer-row" class="fs-composer">
@@ -383,11 +408,11 @@
               <button id="fs-ts-btn" class="btn-icon" title="Attach video timestamp" aria-label="Attach timestamp" type="button">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/></svg>
               </button>
-              <input id="fs-chat-input" type="text" maxlength="500" placeholder="Write a message..." autocomplete="off" dir="auto" />
+              <input id="fs-chat-input" type="text" maxlength="500" placeholder="Write a message..." data-i18n-placeholder="room.fsMsgPh" autocomplete="off" dir="auto" />
               <button id="fs-voice-btn" class="btn-icon voice-mic-btn" title="Record voice note" aria-label="Record voice note" type="button">
                 <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
               </button>
-              <button id="fs-chat-send-btn" class="fs-send-btn hidden" type="button">Send</button>
+              <button id="fs-chat-send-btn" class="fs-send-btn hidden" type="button" data-i18n="room.send">Send</button>
             </div>
 
           </div>
@@ -412,7 +437,7 @@
             </div>
 
             <span id="timecode-readout" class="meta-mono timecode">00:00 / 00:00</span>
-            <span id="media-title-readout" class="media-name-inline">No video loaded</span>
+            <span id="media-title-readout" class="media-name-inline" data-i18n="room.noVideo">No video loaded</span>
 
             <div class="ctrl-right">
               <span id="sync-status-pill" class="sync-badge"><span class="dot"></span>Idle</span>
@@ -428,19 +453,34 @@
                 <option value="2">2×</option>
               </select>
               <select id="quality-select" class="rate-select quality-select hidden" title="Video quality preference" aria-label="Video quality">
-                <option value="default" selected>Auto</option>
+                <option value="default" selected data-i18n="room.qualityAuto">Auto</option>
                 <option value="hd1080">1080p</option>
                 <option value="hd720">720p</option>
                 <option value="large">480p</option>
                 <option value="medium">360p</option>
               </select>
-              <button id="fit-mode-btn" class="btn-ghost hide-xs" title="Toggle full frame vs clean crop" type="button">Fit</button>
-              <button id="resync-btn" class="btn-ghost" title="Re-sync to room" type="button">Sync</button>
-              <button id="synclock-btn" class="btn-ghost active-accent hide-xs" title="Toggle auto-sync" type="button">Auto</button>
+              <button id="fit-mode-btn" class="btn-ghost hide-xs" title="Toggle full frame vs clean crop" type="button" data-i18n="room.fit">Fit</button>
+              <button id="sync-diag-btn" class="btn-ghost hide-xs" title="Sync diagnostics (drift, jumps, stalls)" type="button" data-i18n="diag.stats">Stats</button>
+              <button id="resync-btn" class="btn-ghost" title="Re-sync to room" type="button" data-i18n="room.sync">Sync</button>
+              <button id="synclock-btn" class="btn-ghost active-accent hide-xs" title="Toggle auto-sync" type="button" data-i18n="room.auto">Auto</button>
               <button id="fullscreen-btn" class="btn-outline btn-fs" title="Clean Fullscreen (F)" type="button">
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
-                <span>Fullscreen</span>
+                <span data-i18n="room.fullscreen">Fullscreen</span>
               </button>
+            </div>
+          </div>
+          <div id="sync-diag-panel" class="sync-diag-panel hidden" role="region" aria-label="Sync diagnostics">
+            <div class="sync-diag-grid">
+              <div class="sync-diag-cell"><span class="sync-diag-lbl" data-i18n="diag.drift">Drift</span><strong id="diag-drift-val" class="meta-mono">0ms</strong></div>
+              <div class="sync-diag-cell"><span class="sync-diag-lbl" data-i18n="diag.peak">Peak drift</span><strong id="diag-peak-val" class="meta-mono">0ms</strong></div>
+              <div class="sync-diag-cell"><span class="sync-diag-lbl" data-i18n="diag.jumps">Jumps</span><strong id="diag-jumps-val" class="meta-mono">0</strong></div>
+              <div class="sync-diag-cell"><span class="sync-diag-lbl" data-i18n="diag.nudges">Soft nudges</span><strong id="diag-nudges-val" class="meta-mono">0</strong></div>
+              <div class="sync-diag-cell"><span class="sync-diag-lbl" data-i18n="diag.stalls">Stalls</span><strong id="diag-stalls-val" class="meta-mono">0 (0s)</strong></div>
+              <div class="sync-diag-cell"><span class="sync-diag-lbl" data-i18n="diag.clock">Clock / Rate</span><strong id="diag-clock-val" class="meta-mono">+0ms · 1.00×</strong></div>
+            </div>
+            <div class="sync-diag-foot">
+              <span id="diag-mode-note" class="sync-diag-mode">Soft speed (0.97×/1.03×) + Seek</span>
+              <button id="diag-reset-btn" class="btn-ghost btn-compact" type="button" data-i18n="diag.reset">Reset</button>
             </div>
           </div>
         </div>
@@ -449,10 +489,10 @@
       <!-- Comms Sidebar -->
       <aside class="comms-pane">
         <nav class="tabs-bar">
-          <button class="tab-btn active" data-tab="chat" type="button">Chat</button>
-          <button class="tab-btn" data-tab="voice" id="voice-tab-btn" type="button">Voice <span id="voice-tab-badge" class="tab-count hidden">0</span></button>
-          <button class="tab-btn" data-tab="queue" id="queue-tab-btn" type="button">Queue</button>
-          <button class="tab-btn" data-tab="library" id="lib-tab-btn" type="button">Library</button>
+          <button class="tab-btn active" data-tab="chat" type="button" data-i18n="room.tab.chat">Chat</button>
+          <button class="tab-btn" data-tab="voice" id="voice-tab-btn" type="button"><span data-i18n="room.tab.voice">Voice</span> <span id="voice-tab-badge" class="tab-count hidden">0</span></button>
+          <button class="tab-btn" data-tab="queue" id="queue-tab-btn" type="button" data-i18n="room.tab.queue">Queue</button>
+          <button class="tab-btn" data-tab="library" id="lib-tab-btn" type="button" data-i18n="room.tab.library">Library</button>
         </nav>
 
         <!-- Chat Panel -->
@@ -463,8 +503,8 @@
             <span class="rec-dot"></span>
             <span id="chat-rec-timer" class="meta-mono">0:00 / 0:25</span>
             <span class="rec-spacer"></span>
-            <button id="chat-rec-cancel-btn" class="rec-btn cancel" type="button">Cancel</button>
-            <button id="chat-rec-send-btn" class="rec-btn send" type="button">Send</button>
+            <button id="chat-rec-cancel-btn" class="rec-btn cancel" type="button" data-i18n="room.cancel">Cancel</button>
+            <button id="chat-rec-send-btn" class="rec-btn send" type="button" data-i18n="room.send">Send</button>
           </div>
           <div id="chat-composer-row" class="composer">
             <button id="chat-sticker-btn" class="btn-icon" title="Stickers" aria-label="Stickers" type="button">
@@ -473,11 +513,11 @@
             <button id="attach-ts-btn" class="btn-icon" title="Attach timestamp" aria-label="Attach timestamp" type="button">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/></svg>
             </button>
-            <input id="chat-input" type="text" maxlength="500" placeholder="Message room..." dir="auto" />
+            <input id="chat-input" type="text" maxlength="500" placeholder="Message room..." data-i18n-placeholder="room.msgPh" dir="auto" />
             <button id="chat-voice-btn" class="btn-icon voice-mic-btn" title="Record voice note (max 25s)" aria-label="Record voice note" type="button">
               <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
             </button>
-            <button id="chat-send-btn" class="btn-solid btn-compact hidden" type="button">Send</button>
+            <button id="chat-send-btn" class="btn-solid btn-compact hidden" type="button" data-i18n="room.send">Send</button>
           </div>
         </div>
 
@@ -488,33 +528,33 @@
               <div class="voice-card-top">
                 <div class="voice-title-wrap">
                   <span class="voice-status-dot" aria-hidden="true"></span>
-                  <strong>Live Voice</strong>
+                  <strong data-i18n="voice.liveTitle">Live Voice</strong>
                 </div>
-                <span id="voice-status-badge" class="meta-mono voice-status-text">Standby</span>
+                <span id="voice-status-badge" class="meta-mono voice-status-text" data-i18n="voice.standby">Standby</span>
               </div>
               <canvas id="voice-level-meter" class="meter-canvas voice-meter-full" width="240" height="24" aria-hidden="true"></canvas>
               <div class="voice-controls">
-                <button id="voice-join-btn" class="btn-solid btn-compact" type="button">Join voice</button>
-                <button id="voice-mute-btn" class="btn-outline btn-compact" type="button" disabled>Mute</button>
-                <button id="voice-deafen-btn" class="btn-outline btn-compact" type="button" disabled>Deafen</button>
-                <button id="voice-reconnect-btn" class="btn-ghost voice-reconnect-btn hidden" type="button">Reconnect audio</button>
+                <button id="voice-join-btn" class="btn-solid btn-compact" type="button" data-i18n="room.joinVoice">Join voice</button>
+                <button id="voice-mute-btn" class="btn-outline btn-compact" type="button" disabled data-i18n="room.mute">Mute</button>
+                <button id="voice-deafen-btn" class="btn-outline btn-compact" type="button" disabled data-i18n="room.deafen">Deafen</button>
+                <button id="voice-reconnect-btn" class="btn-ghost voice-reconnect-btn hidden" type="button" data-i18n="voice.reconnect">Reconnect audio</button>
               </div>
-              <button id="voice-resume-audio-btn" class="btn-outline btn-compact hidden" type="button">Tap to enable speaker audio</button>
+              <button id="voice-resume-audio-btn" class="btn-outline btn-compact hidden" type="button" data-i18n="voice.resumeAudio">Tap to enable speaker audio</button>
               <div id="voice-error-box" class="error-box hidden" role="alert"></div>
             </div>
 
             <div class="section-head voice-peers-head">
-              <span class="meta-label">In room</span>
+              <span class="meta-label" data-i18n="voice.inRoom">In room</span>
             </div>
             <div id="voice-peers-list" class="stack-sm"></div>
 
             <div class="voice-turn-wrap">
-              <button id="voice-turn-toggle-btn" class="btn-ghost voice-turn-toggle" type="button">Advanced TURN relay (optional)</button>
+              <button id="voice-turn-toggle-btn" class="btn-ghost voice-turn-toggle" type="button" data-i18n="voice.turnToggle">Advanced TURN relay (optional)</button>
               <div id="voice-turn-panel" class="voice-turn-panel hidden">
                 <input id="voice-turn-urls-input" type="text" placeholder="turn:host:3478, turns:host:5349" autocomplete="off" />
                 <input id="voice-turn-user-input" type="text" placeholder="Username (optional)" autocomplete="off" />
                 <input id="voice-turn-cred-input" type="password" placeholder="Credential / password (optional)" autocomplete="off" />
-                <button id="voice-turn-save-btn" class="btn-outline btn-compact" type="button">Save relay</button>
+                <button id="voice-turn-save-btn" class="btn-outline btn-compact" type="button" data-i18n="voice.saveRelay">Save relay</button>
               </div>
             </div>
           </div>
@@ -523,7 +563,7 @@
         <!-- Queue Panel -->
         <div id="tab-queue" class="panel-body hidden">
           <div class="scroll-list">
-            <button id="queue-open-load-btn" class="btn-outline" style="width:100%" type="button">+ Add link to queue</button>
+            <button id="queue-open-load-btn" class="btn-outline" style="width:100%" type="button" data-i18n="room.addQueue">+ Add link to queue</button>
             <div id="queue-list" class="stack-sm"></div>
           </div>
         </div>
@@ -531,7 +571,7 @@
         <!-- Room Library Panel -->
         <div id="tab-library" class="panel-body hidden">
           <div class="scroll-list">
-            <button id="room-add-lib-btn" class="btn-outline" style="width:100%" type="button">+ Save title</button>
+            <button id="room-add-lib-btn" class="btn-outline" style="width:100%" type="button" data-i18n="room.saveTitle">+ Save title</button>
             <div id="room-lib-filters" class="filter-chips" style="margin-top:4px;"></div>
             <div id="room-library-grid" class="room-lib-grid"></div>
           </div>
@@ -543,14 +583,14 @@
   <!-- CREATE ROOM MODAL -->
   <div id="create-modal" class="modal-backdrop hidden">
     <div class="modal-card">
-      <h3>New screening room</h3>
-      <input id="create-title-input" type="text" maxlength="80" placeholder="Room name (e.g. Friday Feature)" />
-      <input id="create-url-input" type="url" maxlength="1000" placeholder="Video URL (optional)" />
-      <input id="create-poster-input" type="url" maxlength="1000" placeholder="Poster image URL (optional)" />
+      <h3 data-i18n="modal.create.title">New screening room</h3>
+      <input id="create-title-input" type="text" maxlength="80" placeholder="Room name (e.g. Friday Feature)" data-i18n-placeholder="modal.create.namePh" />
+      <input id="create-url-input" type="url" maxlength="1000" placeholder="Video URL (optional)" data-i18n-placeholder="modal.create.urlPh" />
+      <input id="create-poster-input" type="url" maxlength="1000" placeholder="Poster image URL (optional)" data-i18n-placeholder="modal.create.posterPh" />
       <div id="create-error" class="error-box hidden"></div>
       <div class="modal-actions">
-        <button id="create-cancel-btn" class="btn-ghost" type="button">Cancel</button>
-        <button id="create-confirm-btn" class="btn-solid btn-compact" type="button">Create</button>
+        <button id="create-cancel-btn" class="btn-ghost" type="button" data-i18n="room.cancel">Cancel</button>
+        <button id="create-confirm-btn" class="btn-solid btn-compact" type="button" data-i18n="modal.create.confirm">Create</button>
       </div>
     </div>
   </div>
@@ -559,20 +599,20 @@
   <div id="load-modal" class="modal-backdrop hidden">
     <div class="modal-card">
       <div>
-        <h3>Load video</h3>
-        <span class="modal-sub">YouTube, HLS (.m3u8), MP4, or WebM · Tracking params stripped automatically</span>
+        <h3 data-i18n="modal.load.title">Load video</h3>
+        <span class="modal-sub" data-i18n="modal.load.sub">YouTube, HLS (.m3u8), MP4, or WebM · Tracking params stripped automatically</span>
       </div>
       <input id="load-url-input" type="url" maxlength="1000" placeholder="https://..." />
-      <input id="load-title-input" type="text" maxlength="120" placeholder="Title (optional)" />
-      <input id="load-poster-input" type="url" maxlength="1000" placeholder="Poster URL (optional)" />
+      <input id="load-title-input" type="text" maxlength="120" placeholder="Title (optional)" data-i18n-placeholder="modal.load.titlePh" />
+      <input id="load-poster-input" type="url" maxlength="1000" placeholder="Poster URL (optional)" data-i18n-placeholder="modal.load.posterPh" />
       <div id="load-error" class="error-box hidden"></div>
       <div class="modal-actions-split">
-        <button id="load-queue-btn" class="btn-outline" type="button">Add to queue</button>
-        <button id="load-now-btn" class="btn-solid" type="button">Play now</button>
+        <button id="load-queue-btn" class="btn-outline" type="button" data-i18n="modal.load.queue">Add to queue</button>
+        <button id="load-now-btn" class="btn-solid" type="button" data-i18n="modal.load.playNow">Play now</button>
       </div>
-      <span class="meta-label" style="margin-top: 6px;">Sample films</span>
+      <span class="meta-label" style="margin-top: 6px;" data-i18n="modal.load.samples">Sample films</span>
       <div id="presets-list" class="stack-xs"></div>
-      <button id="load-close-btn" class="btn-ghost" style="align-self:flex-end" type="button">Close</button>
+      <button id="load-close-btn" class="btn-ghost" style="align-self:flex-end" type="button" data-i18n="modal.load.close">Close</button>
     </div>
   </div>
 
@@ -580,33 +620,33 @@
   <div id="library-modal" class="modal-backdrop hidden">
     <div class="modal-card modal-wide">
       <div>
-        <h3>Save to library</h3>
-        <span class="modal-sub">Keep movies, series, and links with cover posters.</span>
+        <h3 data-i18n="modal.lib.title">Save to library</h3>
+        <span class="modal-sub" data-i18n="modal.lib.sub">Keep movies, series, and links with cover posters.</span>
       </div>
       <div class="lib-modal-grid">
         <div class="lib-poster-preview-box">
           <img id="lib-poster-preview" class="hidden" alt="Poster preview" />
           <div id="lib-poster-placeholder" class="lib-poster-empty">
-            <span class="meta-label">Poster 2:3</span>
+            <span class="meta-label" data-i18n="modal.lib.poster23">Poster 2:3</span>
           </div>
         </div>
         <div class="lib-form-fields">
-          <input id="lib-title-input" type="text" maxlength="120" placeholder="Title *" />
-          <input id="lib-url-input" type="url" maxlength="1000" placeholder="Video URL *" />
-          <input id="lib-poster-input" type="url" maxlength="1000" placeholder="Poster image URL (auto-fills for YouTube)" />
+          <input id="lib-title-input" type="text" maxlength="120" placeholder="Title *" data-i18n-placeholder="modal.lib.titlePh" />
+          <input id="lib-url-input" type="url" maxlength="1000" placeholder="Video URL *" data-i18n-placeholder="modal.lib.urlPh" />
+          <input id="lib-poster-input" type="url" maxlength="1000" placeholder="Poster image URL (auto-fills for YouTube)" data-i18n-placeholder="modal.lib.posterPh" />
           <select id="lib-category-select">
-            <option value="MOVIE">Movie</option>
-            <option value="SERIES">Series</option>
-            <option value="VIDEO">Video</option>
-            <option value="STREAM">Stream</option>
+            <option value="MOVIE" data-i18n="cat.MOVIE">Movie</option>
+            <option value="SERIES" data-i18n="cat.SERIES">Series</option>
+            <option value="VIDEO" data-i18n="cat.VIDEO">Video</option>
+            <option value="STREAM" data-i18n="cat.STREAM">Stream</option>
           </select>
-          <input id="lib-note-input" type="text" maxlength="200" placeholder="Note (episode, year, etc.)" />
+          <input id="lib-note-input" type="text" maxlength="200" placeholder="Note (episode, year, etc.)" data-i18n-placeholder="modal.lib.notePh" />
         </div>
       </div>
       <div id="lib-error" class="error-box hidden"></div>
       <div class="modal-actions">
-        <button id="lib-cancel-btn" class="btn-ghost" type="button">Cancel</button>
-        <button id="lib-save-btn" class="btn-solid btn-compact" type="button">Save</button>
+        <button id="lib-cancel-btn" class="btn-ghost" type="button" data-i18n="room.cancel">Cancel</button>
+        <button id="lib-save-btn" class="btn-solid btn-compact" type="button" data-i18n="modal.lib.save">Save</button>
       </div>
     </div>
   </div>
@@ -617,8 +657,8 @@
       <div class="profile-modal-head">
         <div id="profile-avatar-preview" class="avatar avatar-lg">G</div>
         <div>
-          <h3 id="profile-modal-title" tabindex="-1">Your profile</h3>
-          <span id="profile-modal-sub" class="modal-sub">Synced with Android · pick a photo, username &amp; socials.</span>
+          <h3 id="profile-modal-title" tabindex="-1" data-i18n="profile.title">Your profile</h3>
+          <span id="profile-modal-sub" class="modal-sub" data-i18n="profile.sub">Synced with Android · pick a photo, username &amp; socials.</span>
         </div>
       </div>
       <div class="profile-avatar-row">
@@ -631,46 +671,125 @@
           <button type="button" class="avatar-preset-btn preset-slate" data-preset="preset:slate" aria-label="Slate"></button>
         </div>
         <label class="btn-outline btn-compact avatar-upload-label" for="profile-photo-file">
-          Upload photo
+          <span data-i18n="profile.uploadPhoto">Upload photo</span>
           <input id="profile-photo-file" type="file" accept="image/*" />
         </label>
       </div>
       <div id="profile-code-wrap" class="friend-code-pill profile-code-box">
         <div>
-          <span class="meta-label">Friend code</span>
+          <span class="meta-label" data-i18n="profile.friendCode">Friend code</span>
           <strong id="profile-friend-code">------</strong>
         </div>
-        <button id="profile-copy-code-btn" class="btn-outline btn-compact" type="button">Copy code</button>
+        <button id="profile-copy-code-btn" class="btn-outline btn-compact" type="button" data-i18n="room.copyCode">Copy code</button>
       </div>
       <div class="profile-fields-grid">
-        <input id="profile-name-input" type="text" maxlength="60" placeholder="Display name *" />
-        <input id="profile-username-input" type="text" maxlength="30" placeholder="@username (optional)" />
+        <input id="profile-name-input" type="text" maxlength="60" placeholder="Display name *" data-i18n-placeholder="profile.namePh" />
+        <input id="profile-username-input" type="text" maxlength="30" placeholder="@username (optional)" data-i18n-placeholder="profile.userPh" />
       </div>
-      <textarea id="profile-bio-input" maxlength="160" rows="2" placeholder="Bio (optional — what are you watching lately?)"></textarea>
-      <span class="meta-label">Social accounts (optional)</span>
+      <textarea id="profile-bio-input" maxlength="160" rows="2" placeholder="Bio (optional — what are you watching lately?)" data-i18n-placeholder="profile.bioPh"></textarea>
+      <span class="meta-label" data-i18n="profile.socialsLbl">Social accounts (optional)</span>
       <div class="profile-socials-grid">
-        <input id="profile-tiktok-input" type="text" maxlength="120" placeholder="TikTok @handle or URL" />
-        <input id="profile-youtube-input" type="text" maxlength="120" placeholder="YouTube @channel or URL" />
-        <input id="profile-instagram-input" type="text" maxlength="120" placeholder="Instagram @handle or URL" />
+        <input id="profile-tiktok-input" type="text" maxlength="120" placeholder="TikTok @handle or URL" data-i18n-placeholder="profile.tiktokPh" />
+        <input id="profile-youtube-input" type="text" maxlength="120" placeholder="YouTube @channel or URL" data-i18n-placeholder="profile.youtubePh" />
+        <input id="profile-instagram-input" type="text" maxlength="120" placeholder="Instagram @handle or URL" data-i18n-placeholder="profile.instagramPh" />
       </div>
       <div id="profile-error" class="error-box hidden"></div>
       <div class="modal-actions">
-        <button id="profile-cancel-btn" class="btn-ghost" type="button">Cancel</button>
-        <button id="profile-save-btn" class="btn-solid btn-compact" type="button">Save profile</button>
+        <button id="profile-cancel-btn" class="btn-ghost" type="button" data-i18n="room.cancel">Cancel</button>
+        <button id="profile-save-btn" class="btn-solid btn-compact" type="button" data-i18n="profile.save">Save profile</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settings-modal" class="modal-backdrop hidden">
+    <div class="modal-card settings-card" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+      <div class="settings-head">
+        <div>
+          <h3 id="settings-modal-title" data-i18n="settings.title">Settings</h3>
+          <span class="modal-sub" data-i18n="settings.sub">Customize language, appearance, playback, and privacy.</span>
+        </div>
+        <button id="settings-close-btn" class="btn-solid btn-compact modal-close-end" type="button" data-i18n="settings.done">Done</button>
+      </div>
+
+      <section class="settings-section">
+        <span class="meta-label" data-i18n="settings.sec.general">Language &amp; Appearance</span>
+        <div class="setting-row">
+          <span class="setting-title" data-i18n="settings.language">Language</span>
+          <select id="settings-lang-select" class="setting-select" aria-label="Language" data-i18n-aria="settings.language">
+            <option value="system" data-i18n="settings.lang.system">System</option>
+            <option value="en">English</option>
+            <option value="ar">العربية</option>
+            <option value="fr">Français</option>
+            <option value="es">Español</option>
+          </select>
+        </div>
+        <div class="setting-row-stack">
+          <span class="setting-title" data-i18n="settings.theme">Theme</span>
+          <div class="seg-chips compact" role="group" aria-label="Theme">
+            <button type="button" class="seg-chip active" data-theme-pref="dark" data-i18n="settings.theme.dark">Dark</button>
+            <button type="button" class="seg-chip" data-theme-pref="light" data-i18n="settings.theme.light">Light</button>
+            <button type="button" class="seg-chip" data-theme-pref="system" data-i18n="settings.theme.system">System</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <span class="meta-label" data-i18n="settings.sec.playback">Playback &amp; Sync</span>
+        <div class="setting-row">
+          <span class="setting-title" data-i18n="settings.quality">Preferred video quality</span>
+          <select id="settings-quality-select" class="setting-select" aria-label="Preferred video quality">
+            <option value="default" data-i18n="room.qualityAuto">Auto</option>
+            <option value="hd1080">1080p</option>
+            <option value="hd720">720p</option>
+            <option value="large">480p</option>
+            <option value="medium">360p</option>
+          </select>
+        </div>
+        <label class="setting-row setting-toggle-row" for="settings-autosync-toggle">
+          <div>
+            <div class="setting-title" data-i18n="settings.autoSync">Auto-sync playback</div>
+            <div class="setting-sub" data-i18n="settings.autoSyncSub">Follow play, pause, and seek events in the room.</div>
+          </div>
+          <input id="settings-autosync-toggle" class="ps-switch" type="checkbox" checked />
+        </label>
+        <label class="setting-row setting-toggle-row" for="settings-fschat-toggle">
+          <div>
+            <div class="setting-title" data-i18n="settings.fsChat">Show live chat in fullscreen</div>
+            <div class="setting-sub" data-i18n="settings.fsChatSub">Automatically display fading comments over video.</div>
+          </div>
+          <input id="settings-fschat-toggle" class="ps-switch" type="checkbox" checked />
+        </label>
+      </section>
+
+      <section class="settings-section">
+        <span class="meta-label" data-i18n="settings.sec.privacy">Privacy &amp; Shield</span>
+        <label class="setting-row setting-toggle-row" for="settings-shield-toggle">
+          <div>
+            <div class="setting-title" data-i18n="settings.shield">Clean Ad &amp; Tracker Shield</div>
+            <div class="setting-sub" data-i18n="settings.shieldSub">Strip tracking parameters and block popup redirects.</div>
+          </div>
+          <input id="settings-shield-toggle" class="ps-switch" type="checkbox" checked />
+        </label>
+      </section>
+
+      <div class="setting-row">
+        <span class="setting-sub" data-i18n="settings.version">Version</span>
+        <span id="settings-version-val" class="meta-mono">v1.0</span>
       </div>
     </div>
   </div>
 
   <div id="network-banner" class="network-banner hidden" role="status" aria-live="polite">
     <span class="network-dot" aria-hidden="true"></span>
-    <span id="network-banner-text">Connection interrupted — offline mode</span>
-    <button id="network-retry-btn" class="btn-outline btn-compact" type="button">Retry</button>
+    <span id="network-banner-text" data-i18n="net.offline">Connection interrupted — offline mode</span>
+    <button id="network-retry-btn" class="btn-outline btn-compact" type="button" data-i18n="net.retry">Retry</button>
   </div>
 
   <div id="update-banner" class="update-banner hidden" role="status" aria-live="polite">
-    <span id="update-banner-text">New version available</span>
-    <button id="update-reload-btn" class="btn-solid btn-compact" type="button">Reload</button>
-    <button id="update-dismiss-btn" class="btn-ghost" type="button" aria-label="Dismiss update notice">Later</button>
+    <span id="update-banner-text" data-i18n="update.available">New version available</span>
+    <button id="update-reload-btn" class="btn-solid btn-compact" type="button" data-i18n="update.reload">Reload</button>
+    <button id="update-dismiss-btn" class="btn-ghost" type="button" aria-label="Dismiss update notice" data-i18n="update.later">Later</button>
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
