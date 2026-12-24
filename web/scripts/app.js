@@ -4374,21 +4374,19 @@ function renderFullscreenMessages(messages) {
   for (const k of fsSeenTimes.keys()) {
     if (!activeKeys.has(k)) fsSeenTimes.delete(k);
   }
-  const visible = fsHistoryMode
-    ? messages.slice(-50)
-    : messages
-        .filter((msg, idx) => {
-          const k = msgKey(msg, idx);
-          return now - (fsSeenTimes.get(k) || now) < LIVE_MSG_TTL_MS;
-        })
-        .slice(-6);
+  const displayed = fsHistoryMode
+    ? visible.slice(-50)
+    : visible.filter((msg, idx) => {
+        const k = msgKey(msg, idx);
+        return now - (fsSeenTimes.get(k) || now) < LIVE_MSG_TTL_MS;
+      }).slice(-6);
 
   const existing = new Map();
   list.querySelectorAll("[data-msg-id]").forEach((n) => existing.set(n.dataset.msgId, n));
 
   const wanted = new Set();
   let addedAny = false;
-  visible.forEach((msg, idx) => {
+  displayed.forEach((msg, idx) => {
     const k = msgKey(msg, idx);
     wanted.add(k);
     let node = existing.get(k);
