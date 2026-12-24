@@ -1,0 +1,15 @@
+name = "syncora-worker"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+# Comma-separated list of allowed origins for /turn requests.
+# Example: "https://your-syncora-site.pages.dev,https://ais-pre-ggt474epqv6is4p3l5jdhp-760198579229.europe-west3.run.app"
+ALLOWED_ORIGINS = "https://ais-pre-ggt474epqv6is4p3l5jdhp-760198579229.europe-west3.run.app"
+
+# Never hardcode secrets here. Set them via Cloudflare Dashboard or CLI:
+#   npx wrangler secret put METERED_API_KEY
+#   npx wrangler secret put METERED_DOMAIN
+# Or for Cloudflare Calls TURN:
+#   npx wrangler secret put CF_TURN_KEY_ID
+#   npx wrangler secret put CF_TURN_API_TOKEN
