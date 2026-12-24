@@ -1,6 +1,6 @@
 # Syncora Applet & Ecosystem Blueprint
 **Version:** 2.0.0-PROD
-**Cloudflare Worker Proxy:** `https://bochraabbabou.workers.dev`
+**Cloudflare Worker Proxy:** `https://<your-worker>.workers.dev` (optional, configured privately)
 **Web App Production URL:** `https://ais-pre-ggt474epqv6is4p3l5jdhp-760198579229.europe-west3.run.app`
 
 ---
@@ -15,7 +15,7 @@
 - **Deep Video Explorer & Ad Shield**: Automatically sniffs HLS (`.m3u8`), DASH (`.mpd`), MP4, WebM, and 50+ mirror embed platforms (VK Video, OK.ru, Rutube, Mail.ru, etc.), filtering out short clips, tiny files, and ad noise.
 - **Cross-Device Library & Import Bridge**: Save videos to a personal Firestore library from any browser extension or web app via `#syncora_import=` base64url hash bridges, allowing instant casting or room creation.
 - **TV Quiet Chat & Private Audio Mode**: Designed for Android TV (`UI_MODE_TYPE_TELEVISION`) with D-pad navigation shortcuts (`Menu`/`Bookmark` for Explorer, `PlayPause` media control), suppressed chat overlay popups, and split private audio listening (audio on phone, video on TV).
-- **Cloudflare Worker Edge Proxy (`bochraabbabou.workers.dev`)**: Zero-cost serverless edge helper providing SSRF-safe URL probing, CORS metadata extraction, and WebRTC TURN credential relay.
+- **Cloudflare Worker Edge Proxy (Optional)**: Zero-cost serverless edge helper providing SSRF-safe URL probing, CORS metadata extraction, and WebRTC TURN credential relay.
 
 ---
 

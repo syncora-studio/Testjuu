@@ -119,7 +119,14 @@ function openSyncoraAction(action, item) {
     roomCode: state.roomCode ? state.roomCode.toUpperCase() : "",
   };
   const encoded = encodePayload(payload);
-  const target = `${base}/#syncora_import=${encoded}`;
+  let target = `${base}/#syncora_import=${encoded}`;
+  try {
+    const u = new URL(base);
+    u.hash = `syncora_import=${encoded}`;
+    target = u.href;
+  } catch {
+    // Keep string fallback above.
+  }
   chrome.tabs.create({ url: target });
 }
 
@@ -273,11 +280,15 @@ function render() {
 
 async function fetchTabMedia() {
   if (!Number.isInteger(state.activeTabId)) return;
-  const res = await chrome.runtime.sendMessage({
-    type: "SYNCORA_GET_TAB_MEDIA",
-    tabId: state.activeTabId,
-  });
-  state.items = Array.isArray(res?.items) ? res.items : [];
+  try {
+    const res = await chrome.runtime.sendMessage({
+      type: "SYNCORA_GET_TAB_MEDIA",
+      tabId: state.activeTabId,
+    });
+    state.items = Array.isArray(res?.items) ? res.items : [];
+  } catch {
+    state.items = [];
+  }
   render();
 }
 

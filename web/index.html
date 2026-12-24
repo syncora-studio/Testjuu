@@ -103,15 +103,11 @@
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-right:6px"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
           Download Android APK <span id="web-version-chip">v1.0</span>
         </a>
-        <a href="./browser-extension.zip" class="studio-secondary" download title="Download Chrome/Edge Browser Extension package">
+        <a href="./browser-extension.zip" class="studio-secondary" download="Syncora-Video-Explorer.zip" title="Download Chrome/Edge Browser Extension package">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-right:6px"><path d="M4 16v1a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-1"/><path d="m12 12-4-4h3V4h2v4h3l-4 4Z"/></svg>
           Browser Extension (.zip)
         </a>
         <button id="download-signin-btn" class="studio-primary" type="button">Open web app ↗</button>
-      </div>
-      <div class="network-badge" style="margin-top: 18px; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--green, #23a55a); background: rgba(35,165,90,0.1); padding: 8px 14px; border-radius: 20px; border: 1px solid rgba(35,165,90,0.25);">
-        <span style="width: 8px; height: 8px; background: #23a55a; border-radius: 50%; display: inline-block; box-shadow: 0 0 8px #23a55a;"></span>
-        <span>Cloudflare Worker Proxy Connected (bochraabbabou.workers.dev) · Stable &amp; Fast</span>
       </div>
     </section>
     <footer class="studio-footer"><span>Syncora</span><span>Watch rooms · Web, TV &amp; Android</span></footer>
@@ -248,6 +244,10 @@
         </div>
       </div>
       <div class="topbar-right">
+        <button id="room-voice-btn" class="btn-ghost voice-quick-btn" type="button" title="Join or leave live voice call">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+          <span id="room-voice-label">Voice</span>
+        </button>
         <button id="shield-toggle-btn" class="btn-shield active" type="button" title="Toggle Ad & Tracker Shield">
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span id="shield-label">Shield</span>
@@ -450,6 +450,7 @@
       <aside class="comms-pane">
         <nav class="tabs-bar">
           <button class="tab-btn active" data-tab="chat" type="button">Chat</button>
+          <button class="tab-btn" data-tab="voice" id="voice-tab-btn" type="button">Voice <span id="voice-tab-badge" class="tab-count hidden">0</span></button>
           <button class="tab-btn" data-tab="queue" id="queue-tab-btn" type="button">Queue</button>
           <button class="tab-btn" data-tab="library" id="lib-tab-btn" type="button">Library</button>
         </nav>
@@ -477,6 +478,45 @@
               <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
             </button>
             <button id="chat-send-btn" class="btn-solid btn-compact hidden" type="button">Send</button>
+          </div>
+        </div>
+
+        <!-- Live Voice Panel -->
+        <div id="tab-voice" class="panel-body hidden">
+          <div class="scroll-list">
+            <div id="voice-card" class="voice-card">
+              <div class="voice-card-top">
+                <div class="voice-title-wrap">
+                  <span class="voice-status-dot" aria-hidden="true"></span>
+                  <strong>Live Voice</strong>
+                </div>
+                <span id="voice-status-badge" class="meta-mono voice-status-text">Standby</span>
+              </div>
+              <canvas id="voice-level-meter" class="meter-canvas voice-meter-full" width="240" height="24" aria-hidden="true"></canvas>
+              <div class="voice-controls">
+                <button id="voice-join-btn" class="btn-solid btn-compact" type="button">Join voice</button>
+                <button id="voice-mute-btn" class="btn-outline btn-compact" type="button" disabled>Mute</button>
+                <button id="voice-deafen-btn" class="btn-outline btn-compact" type="button" disabled>Deafen</button>
+                <button id="voice-reconnect-btn" class="btn-ghost voice-reconnect-btn hidden" type="button">Reconnect audio</button>
+              </div>
+              <button id="voice-resume-audio-btn" class="btn-outline btn-compact hidden" type="button">Tap to enable speaker audio</button>
+              <div id="voice-error-box" class="error-box hidden" role="alert"></div>
+            </div>
+
+            <div class="section-head voice-peers-head">
+              <span class="meta-label">In room</span>
+            </div>
+            <div id="voice-peers-list" class="stack-sm"></div>
+
+            <div class="voice-turn-wrap">
+              <button id="voice-turn-toggle-btn" class="btn-ghost voice-turn-toggle" type="button">Advanced TURN relay (optional)</button>
+              <div id="voice-turn-panel" class="voice-turn-panel hidden">
+                <input id="voice-turn-urls-input" type="text" placeholder="turn:host:3478, turns:host:5349" autocomplete="off" />
+                <input id="voice-turn-user-input" type="text" placeholder="Username (optional)" autocomplete="off" />
+                <input id="voice-turn-cred-input" type="password" placeholder="Credential / password (optional)" autocomplete="off" />
+                <button id="voice-turn-save-btn" class="btn-outline btn-compact" type="button">Save relay</button>
+              </div>
+            </div>
           </div>
         </div>
 

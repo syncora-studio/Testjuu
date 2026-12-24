@@ -533,3 +533,140 @@ body,
     transition: none;
   }
 }
+
+/* Live WebRTC Voice controls */
+.voice-quick-btn.live {
+  color: var(--accent-emerald);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.12);
+}
+
+.voice-quick-btn.muted {
+  color: var(--accent-danger);
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.voice-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-primary);
+  font-size: 13.5px;
+}
+
+.voice-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.voice-card.live .voice-status-dot {
+  background: var(--accent-emerald);
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.65);
+}
+
+.voice-status-text {
+  color: var(--ink-secondary);
+  font-size: 11px;
+  text-align: right;
+}
+
+.voice-meter-full {
+  width: 100%;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid var(--glass-border);
+}
+
+.voice-peers-head {
+  margin-top: 12px;
+}
+
+.peer-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.peer-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.peer-state {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.peer-row.in-voice .peer-state {
+  color: var(--accent-emerald);
+}
+
+.peer-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  color: var(--ink-secondary);
+  background: var(--glass-panel-soft);
+  flex-shrink: 0;
+}
+
+.peer-badge.live {
+  color: var(--accent-emerald);
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.12);
+}
+
+.peer-badge.muted {
+  color: var(--accent-danger);
+  border-color: rgba(239, 68, 68, 0.42);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.voice-turn-wrap {
+  margin-top: 14px;
+  border-top: 1px solid var(--glass-border);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.voice-turn-toggle {
+  align-self: flex-start;
+  font-size: 11.5px;
+  padding: 6px 10px;
+}
+
+.voice-turn-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--glass-panel-soft);
+  border: 1px solid var(--glass-border);
+}
+
+.voice-turn-panel input {
+  width: 100%;
+  background: rgba(12, 14, 18, 0.72);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  color: var(--ink-primary);
+  padding: 8px 10px;
+  font-size: 12px;
+}
+

@@ -6,11 +6,31 @@ const MAX_ITEMS_PER_TAB = 40;
 const MIN_VIDEO_BYTES = 250 * 1024;
 const SESSION_KEY_PREFIX = "syncora_tab_";
 
-let persistTimer = null;
+const persistTimers = new Map();
+const tabLastNavKey = new Map();
+
+function navKeyOf(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    return `${u.origin}${u.pathname}`;
+  } catch {
+    return "";
+  }
+}
+
+function cancelPersistTab(tabId) {
+  const timer = persistTimers.get(tabId);
+  if (timer) {
+    clearTimeout(timer);
+    persistTimers.delete(tabId);
+  }
+}
+
 function schedulePersistTab(tabId) {
   if (!chrome.storage?.session || !Number.isInteger(tabId) || tabId < 0) return;
-  clearTimeout(persistTimer);
-  persistTimer = setTimeout(() => {
+  cancelPersistTab(tabId);
+  const timer = setTimeout(() => {
+    persistTimers.delete(tabId);
     const map = tabMedia.get(tabId);
     const key = `${SESSION_KEY_PREFIX}${tabId}`;
     if (!map || map.size === 0) {
@@ -19,6 +39,7 @@ function schedulePersistTab(tabId) {
       chrome.storage.session.set({ [key]: [...map.values()] }).catch(() => {});
     }
   }, 150);
+  persistTimers.set(tabId, timer);
 }
 
 async function restoreTabFromSession(tabId) {
@@ -218,15 +239,23 @@ chrome.webRequest.onHeadersReceived.addListener(
 );
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  cancelPersistTab(tabId);
+  tabLastNavKey.delete(tabId);
   tabMedia.delete(tabId);
   chrome.storage?.session?.remove(`${SESSION_KEY_PREFIX}${tabId}`).catch(() => {});
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  if (changeInfo.status === "loading") {
+  const targetUrl = changeInfo.url || tab?.url || "";
+  const nextNavKey = targetUrl ? navKeyOf(targetUrl) : "";
+  const prevNavKey = tabLastNavKey.get(tabId) || "";
+  const urlChanged = Boolean(changeInfo.url && nextNavKey && nextNavKey !== prevNavKey);
+
+  if (changeInfo.status === "loading" || urlChanged) {
+    cancelPersistTab(tabId);
     tabMedia.delete(tabId);
+    if (nextNavKey) tabLastNavKey.set(tabId, nextNavKey);
     chrome.storage?.session?.remove(`${SESSION_KEY_PREFIX}${tabId}`).catch(() => {});
-    const targetUrl = changeInfo.url || tab?.url || "";
     if (isMediaCandidate(targetUrl)) {
       upsertTabMedia(tabId, {
         url: targetUrl,
