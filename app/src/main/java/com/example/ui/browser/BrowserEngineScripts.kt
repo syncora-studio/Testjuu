@@ -13,7 +13,8 @@ data class DetectedStream(
     val height: Int = 0,
     val durationSec: Int = 0,
     val contentLengthBytes: Long = 0L,
-    val isEmbedPage: Boolean = false
+    val isEmbedPage: Boolean = false,
+    val variants: List<StreamVariant> = emptyList()
 )
 
 /** 1x1 transparent GIF returned for blocked tracking pixels so anti-adblock checks pass cleanly. */
@@ -291,8 +292,9 @@ const val ANTI_ADBLOCK_AND_REDIRECT_JS: String = """
  */
 const val DEEP_MEDIA_SNIFFER_JS: String = """
 (function(){
-  if(window.__syncoraSnifferV10)return;
-  window.__syncoraSnifferV10=true;
+  if(window.__syncoraSnifferV11)return;
+  window.__syncoraSnifferV11=true;
+  var __syncoraPaused=false;
 
   var found=Object.create(null);
   var extPart='(?:m3u8|m3u|mpd|mp4|webm|m4v|mov|mkv|flv|ogv)';
@@ -300,7 +302,7 @@ const val DEEP_MEDIA_SNIFFER_JS: String = """
   var phpMediaHintRe=/\/(?:get_video|video|stream|play|dl|file)\.php\?/i;
   var noiseRe=/(\/ads?\/|\/ad[-_]|preroll|vpaid|doubleclick|googlesyndication|storyboard|sprite|(?:^|[\/?&_=-])vast(?:[\/?&._=-]|$))/i;
   var nonMediaPathRe=/\.(?:vtt|srt|ass|jpg|jpeg|png|webp|svg|ico|css|js|woff|woff2|ttf|ts|m4s)$/i;
-  var embedRe=/(youtube\.com\/embed|youtube-nocookie\.com\/embed|player\.vimeo\.com|dailymotion\.com\/embed|player\.twitch\.tv|clips\.twitch\.tv|streamable\.com\/e|ok\.ru\/videoembed|archive\.org\/embed|dood\.|ds2play\.|filemoon\.|streamwish\.|strwish\.|wishembed\.|vidmoly\.|mixdrop\.|voe\.sx|streamtape\.|lulustream\.|vidsrc\.|2embed\.|superembed\.|autoembed\.|mp4upload\.|uqload\.|vidoza\.|upstream\.|sendvid\.|sibnet\.|myvi\.|rutube\.ru|vk\.com\/video_ext|fembed\.|streamsb\.|sbplay\.|vidhide\.|vidhidevip\.|filelions\.|d0000d\.|d0o0d\.|doodstream\.|luluvdo\.|emturbovid\.|streamhub\.|hgcloud\.|goodstream\.|vkvideo\.|myvidplay\.|vidtube\.|strcloud\.|alions\.|vembed\.|sfastwish\.|cdnwish\.|mivalyo\.|cybervynx\.|\/embed[-\/])/i;
+  var embedRe=/(?:youtube\.com\/embed|youtube-nocookie\.com\/embed|vkvideo\.(?:ru|com)\/(?:video|clip)-?\d+_\d+|vkvideo\.(?:ru|com)\/(?:video|clip|playlist)\/|vk\.(?:com|ru)\/(?:video_ext\.php|(?:video|clip)-?\d+_\d+|video\/|clip\/|playlist\/-?\d+_\d+)|vk\.(?:com|ru)\/[^#]*[?&]z=(?:video|clip)-?\d+_\d+|ok\.ru\/(?:video|videoembed|live)\/\d+|odnoklassniki\.ru\/video\/\d+|(?:my|video)\.mail\.ru\/[^#]*\/(?:video|videoembed)(?:\/|$)|rutube\.ru\/(?:video|play\/embed|shorts)\/|sibnet\.ru\/(?:shell\.php|video\d+)|myvi\.(?:ru|top|tv)\/(?:watch|embed|video)\/|player\.vimeo\.com|vimeo\.com\/(?:video\/)?\d{6,}|vimeo\.com\/(?:channels\/[^/?#]+\/\d+|showcase\/\d+|groups\/[^/?#]+\/videos\/\d+)|dailymotion\.com\/(?:embed\/)?video\/|dai\.ly\/[a-z0-9]{5,}|streamable\.com\/(?:e\/)?(?!login|signup|signin|pricing|about|privacy|terms|contact|support|blog|careers|features|enterprise|help|status|settings|dashboard|account|profile|explore|home|search|cookies|dmca|tos|upgrade|videos|discover)[a-z0-9]{4,16}(?:[?#/]|$)|player\.twitch\.tv|clips\.twitch\.tv\/[a-z0-9_-]+|twitch\.tv\/(?:videos\/\d+|[^/?#]+\/clip\/)|kick\.com\/(?:videos?\/|[^/?#]+\/clips\/)|archive\.org\/(?:embed|details)\/|rumble\.com\/(?:embed\/)?v[a-z0-9]{4,}|bitchute\.com\/(?:video|embed)\/|player\.bilibili\.com|bilibili\.com\/video\/(?:bv|av)[a-z0-9]+|b23\.tv\/[a-z0-9]{4,}|embed\.nicovideo\.jp|nicovideo\.jp\/watch\/(?:sm|nm|so)\d+|nico\.ms\/(?:sm|nm|so)\d+|odysee\.com\/(?:@[^/?#]+\/[^/?#]+|\$\/embed\/)|loom\.com\/(?:share|embed)\/|coub\.com\/(?:view|embed)\/|wistia\.(?:com|net)\/(?:medias|embed)\/|drive\.google\.com\/file\/d\/|fb\.watch\/[a-z0-9_-]+|facebook\.com\/(?:reel\/\d+|[^/?#]+\/videos\/\d+|videos\/\d+|share\/v\/|watch\/?\?[^#]*v=\d+)|tiktok\.com\/(?:@[^/?#]+\/)?video\/\d+|v[mt]\.tiktok\.com\/[a-z0-9]+|instagram\.com\/(?:reel|reels|tv|p)\/|pixeldrain\.com\/[ul]\/|gofile\.io\/d\/|krakenfiles\.com\/view\/|dood\.|ds2play\.|filemoon\.|streamwish\.|strwish\.|wishembed\.|sfastwish\.|cdnwish\.|awish\.|dwish\.|mwish\.|hlswish\.|playerwish\.|flashwish\.|vidmoly\.|mixdrop\.|voe\.sx|streamtape\.|lulustream\.|luluvdo\.|vidsrc\.|2embed\.|embasic\.|superembed\.|autoembed\.|mp4upload\.|uqload\.|vidoza\.|upstream\.|sendvid\.|fembed\.|streamsb\.|sbplay\.|vidhide\.|vidhidevip\.|filelions\.|alions\.|d0000d\.|d0o0d\.|doodstream\.|emturbovid\.|streamhub\.|hgcloud\.|goodstream\.|myvidplay\.|vidtube\.|strcloud\.|vembed\.|mivalyo\.|cybervynx\.|vidguard\.|videa\.hu|streamlare\.|vcdnlare\.|earnvids\.|rpmvid\.|listeamed\.|turbovidhls\.|abyss\.to|yourupload\.|okstream\.|drop\.download|hydrax\.|vidspeed\.|embedrise\.|streamruby\.|rubyvid\.|vidara\.|smoothpre\.|callistanise\.|minochinos\.|bunkr\.|\/embed[-\/])/i;
   var payloadUrlRe=/(?:https?:(?:\\\/|\\u002f|\/){2}(?:\\\/|\\u002f|\\u0026|[^"'\s<>\\])+|\/\/[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?:\\\/|\\u002f|\/)(?:\\\/|\\u002f|\\u0026|[^"'\s<>\\])+|\/[A-Za-z0-9_.\-\/]*(?:get_video|video|stream|play|dl|file)\.php\?(?:\\u0026|[^"'\s<>\\])+)/ig;
 
   // Safe text-only Dean Edwards p,a,c,k,e,d unpacker (zero eval!) used by anime embeds
@@ -659,6 +661,23 @@ const val DEEP_MEDIA_SNIFFER_JS: String = """
     };
   }catch(e){}
 
+  // 4b) Lightweight MediaSource / blob hint: notifies native to stay alert for HLS/DASH manifests
+  try{
+    if(window.URL&&typeof window.URL.createObjectURL==='function'){
+      var origCreateObjUrl=window.URL.createObjectURL;
+      var mseNotified=false;
+      window.URL.createObjectURL=function(obj){
+        try{
+          if(!mseNotified&&obj&&typeof MediaSource!=='undefined'&&obj instanceof MediaSource){
+            mseNotified=true;
+            setTimeout(function(){if(!__syncoraPaused)scan();},400);
+          }
+        }catch(e){}
+        return origCreateObjUrl.apply(this,arguments);
+      };
+    }
+  }catch(e){}
+
   function scanDoc(doc,depth){
     if(!doc||!doc.querySelectorAll||depth>2)return;
     var base=doc.baseURI||location.href;
@@ -878,17 +897,37 @@ const val DEEP_MEDIA_SNIFFER_JS: String = """
     scan();
   },true);
 
+  window.__syncoraSetPaused=function(p){__syncoraPaused=!!p;};
+
   function boot(){
-    scan();
+    if(!__syncoraPaused)scan();
     var timer=0;
-    var mo=new MutationObserver(function(){
-      if(timer)return;
-      timer=setTimeout(function(){timer=0;scan();},500);
+    var mutScans=0;
+    var mo=new MutationObserver(function(muts){
+      if(__syncoraPaused||mutScans>=6||timer)return;
+      var hasMediaNode=false;
+      for(var i=0;i<muts.length;i++){
+        var added=muts[i].addedNodes;
+        for(var j=0;j<added.length;j++){
+          var n=added[j];
+          if(n&&n.nodeType===1){
+            var tn=(n.tagName||'').toUpperCase();
+            if(tn==='VIDEO'||tn==='SOURCE'||tn==='IFRAME'||(n.querySelector&&n.querySelector('video,iframe'))){
+              hasMediaNode=true;break;
+            }
+          }
+        }
+        if(hasMediaNode)break;
+      }
+      if(!hasMediaNode)return;
+      timer=setTimeout(function(){
+        timer=0;
+        if(!__syncoraPaused){mutScans++;scan();}
+      },1600);
     });
     if(document.body)mo.observe(document.body,{childList:true,subtree:true});
-    setTimeout(scan,700);
-    setTimeout(scan,2000);
-    setTimeout(scan,4500);
+    setTimeout(function(){if(!__syncoraPaused)scan();},1400);
+    setTimeout(function(){if(!__syncoraPaused)scan();},4200);
   }
   if(document.readyState==='loading'){
     document.addEventListener('DOMContentLoaded',boot);

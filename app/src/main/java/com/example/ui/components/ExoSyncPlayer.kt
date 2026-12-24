@@ -47,8 +47,7 @@ private const val STREAM_USER_AGENT =
 
 private val fallbackMimeChain = listOf(
     MimeTypes.APPLICATION_M3U8,
-    MimeTypes.APPLICATION_MPD,
-    MimeTypes.APPLICATION_SS
+    MimeTypes.APPLICATION_MPD
 )
 
 private fun mimeHintForUrl(url: String): String? {
@@ -82,7 +81,7 @@ private fun buildMediaItem(url: String, mimeOverride: String?): MediaItem {
 /**
  * Synchronized native stream player backed by Media3 ExoPlayer with OkHttp header
  * forwarding (User-Agent, WebView Cookies, Referer, Origin), automatic manifest
- * fallback (HLS -> DASH -> SmoothStreaming), and detailed diagnostic error logging.
+ * fallback (HLS -> DASH), and detailed diagnostic error logging.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -272,7 +271,7 @@ fun ExoSyncPlayer(
                         "Stream container or HLS/DASH manifest is invalid."
                     PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
                     PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ->
-                        "Unsupported stream format. Supported: HLS, DASH, Smooth, MP4, MKV, WebM, MOV, FLV, AVI, Audio."
+                        "Unsupported stream format. Supported: HLS, DASH, MP4, WebM, MKV, MOV, FLV, Audio."
                     else -> error.localizedMessage ?: "Unable to stream this media link."
                 }
                 val isEmbedPage = MediaUrlParser.isKnownVideoEmbedUrl(url)

@@ -58,6 +58,8 @@ import androidx.webkit.WebViewFeature
 import com.example.R
 import com.example.data.MediaSourceType
 import com.example.data.MediaUrlParser
+import com.example.ui.components.liquidGlass
+import com.example.ui.components.tvFocusHalo
 import com.example.ui.theme.DriftAmber
 import com.example.ui.theme.MonoMicroLabel
 import kotlinx.coroutines.launch
@@ -147,14 +149,11 @@ fun EmbedExtractorOverlay(
             .padding(14.dp),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, DriftAmber.copy(alpha = 0.55f)),
-            tonalElevation = 10.dp,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(420.dp)
+                .liquidGlass(RoundedCornerShape(24.dp), elevated = true)
                 .testTag("embed_extractor_overlay")
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -183,7 +182,9 @@ fun EmbedExtractorOverlay(
                     }
                     IconButton(
                         onClick = onOpenLog,
-                        modifier = Modifier.testTag("embed_extractor_log_button")
+                        modifier = Modifier
+                            .tvFocusHalo(androidx.compose.foundation.shape.CircleShape)
+                            .testTag("embed_extractor_log_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.BugReport,
@@ -196,7 +197,9 @@ fun EmbedExtractorOverlay(
                             extractorWebView?.reload()
                             statusText = "Retrying $embedHost…"
                         },
-                        modifier = Modifier.testTag("embed_extractor_reload_button")
+                        modifier = Modifier
+                            .tvFocusHalo(androidx.compose.foundation.shape.CircleShape)
+                            .testTag("embed_extractor_reload_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Refresh,
@@ -206,7 +209,9 @@ fun EmbedExtractorOverlay(
                     }
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.testTag("embed_extractor_close_button")
+                        modifier = Modifier
+                            .tvFocusHalo(androidx.compose.foundation.shape.CircleShape)
+                            .testTag("embed_extractor_close_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Close,

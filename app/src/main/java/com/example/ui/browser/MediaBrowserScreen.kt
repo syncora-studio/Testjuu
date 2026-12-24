@@ -118,10 +118,12 @@ import com.example.auth.findActivity
 import com.example.data.MediaSourceType
 import com.example.data.MediaUrlParser
 import com.example.data.ParsedMedia
+import com.example.ui.components.liquidGlass
 import com.example.ui.components.tvFocusHalo
 import com.example.ui.theme.DiscordGreen
 import com.example.ui.theme.DriftAmber
-import com.example.ui.theme.MonoMicroLabel
+import com.example.ui.theme.GlassDarkSurface
+import androidx.compose.runtime.derivedStateOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -164,8 +166,8 @@ fun MediaBrowserScreen(
     var showStreamsSheet by remember { mutableStateOf(false) }
     var showLogSheet by remember { mutableStateOf(false) }
     var extractingEmbed by remember { mutableStateOf<DetectedStream?>(null) }
-    var streamFilter by remember { mutableStateOf("ALL") }
-    var copiedStreamUrl by remember { mutableStateOf<String?>(null) }
+    var streamFilter by remember { mutableStateOf(ExplorerFilter.ALL) }
+    val userHiddenUrls = remember { mutableStateListOf<String>() }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     val diagEntries by BrowserDiagnosticLog.entries.collectAsStateWithLifecycle()
 
@@ -253,12 +255,6 @@ fun MediaBrowserScreen(
             blockedRedirectBanner = null
         }
     }
-    LaunchedEffect(copiedStreamUrl) {
-        if (copiedStreamUrl != null) {
-            delay(1800L)
-            copiedStreamUrl = null
-        }
-    }
     LaunchedEffect(currentUrl) {
         currentUrlRef.set(currentUrl)
         BrowserDiagnosticLog.lastPageUrl = currentUrl
@@ -296,8 +292,9 @@ fun MediaBrowserScreen(
         width: Int,
         height: Int,
         durationSec: Int,
-        contentLengthBytes: Long
-    ) -> Unit = { rawUrl, title, sourceTag, posterUrl, width, height, durationSec, contentLengthBytes ->
+        contentLengthBytes: Long,
+        variants: List<StreamVariant>
+    ) -> Unit = { rawUrl, title, sourceTag, posterUrl, width, height, durationSec, contentLengthBytes, variants ->
         val cleanUrl = rawUrl.trim()
         val isProbeConfirmed = sourceTag in setOf("DEEP", "HLS", "DASH", "WEBM") && contentLengthBytes > 0L
         if (!cleanUrl.startsWith("http", ignoreCase = true)) {
@@ -390,7 +387,8 @@ fun MediaBrowserScreen(
                             height = height.coerceAtLeast(0),
                             durationSec = durationSec.coerceAtLeast(0),
                             contentLengthBytes = contentLengthBytes.coerceAtLeast(0L),
-                            isEmbedPage = isEmbedPage
+                            isEmbedPage = isEmbedPage,
+                            variants = variants
                         )
                     )
                     BrowserDiagnosticLog.record(
@@ -398,13 +396,16 @@ fun MediaBrowserScreen(
                         if (isEmbedPage) DiagLevel.WARN else DiagLevel.OK,
                         "Added [$sourceTag/$quality] score=$newScore${if (isEmbedPage) " (EMBED HTML)" else ""}",
                         url = parsed.normalizedUrl,
-                        detail = "type=${parsed.type} host=$host bytes=$contentLengthBytes res=${width}x${height} dur=${durationSec}s"
+                        detail = "type=${parsed.type} host=$host bytes=$contentLengthBytes res=${width}x${height} dur=${durationSec}s vars=${variants.size}"
                     )
                 } else {
                     val prev = detectedStreams[existingIdx]
                     val mergedTitle = if (prev.media.suggestedTitle.isBlank() || prev.media.suggestedTitle == prev.host) {
                         parsed.suggestedTitle
                     } else prev.media.suggestedTitle
+                    val mergedVariants = (prev.variants + variants)
+                        .distinctBy { it.url + "|" + it.label }
+                        .take(8)
                     detectedStreams[existingIdx] = prev.copy(
                         media = prev.media.copy(
                             suggestedTitle = mergedTitle,
@@ -418,13 +419,14 @@ fun MediaBrowserScreen(
                         height = maxOf(prev.height, height),
                         durationSec = maxOf(prev.durationSec, durationSec),
                         contentLengthBytes = maxOf(prev.contentLengthBytes, contentLengthBytes),
-                        isEmbedPage = if (isProbeConfirmed || !isEmbedPage) false else prev.isEmbedPage
+                        isEmbedPage = if (isProbeConfirmed || !isEmbedPage) false else prev.isEmbedPage,
+                        variants = mergedVariants
                     )
                 }
                 detectedStreams.sortWith(
                     compareBy<DetectedStream> { it.isEmbedPage }.thenByDescending { it.score }
                 )
-                if (detectedStreams.size > 24) {
+                if (detectedStreams.size > 32) {
                     detectedStreams.removeAt(detectedStreams.lastIndex)
                 }
             }
@@ -432,7 +434,7 @@ fun MediaBrowserScreen(
     }
 
     val addDetectedStream: (String, String, String) -> Unit = { rawUrl, title, sourceTag ->
-        upsertDetectedStream(rawUrl, title, sourceTag, "", 0, 0, 0, 0L)
+        upsertDetectedStream(rawUrl, title, sourceTag, "", 0, 0, 0, 0L, emptyList())
     }
 
     val addSniffedStream: (SniffedMediaResult, String) -> Unit = { sniffed, title ->
@@ -445,7 +447,17 @@ fun MediaBrowserScreen(
             sniffed.qualityHint == "WEBM" -> "WEBM"
             else -> "DEEP"
         }
-        upsertDetectedStream(sniffed.url, safeTitle, tag, "", 0, 0, 0, sniffed.contentLengthBytes)
+        upsertDetectedStream(
+            sniffed.url,
+            safeTitle,
+            tag,
+            "",
+            sniffed.width,
+            sniffed.height,
+            sniffed.durationSec,
+            sniffed.contentLengthBytes,
+            sniffed.variants
+        )
     }
 
     val ingestExplorerObject: (JSONObject) -> Unit = { obj ->
@@ -459,7 +471,8 @@ fun MediaBrowserScreen(
                 obj.optInt("width", 0),
                 obj.optInt("height", 0),
                 obj.optInt("duration", 0),
-                0L
+                0L,
+                emptyList()
             )
         }
     }
@@ -472,7 +485,8 @@ fun MediaBrowserScreen(
         if (isDifferentPage) {
             lastPageKeyRef.set(pageKey)
             detectedStreams.clear()
-            streamFilter = "ALL"
+            userHiddenUrls.clear()
+            streamFilter = ExplorerFilter.ALL
             StreamProbe.resetPage()
         }
         val direct = MediaUrlParser.detectSupportedPageMedia(url, title)
@@ -568,12 +582,14 @@ fun MediaBrowserScreen(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    webViewRef?.evaluateJavascript("if(typeof window.__syncoraSetPaused==='function')window.__syncoraSetPaused(true);", null)
                     webViewRef?.onPause()
                     webViewRef?.pauseTimers()
                 }
                 Lifecycle.Event.ON_RESUME -> {
                     webViewRef?.resumeTimers()
                     webViewRef?.onResume()
+                    webViewRef?.evaluateJavascript("if(typeof window.__syncoraSetPaused==='function')window.__syncoraSetPaused(false);", null)
                 }
                 else -> Unit
             }
@@ -594,218 +610,59 @@ fun MediaBrowserScreen(
     }
 
     val totalBlocked = blockedAdsCount + blockedRedirectsCount
-    val bestStream = detectedStreams.firstOrNull()
+    val explorerSnapshot by remember {
+        derivedStateOf {
+            VideoExplorerRanker.buildGroups(
+                streams = detectedStreams.toList(),
+                hiddenUrls = userHiddenUrls.toSet()
+            )
+        }
+    }
+    val bestGroup = explorerSnapshot.mainVideos.firstOrNull()
+    val hasDiagError = diagEntries.any { it.level == DiagLevel.ERROR }
+
+    val launchWatchAndPauseSniffer: (String, String, String) -> Unit = { title, url, poster ->
+        webViewRef?.evaluateJavascript("if(typeof window.__syncoraSetPaused==='function')window.__syncoraSetPaused(true);", null)
+        webViewRef?.onPause()
+        onWatchWithFriends(title, url, poster)
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isCompactBrowser = maxWidth < 680.dp
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Adaptive address bar: full-width URL pill on phones, single-row toolbar on tablets
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 5.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            if (showStartPage) return@IconButton
-                            if (webViewRef?.canGoBack() == true) {
-                                webViewRef?.goBack()
-                            } else {
-                                showStartPage = true
-                                addressText = ""
-                            }
-                        },
-                        enabled = !showStartPage,
-                        modifier = Modifier
-                            .tvFocusHalo(CircleShape)
-                            .testTag("browser_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = stringResource(R.string.browser_cd_back),
-                            modifier = Modifier.size(20.dp)
-                        )
+            BrowserAddressBar(
+                isCompact = isCompactBrowser,
+                showStartPage = showStartPage,
+                currentUrl = currentUrl,
+                addressText = addressText,
+                isLoading = isLoading,
+                adShieldEnabled = adShieldEnabled,
+                totalBlocked = totalBlocked,
+                mainStreamCount = explorerSnapshot.mainVideos.size,
+                onAddressChange = { addressText = it },
+                onGo = { navigateTo(addressText) },
+                onBack = {
+                    if (showStartPage) return@BrowserAddressBar
+                    if (webViewRef?.canGoBack() == true) {
+                        webViewRef?.goBack()
+                    } else {
+                        showStartPage = true
+                        addressText = ""
                     }
-
-                    if (!isCompactBrowser) {
-                        IconButton(
-                            onClick = { navigateTo(SYNCORA_HOME_URI) },
-                            modifier = Modifier
-                                .tvFocusHalo(CircleShape)
-                                .testTag("browser_home_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Home,
-                                contentDescription = "Home",
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                },
+                onHome = { navigateTo(SYNCORA_HOME_URI) },
+                onReloadOrStop = {
+                    if (!showStartPage) {
+                        if (isLoading) webViewRef?.stopLoading() else webViewRef?.reload()
                     }
-
-                    OutlinedTextField(
-                        value = addressText,
-                        onValueChange = { addressText = it.take(1000) },
-                        placeholder = {
-                            Text(
-                                text = "Search or enter URL",
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        leadingIcon = if (!showStartPage && currentUrl.startsWith("https://")) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Outlined.Lock,
-                                    contentDescription = null,
-                                    tint = DiscordGreen,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        } else null,
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            color = MaterialTheme.colorScheme.onSurface
-                        ),
-                        shape = CircleShape,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Go
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onGo = { navigateTo(addressText) }
-                        ),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("browser_url_input")
-                    )
-
-                    if (!isCompactBrowser) {
-                        // Wide screens keep Shield + Explorer + Log right in the top bar
-                        Surface(
-                            color = if (adShieldEnabled) DiscordGreen.copy(alpha = 0.14f)
-                            else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = CircleShape,
-                            border = BorderStroke(
-                                1.dp,
-                                if (adShieldEnabled) DiscordGreen.copy(alpha = 0.5f)
-                                else MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(CircleShape)
-                                .clickable { onToggleAdShield(!adShieldEnabled) }
-                                .testTag("browser_shield_toggle")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Shield,
-                                    contentDescription = if (adShieldEnabled) "Shield on" else "Shield off",
-                                    tint = if (adShieldEnabled) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                if (totalBlocked > 0) {
-                                    Text(
-                                        text = if (totalBlocked > 99) "99+" else "$totalBlocked",
-                                        style = MonoMicroLabel,
-                                        color = if (adShieldEnabled) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-
-                        Surface(
-                            color = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                            else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = CircleShape,
-                            border = BorderStroke(
-                                1.dp,
-                                if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                                else MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(CircleShape)
-                                .clickable {
-                                    if (!showStartPage) triggerForceScan()
-                                    showStreamsSheet = true
-                                }
-                                .testTag("browser_scan_button")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.VideoLibrary,
-                                    contentDescription = "Video explorer",
-                                    tint = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "${detectedStreams.size}",
-                                    style = MonoMicroLabel,
-                                    color = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        IconButton(
-                            onClick = { showLogSheet = true },
-                            modifier = Modifier
-                                .tvFocusHalo(CircleShape)
-                                .testTag("browser_log_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.BugReport,
-                                contentDescription = stringResource(R.string.browser_log_title),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = {
-                            if (!showStartPage) {
-                                if (isLoading) webViewRef?.stopLoading() else webViewRef?.reload()
-                            }
-                        },
-                        enabled = !showStartPage,
-                        modifier = Modifier
-                            .tvFocusHalo(CircleShape)
-                            .testTag("browser_reload_button")
-                    ) {
-                        Icon(
-                            imageVector = if (isLoading) Icons.Outlined.Close else Icons.Outlined.Refresh,
-                            contentDescription = stringResource(R.string.browser_cd_reload),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                },
+                onToggleShield = { onToggleAdShield(!adShieldEnabled) },
+                onOpenExplorer = {
+                    if (!showStartPage && !showStreamsSheet) triggerForceScan()
+                    showStreamsSheet = !showStreamsSheet
                 }
-            }
+            )
 
             if (!showStartPage && isLoading && loadProgress in 1..99) {
                 LinearProgressIndicator(
@@ -1246,7 +1103,7 @@ fun MediaBrowserScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "Open $blockedHost?",
+                                    text = stringResource(R.string.browser_redirect_prompt, blockedHost),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
@@ -1262,7 +1119,7 @@ fun MediaBrowserScreen(
                                     },
                                     modifier = Modifier.testTag("redirect_block_button")
                                 ) {
-                                    Text("Block")
+                                    Text(stringResource(R.string.browser_redirect_block))
                                 }
                                 TextButton(
                                     onClick = {
@@ -1275,601 +1132,125 @@ fun MediaBrowserScreen(
                                     },
                                     modifier = Modifier.testTag("redirect_open_button")
                                 ) {
-                                    Text("Open")
+                                    Text(stringResource(R.string.browser_redirect_open))
                                 }
                             }
                         }
                     }
                 }
 
-                // Floating BrowserHere-style detected video pill + stream count
+                // Floating Smoked-Gray Glass pill announcing the top-ranked main video
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = !showStartPage && bestStream != null && fullscreenView == null,
+                    visible = !showStartPage && bestGroup != null && !showStreamsSheet && fullscreenView == null,
                     enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
                     exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 12.dp, vertical = 14.dp)
                 ) {
-                    if (bestStream != null) {
-                        val posterUrl = if (bestStream.media.type == MediaSourceType.YOUTUBE && bestStream.media.youtubeId.isNotBlank()) {
-                            MediaUrlParser.youtubeThumbnailUrl(bestStream.media.youtubeId).orEmpty()
-                        } else ""
-
-                        Surface(
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                            shape = RoundedCornerShape(22.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)),
-                            tonalElevation = 8.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("browser_detected_banner")
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                // Expand full detected list (like BrowserHere/1DM sniffer)
-                                Surface(
-                                    color = DiscordGreen.copy(alpha = 0.14f),
-                                    shape = CircleShape,
-                                    border = BorderStroke(1.dp, DiscordGreen.copy(alpha = 0.45f)),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clip(CircleShape)
-                                        .clickable { showStreamsSheet = true }
-                                        .testTag("browser_streams_list_button")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.VideoLibrary,
-                                            contentDescription = "Detected videos",
-                                            tint = DiscordGreen,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = "${detectedStreams.size}",
-                                            style = MonoMicroLabel,
-                                            color = DiscordGreen
-                                        )
-                                    }
-                                }
-
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable { showStreamsSheet = true },
-                                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = if (bestStream.isEmbedPage) "EMBED" else bestStream.quality,
-                                            style = MonoMicroLabel,
-                                            color = if (bestStream.isEmbedPage) DriftAmber else DiscordGreen
-                                        )
-                                        Text(
-                                            text = bestStream.host.ifBlank { bestStream.sourceTag },
-                                            style = MonoMicroLabel,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Text(
-                                        text = bestStream.media.suggestedTitle,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                Button(
-                                    onClick = {
-                                        if (bestStream.isEmbedPage) {
-                                            BrowserDiagnosticLog.record(
-                                                DiagCategory.DETECT,
-                                                DiagLevel.INFO,
-                                                "Opening embed extractor (banner) [${bestStream.host}]",
-                                                url = bestStream.media.normalizedUrl,
-                                                detail = "ref=${BrowserDiagnosticLog.getReferer(bestStream.media.normalizedUrl) ?: currentUrl}"
-                                            )
-                                            extractingEmbed = bestStream
-                                        } else {
-                                            BrowserDiagnosticLog.record(
-                                                DiagCategory.PLAY,
-                                                DiagLevel.INFO,
-                                                "User tapped Watch (banner) [${bestStream.sourceTag}/${bestStream.quality}]",
-                                                url = bestStream.media.normalizedUrl,
-                                                detail = "type=${bestStream.media.type} embed=${bestStream.isEmbedPage} ref=${BrowserDiagnosticLog.getReferer(bestStream.media.normalizedUrl) ?: "-"}"
-                                            )
-                                            onWatchWithFriends(
-                                                bestStream.media.suggestedTitle.take(80),
-                                                bestStream.media.normalizedUrl,
-                                                posterUrl
-                                            )
-                                        }
-                                    },
-                                    enabled = !busy,
-                                    shape = CircleShape,
-                                    colors = if (bestStream.isEmbedPage) {
-                                        ButtonDefaults.buttonColors(
-                                            containerColor = DriftAmber,
-                                            contentColor = Color.Black
-                                        )
-                                    } else {
-                                        ButtonDefaults.buttonColors(
-                                            containerColor = MaterialTheme.colorScheme.onBackground,
-                                            contentColor = MaterialTheme.colorScheme.background
-                                        )
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .testTag("browser_watch_with_friends_button")
-                                ) {
-                                    if (busy) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            color = MaterialTheme.colorScheme.background,
-                                            strokeWidth = 2.dp
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Outlined.PlayArrow,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = if (bestStream.isEmbedPage) {
-                                                stringResource(R.string.browser_extract_stream)
-                                            } else {
-                                                stringResource(R.string.browser_watch_with_friends)
-                                            },
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1
-                                        )
-                                    }
+                    if (bestGroup != null) {
+                        DetectedVideoFloatingPill(
+                            bestGroup = bestGroup,
+                            totalMainCount = explorerSnapshot.mainVideos.size,
+                            busy = busy,
+                            onOpenExplorer = {
+                                if (!showStartPage) triggerForceScan()
+                                showStreamsSheet = true
+                            },
+                            onPrimaryAction = { title, url, poster ->
+                                val best = bestGroup.primary
+                                if (best.isEmbedPage) {
+                                    extractingEmbed = best
+                                } else {
+                                    launchWatchAndPauseSniffer(title, url, poster)
                                 }
                             }
-                        }
+                        )
+                    }
+                }
+
+                // Wide / Foldable / Tablet / TV: Docked glass Video Explorer side panel (keeps webpage visible!)
+                if (!isCompactBrowser && showStreamsSheet && fullscreenView == null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(10.dp)
+                            .width(348.dp)
+                            .liquidGlass(RoundedCornerShape(22.dp), elevated = true)
+                            .padding(top = 8.dp)
+                    ) {
+                        VideoExplorerPanel(
+                            snapshot = explorerSnapshot,
+                            selectedFilter = streamFilter,
+                            adShieldEnabled = adShieldEnabled,
+                            diagCount = diagEntries.size,
+                            hasDiagError = hasDiagError,
+                            showCloseButton = true,
+                            onSelectFilter = { streamFilter = it },
+                            onRescan = { if (!showStartPage) triggerForceScan() },
+                            onToggleAdShield = { onToggleAdShield(!adShieldEnabled) },
+                            onOpenLog = { showLogSheet = true },
+                            onWatchStream = { title, url, poster, _ ->
+                                showStreamsSheet = false
+                                launchWatchAndPauseSniffer(title, url, poster)
+                            },
+                            onExtractEmbed = { stream ->
+                                showStreamsSheet = false
+                                extractingEmbed = stream
+                            },
+                            onHideUrl = { url -> if (url !in userHiddenUrls) userHiddenUrls.add(url) },
+                            onUnhideUrl = { url -> userHiddenUrls.remove(url) },
+                            onClose = { showStreamsSheet = false }
+                        )
                     }
                 }
             }
 
-            // Sleek bottom browser toolbar for compact phones (Home / Shield / Explorer / Log)
+            // Balanced 3-button thumb-zone bottom bar on compact phones (Home / Shield / Explorer)
             if (isCompactBrowser && fullscreenView == null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(
-                            onClick = { navigateTo(SYNCORA_HOME_URI) },
-                            modifier = Modifier
-                                .tvFocusHalo(CircleShape)
-                                .testTag("browser_home_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Home,
-                                contentDescription = "Home",
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-
-                        Surface(
-                            color = if (adShieldEnabled) DiscordGreen.copy(alpha = 0.14f)
-                            else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = CircleShape,
-                            border = BorderStroke(
-                                1.dp,
-                                if (adShieldEnabled) DiscordGreen.copy(alpha = 0.5f)
-                                else MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(CircleShape)
-                                .clickable { onToggleAdShield(!adShieldEnabled) }
-                                .testTag("browser_shield_toggle")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Shield,
-                                    contentDescription = if (adShieldEnabled) "Shield on" else "Shield off",
-                                    tint = if (adShieldEnabled) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = if (totalBlocked > 99) "99+" else "$totalBlocked",
-                                    style = MonoMicroLabel,
-                                    color = if (adShieldEnabled) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        Surface(
-                            color = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                            else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = CircleShape,
-                            border = BorderStroke(
-                                1.dp,
-                                if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                                else MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(CircleShape)
-                                .clickable {
-                                    if (!showStartPage) triggerForceScan()
-                                    showStreamsSheet = true
-                                }
-                                .testTag("browser_scan_button")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.VideoLibrary,
-                                    contentDescription = "Video explorer",
-                                    tint = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "${detectedStreams.size}",
-                                    style = MonoMicroLabel,
-                                    color = if (detectedStreams.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        IconButton(
-                            onClick = { showLogSheet = true },
-                            modifier = Modifier
-                                .tvFocusHalo(CircleShape)
-                                .testTag("browser_log_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.BugReport,
-                                contentDescription = stringResource(R.string.browser_log_title),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                BrowserCompactBottomBar(
+                    adShieldEnabled = adShieldEnabled,
+                    totalBlocked = totalBlocked,
+                    mainStreamCount = explorerSnapshot.mainVideos.size,
+                    onHome = { navigateTo(SYNCORA_HOME_URI) },
+                    onToggleShield = { onToggleAdShield(!adShieldEnabled) },
+                    onOpenExplorer = {
+                        if (!showStartPage) triggerForceScan()
+                        showStreamsSheet = true
                     }
-                }
+                )
             }
         }
 
-        // Detected Streams Picker Sheet (Video Explorer style)
-        if (showStreamsSheet) {
-            val hlsCount = detectedStreams.count { it.media.type == MediaSourceType.HLS || it.quality == "HLS" || it.quality == "MASTER" }
-            val embedCount = detectedStreams.count { it.sourceTag == "EMBED" || it.media.type == MediaSourceType.YOUTUBE }
-            val videoCount = detectedStreams.count { it.media.type == MediaSourceType.DIRECT && it.sourceTag != "EMBED" }
-            val filteredStreams = when (streamFilter) {
-                "HLS" -> detectedStreams.filter { it.media.type == MediaSourceType.HLS || it.quality == "HLS" || it.quality == "MASTER" }
-                "VIDEO" -> detectedStreams.filter { it.media.type == MediaSourceType.DIRECT && it.sourceTag != "EMBED" }
-                "EMBED" -> detectedStreams.filter { it.sourceTag == "EMBED" || it.media.type == MediaSourceType.YOUTUBE }
-                else -> detectedStreams.toList()
-            }
-
+        // Compact phone: Smoked-Gray Glass ModalBottomSheet Video Explorer
+        if (isCompactBrowser && showStreamsSheet) {
             ModalBottomSheet(
                 onDismissRequest = { showStreamsSheet = false },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = GlassDarkSurface.copy(alpha = 0.94f)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp)
-                        .padding(bottom = 26.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Video explorer (${detectedStreams.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(
-                                onClick = { showLogSheet = true },
-                                modifier = Modifier.testTag("browser_open_log_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.BugReport,
-                                    contentDescription = null,
-                                    tint = if (diagEntries.any { it.level == DiagLevel.ERROR }) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("${stringResource(R.string.browser_log_open)} (${diagEntries.size})")
-                            }
-                            TextButton(
-                                onClick = { if (!showStartPage) triggerForceScan() },
-                                modifier = Modifier.testTag("browser_rescan_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Refresh,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Rescan")
-                            }
-                        }
-                    }
-
-                    if (detectedStreams.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            FilterChip(
-                                selected = streamFilter == "ALL",
-                                onClick = { streamFilter = "ALL" },
-                                label = { Text("All (${detectedStreams.size})", maxLines = 1) },
-                                modifier = Modifier.testTag("explorer_filter_all")
-                            )
-                            if (videoCount > 0) {
-                                FilterChip(
-                                    selected = streamFilter == "VIDEO",
-                                    onClick = { streamFilter = "VIDEO" },
-                                    label = { Text("MP4 ($videoCount)", maxLines = 1) },
-                                    modifier = Modifier.testTag("explorer_filter_video")
-                                )
-                            }
-                            if (hlsCount > 0) {
-                                FilterChip(
-                                    selected = streamFilter == "HLS",
-                                    onClick = { streamFilter = "HLS" },
-                                    label = { Text("HLS ($hlsCount)", maxLines = 1) },
-                                    modifier = Modifier.testTag("explorer_filter_hls")
-                                )
-                            }
-                            if (embedCount > 0) {
-                                FilterChip(
-                                    selected = streamFilter == "EMBED",
-                                    onClick = { streamFilter = "EMBED" },
-                                    label = { Text("Embed ($embedCount)", maxLines = 1) },
-                                    modifier = Modifier.testTag("explorer_filter_embed")
-                                )
-                            }
-                        }
-                    }
-
-                    if (filteredStreams.isEmpty()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "No videos found yet",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Play a video on the page, then tap Rescan. MP4, HLS/M3U8, WebM, and direct video links will appear here.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                TextButton(
-                                    onClick = { showLogSheet = true },
-                                    modifier = Modifier.testTag("browser_empty_open_log_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.BugReport,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("${stringResource(R.string.browser_log_open)} (${diagEntries.size})")
-                                }
-                            }
-                        }
-                    }
-
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        items(filteredStreams, key = { it.media.normalizedUrl }) { stream ->
-                            val posterUrl = when {
-                                stream.posterUrl.isNotBlank() -> stream.posterUrl
-                                stream.media.type == MediaSourceType.YOUTUBE && stream.media.youtubeId.isNotBlank() ->
-                                    MediaUrlParser.youtubeThumbnailUrl(stream.media.youtubeId).orEmpty()
-                                else -> ""
-                            }
-                            val urlPathHint = runCatching {
-                                val u = stream.media.normalizedUrl.toUri()
-                                val p = u.path.orEmpty()
-                                val q = u.encodedQuery?.let { "?$it" }.orEmpty()
-                                (p + q).take(72)
-                            }.getOrDefault("")
-                            val metaBits = buildList {
-                                add(stream.quality)
-                                if (stream.host.isNotBlank()) add(stream.host)
-                                if (stream.width > 0 && stream.height > 0) add("${stream.width}x${stream.height}")
-                                if (stream.durationSec > 0) add(formatDurationSec(stream.durationSec))
-                                if (stream.contentLengthBytes > 0L) add(formatMediaSize(stream.contentLengthBytes))
-                            }.joinToString(" · ")
-                            val isCopied = copiedStreamUrl == stream.media.normalizedUrl
-
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier.size(width = 72.dp, height = 44.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (posterUrl.isNotBlank()) {
-                                                AsyncImage(
-                                                    model = posterUrl,
-                                                    contentDescription = stream.media.suggestedTitle,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize()
-                                                )
-                                            } else {
-                                                Text(
-                                                    text = stream.quality.take(6),
-                                                    style = MonoMicroLabel,
-                                                    color = if (stream.media.type == MediaSourceType.HLS) DiscordGreen else MaterialTheme.colorScheme.primary
-                                                )
-                                            }
-                                        }
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
-                                            Text(
-                                                text = stream.media.suggestedTitle,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            val isEmbedItem = stream.isEmbedPage
-                                            Text(
-                                                text = if (isEmbedItem) "$metaBits · EMBED HTML" else metaBits,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (isEmbedItem) DriftAmber else DiscordGreen,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            if (urlPathHint.isNotBlank()) {
-                                                Text(
-                                                    text = urlPathHint,
-                                                    style = MonoMicroLabel,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        TextButton(
-                                            onClick = {
-                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                                cm?.setPrimaryClip(ClipData.newPlainText("Video link", stream.media.normalizedUrl))
-                                                copiedStreamUrl = stream.media.normalizedUrl
-                                            },
-                                            modifier = Modifier.testTag("explorer_copy_link_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.ContentCopy,
-                                                contentDescription = "Copy video link",
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(if (isCopied) "Copied" else "Copy")
-                                        }
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Button(
-                                            onClick = {
-                                                if (stream.isEmbedPage) {
-                                                    BrowserDiagnosticLog.record(
-                                                        DiagCategory.DETECT,
-                                                        DiagLevel.INFO,
-                                                        "Opening embed extractor (explorer) [${stream.host}]",
-                                                        url = stream.media.normalizedUrl,
-                                                        detail = "ref=${BrowserDiagnosticLog.getReferer(stream.media.normalizedUrl) ?: currentUrl}"
-                                                    )
-                                                    showStreamsSheet = false
-                                                    extractingEmbed = stream
-                                                } else {
-                                                    BrowserDiagnosticLog.record(
-                                                        DiagCategory.PLAY,
-                                                        DiagLevel.INFO,
-                                                        "User tapped Watch (explorer) [${stream.sourceTag}/${stream.quality}]",
-                                                        url = stream.media.normalizedUrl,
-                                                        detail = "type=${stream.media.type} embed=${stream.isEmbedPage} ref=${BrowserDiagnosticLog.getReferer(stream.media.normalizedUrl) ?: "-"}"
-                                                    )
-                                                    showStreamsSheet = false
-                                                    onWatchWithFriends(
-                                                        stream.media.suggestedTitle.take(80),
-                                                        stream.media.normalizedUrl,
-                                                        posterUrl
-                                                    )
-                                                }
-                                            },
-                                            shape = CircleShape,
-                                            colors = if (stream.isEmbedPage) {
-                                                ButtonDefaults.buttonColors(
-                                                    containerColor = DriftAmber,
-                                                    contentColor = Color.Black
-                                                )
-                                            } else {
-                                                ButtonDefaults.buttonColors()
-                                            },
-                                            modifier = Modifier.testTag("explorer_watch_button")
-                                        ) {
-                                            Text(
-                                                if (stream.isEmbedPage) {
-                                                    stringResource(R.string.browser_extract_stream)
-                                                } else {
-                                                    "Watch together"
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                VideoExplorerPanel(
+                    snapshot = explorerSnapshot,
+                    selectedFilter = streamFilter,
+                    adShieldEnabled = adShieldEnabled,
+                    diagCount = diagEntries.size,
+                    hasDiagError = hasDiagError,
+                    showCloseButton = false,
+                    onSelectFilter = { streamFilter = it },
+                    onRescan = { if (!showStartPage) triggerForceScan() },
+                    onToggleAdShield = { onToggleAdShield(!adShieldEnabled) },
+                    onOpenLog = { showLogSheet = true },
+                    onWatchStream = { title, url, poster, _ ->
+                        showStreamsSheet = false
+                        launchWatchAndPauseSniffer(title, url, poster)
+                    },
+                    onExtractEmbed = { stream ->
+                        showStreamsSheet = false
+                        extractingEmbed = stream
+                    },
+                    onHideUrl = { url -> if (url !in userHiddenUrls) userHiddenUrls.add(url) },
+                    onUnhideUrl = { url -> userHiddenUrls.remove(url) }
+                )
             }
         }
 
@@ -1885,7 +1266,7 @@ fun MediaBrowserScreen(
                 onStreamExtracted = { url, title, tag, bytes, ref ->
                     BrowserDiagnosticLog.recordReferer(url, ref)
                     extractingEmbed = null
-                    upsertDetectedStream(url, title, tag, "", 0, 0, 0, bytes)
+                    upsertDetectedStream(url, title, tag, "", 0, 0, 0, bytes, emptyList())
                 },
                 onOpenLog = { showLogSheet = true },
                 onDismiss = { extractingEmbed = null }
@@ -1934,7 +1315,7 @@ fun MediaBrowserScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = "Exit fullscreen",
+                        contentDescription = stringResource(R.string.browser_exit_fs_cd),
                         tint = Color.White
                     )
                 }

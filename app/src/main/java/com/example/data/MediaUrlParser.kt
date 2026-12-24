@@ -208,20 +208,73 @@ object MediaUrlParser {
         "exoclick.com", "trafficjunky.com", "hilltopads.net", "adcash.com"
     )
 
-    private val embedVideoHosts = listOf(
-        "player.vimeo.com", "vimeo.com", "dailymotion.com", "dai.ly",
-        "streamable.com", "ok.ru", "odnoklassniki.ru", "twitch.tv",
-        "player.twitch.tv", "clips.twitch.tv", "archive.org",
-        "dood.", "ds2play.", "filemoon.", "streamwish.", "strwish.", "wishembed.",
-        "vidmoly.", "mixdrop.", "voe.sx", "streamtape.", "lulustream.", "vidsrc.",
-        "2embed.", "embasic.", "superembed.", "autoembed.",
-        "mp4upload.", "uqload.", "vidoza.", "upstream.", "sendvid.", "sibnet.",
-        "myvi.", "rutube.ru", "vk.com", "ok.ru", "fembed.", "streamsb.", "sbplay.",
-        "vidhide.", "vidhidevip.", "filelions.", "d0000d.", "d0o0d.", "doodstream.",
-        "luluvdo.", "emturbovid.", "streamhub.", "hgcloud.", "goodstream.",
-        "vkvideo.", "myvidplay.", "vidtube.", "strcloud.", "alions.", "vembed.",
-        "sfastwish.", "cdnwish.", "mivalyo.", "cybervynx."
+    private val embedMirrorHostPrefixes = listOf(
+        "dood.", "d0000d.", "d0o0d.", "ds2play.", "doodstream.",
+        "filemoon.", "streamwish.", "strwish.", "wishembed.", "sfastwish.", "cdnwish.",
+        "awish.", "dwish.", "mwish.", "hlswish.", "playerwish.", "flashwish.",
+        "vidmoly.", "mixdrop.", "voe.sx", "streamtape.", "lulustream.", "luluvdo.",
+        "vidsrc.", "2embed.", "embasic.", "superembed.", "autoembed.",
+        "mp4upload.", "uqload.", "vidoza.", "upstream.", "sendvid.", "sibnet.", "myvi.",
+        "fembed.", "streamsb.", "sbplay.", "vidhide.", "vidhidevip.", "filelions.", "alions.",
+        "emturbovid.", "streamhub.", "hgcloud.", "goodstream.", "myvidplay.", "vidtube.",
+        "strcloud.", "vembed.", "mivalyo.", "cybervynx.", "vidguard.", "streamlare.",
+        "vcdnlare.", "earnvids.", "rpmvid.", "listeamed.", "turbovidhls.", "yourupload.",
+        "okstream.", "hydrax.", "vidspeed.", "embedrise.", "streamruby.", "rubyvid.",
+        "vidara.", "smoothpre.", "callistanise.", "minochinos.", "bunkr."
     )
+
+    private val embedExactMirrorDomains = listOf(
+        "abyss.to", "drop.download", "videa.hu", "voe.sx"
+    )
+
+    private val streamableReservedPaths = setOf(
+        "login", "signup", "signin", "pricing", "about", "privacy", "terms", "contact",
+        "support", "blog", "careers", "features", "enterprise", "help", "status",
+        "settings", "dashboard", "account", "profile", "explore", "home", "search",
+        "cookies", "dmca", "tos", "upgrade", "videos", "discover"
+    )
+
+    private val vkWatchPathRegex = Regex("""^/(?:video|clip)-?\d+_\d+/?$|^/video_ext\.php$|^/video/|^/clip/|^/playlist/-?\d+_\d+""")
+    private val vkQueryWatchRegex = Regex("""[?&]z=(?:video|clip)-?\d+_\d+""")
+    private val okWatchPathRegex = Regex("""^/(?:video|videoembed|live)/\d+""")
+    private val mailRuVideoPathRegex = Regex("""/(?:video|videoembed)(?:/|$)""")
+    private val rutubeWatchPathRegex = Regex("""^/(?:video|play/embed|shorts)/""")
+    private val sibnetWatchPathRegex = Regex("""^/(?:shell\.php|video\d+)""")
+    private val myviWatchPathRegex = Regex("""^/(?:watch|embed|video)/""")
+    private val vimeoWatchPathRegex = Regex("""^/(?:video/)?\d{6,}/?$|^/channels/[^/]+/\d+|^/showcase/\d+|^/groups/[^/]+/videos/\d+|^/embed/""")
+    private val dailymotionWatchPathRegex = Regex("""^/(?:embed/)?video/[a-z0-9]+""")
+    private val daiLyShortPathRegex = Regex("""^/[a-z0-9]{5,}$""")
+    private val streamablePathRegex = Regex("""^/(?:e/)?([a-z0-9]{4,16})/?$""")
+    private val twitchWatchPathRegex = Regex("""^/videos/\d+|^/[^/]+/clip/[a-z0-9_-]+|^/clip/[a-z0-9_-]+""")
+    private val kickWatchPathRegex = Regex("""^/video/[a-z0-9-]+|^/videos/[a-z0-9-]+|^/[^/]+/clips/[a-z0-9_-]+""")
+    private val archiveWatchPathRegex = Regex("""^/(?:details|embed)/[^/]+""")
+    private val rumbleWatchPathRegex = Regex("""^/(?:embed/)?v[a-z0-9]{4,}""")
+    private val bitchuteWatchPathRegex = Regex("""^/(?:video|embed)/[a-z0-9_-]+""")
+    private val bilibiliWatchPathRegex = Regex("""^/video/(?:bv|av)[a-z0-9]+""")
+    private val b23ShortPathRegex = Regex("""^/[a-z0-9]{4,}$""")
+    private val niconicoWatchPathRegex = Regex("""^/watch/(?:sm|nm|so)\d+""")
+    private val nicoShortPathRegex = Regex("""^/(?:sm|nm|so)\d+""")
+    private val odyseeWatchPathRegex = Regex("""^/@[^/]+/[^/]+|^/\$/embed/""")
+    private val loomWatchPathRegex = Regex("""^/(?:share|embed)/[a-z0-9]+""")
+    private val coubWatchPathRegex = Regex("""^/(?:view|embed)/[a-z0-9]+""")
+    private val wistiaWatchPathRegex = Regex("""^/(?:medias|embed)/[a-z0-9]+""")
+    private val gdriveFilePathRegex = Regex("""^/file/d/[^/]+""")
+    private val facebookWatchPathRegex = Regex("""^/reel/\d+|^/[^/]+/videos/\d+|^/videos/\d+|^/share/v/""")
+    private val tiktokWatchPathRegex = Regex("""^/(?:@[^/]+/)?video/\d+""")
+    private val instagramWatchPathRegex = Regex("""^/(?:reel|reels|tv|p)/[^/]+""")
+    private val pixeldrainPathRegex = Regex("""^/[ul]/[^/]+""")
+    private val gofilePathRegex = Regex("""^/d/[^/]+""")
+    private val krakenfilesPathRegex = Regex("""^/view/[^/]+""")
+    private val mirrorPlayerPathRegex = Regex("""(?:/embed|/e/|/v/|/d/|/f/|/w/|/s/|/watch|/play/|/player/|/video/|/file/|\.html$)""")
+    private val mirrorNonVideoHtmlRegex = Regex("""^/(?:index|home|about|privacy|terms|contact|dmca|login|register|signup|faq)\.html$""")
+    private val voeSlugPathRegex = Regex("""^/([a-z0-9]{6,24})/?$""")
+
+    private fun hostMatches(host: String, domain: String): Boolean =
+        host == domain || host.endsWith(".$domain")
+
+    private fun hostMatchesMirrorFamily(host: String): Boolean =
+        embedExactMirrorDomains.any { hostMatches(host, it) } ||
+            embedMirrorHostPrefixes.any { host.startsWith(it) || host.contains(".$it") }
 
     fun isBlockedAdHost(host: String): Boolean {
         val lower = host.lowercase(Locale.ROOT)
@@ -422,19 +475,113 @@ object MediaUrlParser {
     }
 
     fun isKnownVideoEmbedUrl(rawUrl: String): Boolean {
-        val lower = rawUrl.lowercase(Locale.ROOT)
+        val trimmed = rawUrl.trim()
+        val lower = trimmed.lowercase(Locale.ROOT)
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) return false
-        val host = runCatching { rawUrl.toUri().host.orEmpty().lowercase(Locale.ROOT) }.getOrDefault("")
-        if (host.isEmpty() || isBlockedAdHost(host) || isVideoNoiseOrAd(rawUrl)) return false
-        if (extractYoutubeId(rawUrl) != null) return true
-        val pathOnly = lower.substringBefore('?').substringBefore('#')
-        val matchesHost = embedVideoHosts.any { host == it || host.endsWith(".$it") || host.contains(it) }
-        val matchesPlayerPath = pathOnly.contains("/embed/") || pathOnly.contains("/embed-") ||
-            pathOnly.contains("/video/") || pathOnly.contains("/e/") || pathOnly.contains("/v/") ||
-            host.startsWith("player.") || host.startsWith("embed.")
-        if (matchesHost && matchesPlayerPath) return true
+        val uri = runCatching { trimmed.toUri() }.getOrNull() ?: return false
+        val host = uri.host.orEmpty().lowercase(Locale.ROOT)
+        if (host.isEmpty() || isBlockedAdHost(host) || isVideoNoiseOrAd(trimmed)) return false
+        if (extractYoutubeId(trimmed) != null) return true
+
+        val pathOnly = uri.path.orEmpty().lowercase(Locale.ROOT)
+        val queryLower = uri.encodedQuery.orEmpty().lowercase(Locale.ROOT)
+        val fullQueryHint = if (queryLower.isNotEmpty()) "?$queryLower" else ""
+
+        // Platform-specific watch, clip, reel, and embed routes
+        val matchesPlatform = when {
+            hostMatches(host, "vkvideo.ru") || hostMatches(host, "vkvideo.com") ||
+                hostMatches(host, "vk.com") || hostMatches(host, "vk.ru") ->
+                vkWatchPathRegex.containsMatchIn(pathOnly) || vkQueryWatchRegex.containsMatchIn(fullQueryHint)
+            hostMatches(host, "ok.ru") || hostMatches(host, "odnoklassniki.ru") ->
+                okWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "mail.ru") ->
+                (host.startsWith("my.") || host.startsWith("video.")) && mailRuVideoPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "rutube.ru") ->
+                rutubeWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "sibnet.ru") ->
+                sibnetWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "myvi.ru") || hostMatches(host, "myvi.top") || hostMatches(host, "myvi.tv") ->
+                myviWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "vimeo.com") ->
+                host.startsWith("player.") || vimeoWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "dailymotion.com") ->
+                dailymotionWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "dai.ly") ->
+                daiLyShortPathRegex.matches(pathOnly)
+            hostMatches(host, "streamable.com") -> {
+                val match = streamablePathRegex.matchEntire(pathOnly)
+                val slug = match?.groupValues?.getOrNull(1)
+                slug != null && (pathOnly.startsWith("/e/") || slug !in streamableReservedPaths)
+            }
+            hostMatches(host, "twitch.tv") ->
+                host.startsWith("player.") ||
+                    (host.startsWith("clips.") && pathOnly.length > 2) ||
+                    twitchWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "kick.com") ->
+                kickWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "archive.org") ->
+                archiveWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "rumble.com") ->
+                rumbleWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "bitchute.com") ->
+                bitchuteWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "bilibili.com") ->
+                host.startsWith("player.") || bilibiliWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "b23.tv") ->
+                b23ShortPathRegex.matches(pathOnly)
+            hostMatches(host, "nicovideo.jp") ->
+                host.startsWith("embed.") || niconicoWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "nico.ms") ->
+                nicoShortPathRegex.matches(pathOnly)
+            hostMatches(host, "odysee.com") ->
+                odyseeWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "loom.com") ->
+                loomWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "coub.com") ->
+                coubWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "wistia.com") || hostMatches(host, "wistia.net") ->
+                wistiaWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "drive.google.com") ->
+                gdriveFilePathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "fb.watch") ->
+                pathOnly.length > 2
+            hostMatches(host, "facebook.com") ->
+                facebookWatchPathRegex.containsMatchIn(pathOnly) ||
+                    ((pathOnly == "/watch" || pathOnly == "/watch/") && queryLower.contains("v="))
+            hostMatches(host, "vm.tiktok.com") || hostMatches(host, "vt.tiktok.com") ->
+                pathOnly.length > 2
+            hostMatches(host, "tiktok.com") ->
+                tiktokWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "instagram.com") ->
+                instagramWatchPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "pixeldrain.com") ->
+                pixeldrainPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "gofile.io") ->
+                gofilePathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "krakenfiles.com") ->
+                krakenfilesPathRegex.containsMatchIn(pathOnly)
+            hostMatches(host, "voe.sx") -> {
+                val slug = voeSlugPathRegex.matchEntire(pathOnly)?.groupValues?.getOrNull(1)
+                slug != null && slug !in streamableReservedPaths
+            }
+            else -> false
+        }
+        if (matchesPlatform) return true
+
+        // Known third-party streaming/file mirror families
+        if (hostMatchesMirrorFamily(host)) {
+            if (host.startsWith("player.") || host.startsWith("embed.")) return true
+            if (pathOnly.isNotEmpty() && pathOnly != "/" &&
+                mirrorPlayerPathRegex.containsMatchIn(pathOnly) &&
+                !mirrorNonVideoHtmlRegex.matches(pathOnly)
+            ) {
+                return true
+            }
+        }
+
         // Generic third-party player embeds used by multi-server PHP watch pages
-        return (pathOnly.contains("/embed-") || pathOnly.contains("/embed/")) && !pathOnly.endsWith(".js") && !pathOnly.endsWith(".css")
+        return (pathOnly.contains("/embed-") || pathOnly.contains("/embed/")) &&
+            !pathOnly.endsWith(".js") && !pathOnly.endsWith(".css")
     }
 
     fun inferQualityBadge(url: String, type: MediaSourceType): String {
@@ -477,7 +624,13 @@ object MediaUrlParser {
         val trimmed = rawUrl.trim()
         if (trimmed.isEmpty()) return null
         val cleanTitle = pageTitle
-            .replace(Regex("""\s*[-|–]\s*(YouTube|Vimeo|Dailymotion|Twitch|Google)\s*$""", RegexOption.IGNORE_CASE), "")
+            .replace(
+                Regex(
+                    """\s*[-|–]\s*(YouTube|Vimeo|Dailymotion|Twitch|Google|VK Video|VK|Rutube|OK\.ru|Rumble|Bilibili|BitChute|Odysee|Kick|Loom|TikTok|Instagram|Facebook)\s*$""",
+                    RegexOption.IGNORE_CASE
+                ),
+                ""
+            )
             .trim()
             .take(120)
         val ytId = extractYoutubeId(trimmed)

@@ -368,3 +368,47 @@ test("detects multi-server data-embed attributes, lazy iframes, and AJAX server-
   detach();
   assert.equal(live.some((e) => e.url === "https://cdn.server.xyz/hls/master.m3u8?token=ok" && e.type === "HLS"), true);
 });
+
+test("recognizes vkvideo and similar watch clip reel and embed URLs without false positives", async () => {
+  const { isStreamCandidateUrl, classifyMediaType } = await import("../scripts/video-explorer.js");
+
+  const supported = [
+    "https://vkvideo.ru/video787385537_456272083",
+    "https://vkvideo.ru/video-12345_67890?list=abc",
+    "https://vk.com/video787385537_456272083",
+    "https://vk.com/video_ext.php?oid=-123&id=456&hash=abc",
+    "https://vk.com/feed?z=video-12345_67890",
+    "https://ok.ru/video/123456789",
+    "https://my.mail.ru/mail/user/video/123/456.html",
+    "https://rutube.ru/video/abcdef123456/",
+    "https://video.sibnet.ru/shell.php?videoid=123456",
+    "https://vimeo.com/123456789",
+    "https://www.dailymotion.com/video/x8abcde",
+    "https://dai.ly/x8abcde",
+    "https://streamable.com/abc123",
+    "https://www.twitch.tv/videos/123456789",
+    "https://kick.com/video/abcd-1234",
+    "https://archive.org/details/big_buck_bunny",
+    "https://rumble.com/v123abc-test.html",
+    "https://www.bitchute.com/video/AbCdEf/",
+    "https://www.bilibili.com/video/BV1xx411c7mD/",
+    "https://odysee.com/@chan:a/vid:b",
+    "https://www.loom.com/share/abc123def",
+    "https://drive.google.com/file/d/1AbCdEf/view",
+    "https://www.facebook.com/watch/?v=123456789",
+    "https://www.tiktok.com/@creator/video/7123456789012345678",
+    "https://www.instagram.com/reel/C12345678/",
+    "https://pixeldrain.com/u/abc123",
+    "https://gofile.io/d/abc123",
+  ];
+  for (const url of supported) {
+    assert.equal(isStreamCandidateUrl(url), true, `Expected candidate: ${url}`);
+    assert.equal(classifyMediaType(url), "EMBED", `Expected EMBED type: ${url}`);
+  }
+
+  assert.equal(isStreamCandidateUrl("https://vkvideo.ru/"), false);
+  assert.equal(isStreamCandidateUrl("https://streamable.com/pricing"), false);
+  assert.equal(isStreamCandidateUrl("https://www.facebook.com/watch/"), false);
+  assert.equal(isStreamCandidateUrl("https://example.org/blog/my-video-post"), false);
+});
+

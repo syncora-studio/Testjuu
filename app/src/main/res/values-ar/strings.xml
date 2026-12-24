@@ -317,4 +317,39 @@
     <string name="presence_unknown">الحالة غير متاحة</string>
     <string name="friends_remove_confirm">هل تريد إزالة %1$s من أصدقائك؟</string>
     <string name="action_remove">إزالة</string>
+
+    <!-- Video Explorer (v2) -->
+    <string name="explorer_title">مستكشف الفيديو</string>
+    <string name="explorer_title_count">مستكشف الفيديو (%1$d)</string>
+    <string name="explorer_rescan">إعادة الفحص</string>
+    <string name="explorer_menu_cd">خيارات المستكشف</string>
+    <string name="explorer_filter_all">الكل (%1$d)</string>
+    <string name="explorer_filter_hls">HLS (%1$d)</string>
+    <string name="explorer_filter_dash">DASH (%1$d)</string>
+    <string name="explorer_filter_video">MP4/WebM (%1$d)</string>
+    <string name="explorer_filter_embed">تضمين (%1$d)</string>
+    <string name="explorer_badge_main">الرئيسي</string>
+    <string name="explorer_badge_ready">جاهز</string>
+    <string name="explorer_badge_embed">تضمين محمي</string>
+    <string name="explorer_empty_title">لا يوجد فيديو رئيسي بعد</string>
+    <string name="explorer_empty_body">شغّل الفيديو داخل الصفحة وسيظهر هنا تلقائياً. يتم إخفاء الإعلانات والمقاطع القصيرة.</string>
+    <string name="explorer_hidden_section">مخفي تلقائياً (%1$d)</string>
+    <string name="explorer_reason_short">مقطع قصير</string>
+    <string name="explorer_reason_small">حجم صغير</string>
+    <string name="explorer_reason_ad">إعلان / معاينة</string>
+    <string name="explorer_reason_user">مخفي يدوياً</string>
+    <string name="explorer_quality_auto">تلقائي</string>
+    <string name="explorer_copy">نسخ</string>
+    <string name="explorer_copied">تم النسخ</string>
+    <string name="explorer_hide_cd">إخفاء المقطع</string>
+    <string name="explorer_unhide_cd">إظهار المقطع</string>
+    <string name="explorer_home_label">الرئيسية</string>
+    <string name="explorer_shield_label">الدرع</string>
+    <string name="explorer_tab_label">المستكشف</string>
+    <string name="explorer_close_cd">إغلاق مستكشف الفيديو</string>
+    <string name="browser_redirect_prompt">فتح %1$s؟</string>
+    <string name="browser_redirect_block">حظر</string>
+    <string name="browser_redirect_open">فتح</string>
+    <string name="browser_address_hint">ابحث أو أدخل الرابط</string>
+    <string name="browser_exit_fs_cd">الخروج من ملء الشاشة</string>
 </resources>

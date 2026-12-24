@@ -145,4 +145,89 @@ class MediaUrlParserTest {
         assertTrue(MediaUrlParser.isKnownVideoEmbedUrl("https://some-cdn.xyz/embed-abc123.html"))
         assertFalse(MediaUrlParser.isKnownVideoEmbedUrl("https://popads.net/embed-123.html"))
     }
+
+    @Test
+    fun `recognizes vkvideo and similar watch clip reel and embed platforms without false positives`() {
+        val supportedPages = listOf(
+            "https://vkvideo.ru/video787385537_456272083",
+            "https://vkvideo.ru/video-123456_7890123?list=abc",
+            "https://m.vkvideo.ru/clip-12345_67890",
+            "https://vkvideo.ru/playlist/-12345_67890/video-12345_11111",
+            "https://vk.com/video787385537_456272083",
+            "https://vk.com/video_ext.php?oid=-12345&id=67890&hash=deadbeef",
+            "https://vk.com/feed?z=video-12345_67890",
+            "https://vk.ru/video-111_222",
+            "https://ok.ru/video/1234567890",
+            "https://ok.ru/videoembed/1234567890",
+            "https://ok.ru/live/1234567890",
+            "https://odnoklassniki.ru/video/1234567890",
+            "https://my.mail.ru/mail/user/video/123/456.html",
+            "https://video.mail.ru/video/embed/12345",
+            "https://rutube.ru/video/abcdef1234567890/",
+            "https://rutube.ru/play/embed/12345678/",
+            "https://rutube.ru/shorts/abcdef1234567890/",
+            "https://video.sibnet.ru/shell.php?videoid=123456",
+            "https://video.sibnet.ru/video123456",
+            "https://vimeo.com/123456789",
+            "https://player.vimeo.com/video/123456789",
+            "https://www.dailymotion.com/video/x8abcde",
+            "https://dai.ly/x8abcde",
+            "https://streamable.com/abc123",
+            "https://streamable.com/e/abc123",
+            "https://www.twitch.tv/videos/123456789",
+            "https://clips.twitch.tv/FunClipSlug",
+            "https://kick.com/video/abcd-1234-efgh",
+            "https://archive.org/details/big_buck_bunny",
+            "https://archive.org/embed/big_buck_bunny",
+            "https://rumble.com/v123abc-my-video.html",
+            "https://rumble.com/embed/v123abc/",
+            "https://www.bitchute.com/video/AbCdEf12345/",
+            "https://www.bilibili.com/video/BV1xx411c7mD/",
+            "https://b23.tv/ab12CD",
+            "https://www.nicovideo.jp/watch/sm9",
+            "https://nico.ms/sm9",
+            "https://odysee.com/@channel:a/video-title:b",
+            "https://www.loom.com/share/0123456789abcdef",
+            "https://coub.com/view/abc12",
+            "https://fast.wistia.net/embed/iframe/abc123",
+            "https://drive.google.com/file/d/1AbCdEfGhIjK/view",
+            "https://www.facebook.com/watch/?v=1234567890",
+            "https://fb.watch/abc123XYZ/",
+            "https://www.facebook.com/reel/1234567890",
+            "https://www.tiktok.com/@creator/video/7123456789012345678",
+            "https://vm.tiktok.com/ZM123456/",
+            "https://www.instagram.com/reel/C1234567890/",
+            "https://pixeldrain.com/u/abc123",
+            "https://gofile.io/d/abc123",
+            "https://krakenfiles.com/view/abc123/file.html",
+            "https://dood.to/d/abc123",
+            "https://filemoon.sx/e/abc123",
+            "https://vidhidevip.com/v/abc123",
+            "https://mixdrop.ag/f/abc123",
+            "https://voe.sx/abcdef1234",
+            "https://streamwish.to/e/abc123"
+        )
+        for (url in supportedPages) {
+            assertTrue("Expected embed/watch detection for: $url", MediaUrlParser.isKnownVideoEmbedUrl(url))
+            assertFalse("Expected HTML watch/embed page NOT to be flagged as direct raw stream: $url", MediaUrlParser.isDirectVideoStreamUrl(url))
+            assertTrue("Expected detectSupportedPageMedia to return non-null for: $url", MediaUrlParser.detectSupportedPageMedia(url, "Test Video - VK Video") != null)
+        }
+
+        // Negative cases: non-video pages, marketing routes, and ad domains must remain false
+        val rejectedPages = listOf(
+            "https://popads.net/embed-123.html",
+            "https://doubleclick.net/video/123",
+            "https://example.com/blog/my-video-post",
+            "https://vkvideo.ru/",
+            "https://vk.com/feed",
+            "https://streamable.com/pricing",
+            "https://streamable.com/login",
+            "https://www.facebook.com/watch/",
+            "https://dood.to/about.html",
+            "https://myfooddood.com/v/recipe"
+        )
+        for (url in rejectedPages) {
+            assertFalse("Expected NOT to match: $url", MediaUrlParser.isKnownVideoEmbedUrl(url))
+        }
+    }
 }

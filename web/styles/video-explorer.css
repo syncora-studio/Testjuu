@@ -1,69 +1,90 @@
+/* Syncora Video Explorer — Smoked Gray Liquid Glass */
 .video-explorer-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-height: 36px;
-  padding: 7px 11px;
-  border: 1px solid var(--line-strong);
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 999px;
-  background: var(--bg-elevated);
-  color: var(--ink);
+  background: rgba(38, 43, 52, 0.78);
+  color: #f1f3f6;
   font-weight: 600;
   white-space: nowrap;
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+.video-explorer-trigger:hover {
+  background: rgba(54, 60, 72, 0.88);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.video-explorer-trigger:focus-visible {
+  outline: 2.5px solid #d8dee8;
+  outline-offset: 2px;
 }
 .video-explorer-trigger b {
   display: grid;
   place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 4px;
-  border-radius: 20px;
-  background: #ffffff18;
-  color: var(--ink-secondary);
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.2);
+  color: #34d399;
   font-size: 11px;
 }
 .video-explorer-dialog {
-  width: min(540px, calc(100vw - 28px));
-  max-height: min(78dvh, 660px);
-  padding: 22px;
-  border: 1px solid var(--line-strong);
-  border-radius: 20px;
-  background: var(--bg-surface);
-  color: var(--ink);
-  box-shadow: 0 20px 60px #0007;
+  width: min(520px, calc(100vw - 24px));
+  max-height: min(80dvh, 680px);
+  padding: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 24px;
+  background: rgba(28, 32, 40, 0.9);
+  color: #f1f3f6;
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 24px 64px rgba(0, 0, 0, 0.55);
 }
-.video-explorer-dialog::backdrop { background: #080a0eb0; }
+.video-explorer-dialog::backdrop {
+  background: rgba(10, 12, 16, 0.65);
+  backdrop-filter: blur(6px);
+}
 .video-explorer-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.video-explorer-eyebrow { margin: 0 0 4px; color: var(--ink-muted); font: 600 10px var(--font-mono); letter-spacing: .1em; }
-.video-explorer-header h2 { margin: 0; font-size: 23px; letter-spacing: -.04em; }
-.video-explorer-description { color: var(--ink-secondary); font-size: 14px; margin: 10px 0 12px; }
+.video-explorer-eyebrow { margin: 0 0 4px; color: #8b92a0; font: 600 10px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; }
+.video-explorer-header h2 { margin: 0; font-size: 20px; letter-spacing: -0.02em; color: #f1f3f6; }
+.video-explorer-description { color: #aeb5c2; font-size: 13px; margin: 8px 0 12px; }
 .video-explorer-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .video-explorer-filters:empty { display: none; margin-bottom: 0; }
 .video-explorer-chip {
-  min-height: 30px;
-  padding: 4px 11px;
-  border: 1px solid var(--line-strong);
+  min-height: 36px;
+  padding: 6px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 999px;
-  background: var(--bg-elevated);
-  color: var(--ink-secondary);
+  background: rgba(255, 255, 255, 0.06);
+  color: #aeb5c2;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
 .video-explorer-chip.active {
-  background: var(--ink);
-  color: var(--bg-surface);
-  border-color: var(--ink);
+  background: linear-gradient(180deg, #e5eaf1 0%, #c8d0dc 100%);
+  color: #14171d;
+  border-color: rgba(255, 255, 255, 0.5);
 }
-.video-explorer-list { display: grid; gap: 8px; }
+.video-explorer-chip:focus-visible { outline: 2px solid #d8dee8; outline-offset: 2px; }
+.video-explorer-list { display: grid; gap: 10px; }
 .video-explorer-item {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--bg-elevated);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 18px;
+  background: rgba(42, 48, 58, 0.68);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 .video-explorer-item-main {
   display: flex;
@@ -72,15 +93,15 @@
   min-width: 0;
 }
 .video-explorer-thumb {
-  width: 68px;
-  height: 42px;
-  flex: 0 0 68px;
-  border-radius: 8px;
+  width: 74px;
+  height: 46px;
+  flex: 0 0 74px;
+  border-radius: 10px;
   overflow: hidden;
   display: grid;
   place-items: center;
-  background: #ffffff10;
-  color: var(--ink-secondary);
+  background: rgba(255, 255, 255, 0.08);
+  color: #d8dee8;
   font: 700 10px var(--font-mono);
 }
 .video-explorer-thumb img { width: 100%; height: 100%; object-fit: cover; }
@@ -88,18 +109,19 @@
 .video-explorer-info strong,
 .video-explorer-info small,
 .video-explorer-path { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.video-explorer-info small { color: #3ddc84; font-size: 11px; margin-top: 2px; font-weight: 600; }
-.video-explorer-path { color: var(--ink-muted); font: 400 10px var(--font-mono); margin-top: 2px; }
+.video-explorer-info strong { color: #f1f3f6; }
+.video-explorer-info small { color: #34d399; font-size: 11px; margin-top: 2px; font-weight: 600; }
+.video-explorer-path { color: #8b92a0; font: 400 10px var(--font-mono); margin-top: 2px; }
 .video-explorer-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
 }
-@media (max-width: 500px) {
+@media (max-width: 560px) {
   .video-explorer-trigger span { font-size: 12px; }
   .video-explorer-actions { justify-content: stretch; }
-  .video-explorer-actions button { flex: 1; }
+  .video-explorer-actions button { flex: 1; min-height: 44px; }
   .browser-detected-bar { flex-wrap: wrap; }
 }
 .redirect-prompt-banner {
@@ -113,17 +135,18 @@
   gap: 10px;
   max-width: min(520px, calc(100% - 24px));
   padding: 8px 10px 8px 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: 16px;
-  background: var(--bg-surface);
-  color: var(--ink);
-  box-shadow: 0 12px 32px #0008;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  background: rgba(30, 34, 42, 0.88);
+  color: #f1f3f6;
+  backdrop-filter: blur(16px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 .redirect-prompt-banner.hidden { display: none; }
 .redirect-prompt-text {
   font-size: 13px;
   font-weight: 600;
-  color: var(--ink);
+  color: #f1f3f6;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

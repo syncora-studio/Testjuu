@@ -326,4 +326,39 @@
     <string name="presence_unknown">Status unavailable</string>
     <string name="friends_remove_confirm">Remove %1$s from your friends?</string>
     <string name="action_remove">Remove</string>
+
+    <!-- Video Explorer (v2) -->
+    <string name="explorer_title">Video Explorer</string>
+    <string name="explorer_title_count">Video Explorer (%1$d)</string>
+    <string name="explorer_rescan">Rescan</string>
+    <string name="explorer_menu_cd">Explorer options</string>
+    <string name="explorer_filter_all">All (%1$d)</string>
+    <string name="explorer_filter_hls">HLS (%1$d)</string>
+    <string name="explorer_filter_dash">DASH (%1$d)</string>
+    <string name="explorer_filter_video">MP4/WebM (%1$d)</string>
+    <string name="explorer_filter_embed">Embed (%1$d)</string>
+    <string name="explorer_badge_main">MAIN</string>
+    <string name="explorer_badge_ready">Ready</string>
+    <string name="explorer_badge_embed">Protected embed</string>
+    <string name="explorer_empty_title">No main videos yet</string>
+    <string name="explorer_empty_body">Play a video on the page and it will appear here automatically. Ads and short clips are filtered out.</string>
+    <string name="explorer_hidden_section">Auto-hidden (%1$d)</string>
+    <string name="explorer_reason_short">Short clip</string>
+    <string name="explorer_reason_small">Tiny file</string>
+    <string name="explorer_reason_ad">Ad / preview</string>
+    <string name="explorer_reason_user">Hidden</string>
+    <string name="explorer_quality_auto">Auto</string>
+    <string name="explorer_copy">Copy</string>
+    <string name="explorer_copied">Copied</string>
+    <string name="explorer_hide_cd">Hide clip</string>
+    <string name="explorer_unhide_cd">Show clip</string>
+    <string name="explorer_home_label">Home</string>
+    <string name="explorer_shield_label">Shield</string>
+    <string name="explorer_tab_label">Explorer</string>
+    <string name="explorer_close_cd">Close Video Explorer</string>
+    <string name="browser_redirect_prompt">Open %1$s?</string>
+    <string name="browser_redirect_block">Block</string>
+    <string name="browser_redirect_open">Open</string>
+    <string name="browser_address_hint">Search or enter URL</string>
+    <string name="browser_exit_fs_cd">Exit fullscreen</string>
 </resources>
