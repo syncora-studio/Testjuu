@@ -1,9 +1,0 @@
-{
-  "name": "syncora-applet",
-  "private": true,
-  "version": "1.0.0",
-  "type": "module",
-  "devDependencies": {
-    "wrangler": "^3.90.0"
-  }
-}

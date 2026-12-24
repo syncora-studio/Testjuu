@@ -26,13 +26,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-          cache: "npm"
-          cache-dependency-path: "cloudflare-worker/package.json"
-
-      - name: Install dependencies
-        run: |
-          cd cloudflare-worker
-          npm install
 
       - name: Syntax check & unit tests
         run: |
@@ -40,19 +33,18 @@ jobs:
           node --check worker.js
           node --test worker.test.mjs
 
-      - name: Deploy to Cloudflare Workers
+      - name: Deploy to Cloudflare Workers via official wrangler action
         if: github.event_name != 'pull_request' && env.HAS_CF_TOKEN == 'true'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          HAS_CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
-        run: |
-          cd cloudflare-worker
-          npx wrangler deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: cloudflare-worker
+          command: deploy
 
       - name: Notice when Cloudflare secrets are missing
         if: github.event_name != 'pull_request' && env.HAS_CF_TOKEN != 'true'
         env:
           HAS_CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
         run: |
-          echo "::notice::Tests passed. Data layer and local testing verified."
+          echo "::notice::Tests passed. Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in GitHub Repository Secrets to enable automatic deployment."
