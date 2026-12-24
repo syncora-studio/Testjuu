@@ -34,26 +34,30 @@
 #auth-view .studio-nav a:hover { color: #111418; }
 #auth-view .studio-signin, #auth-view .studio-primary,
 #lobby-view .btn-solid {
-  background: #171a1f;
-  border: 1px solid #171a1f;
-  color: #fff;
+  background: #242a35;
+  border: 1px solid #333a48;
+  color: #f2f3f5;
   border-radius: 999px;
-  box-shadow: none;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.12);
 }
 #auth-view .studio-signin:hover, #auth-view .studio-primary:hover,
 #lobby-view .btn-solid:hover {
-  background: #303943;
-  border-color: #303943;
+  background: #333a48;
+  border-color: #434d5d;
   color: #fff;
   transform: none;
 }
 #auth-view .studio-secondary {
-  background: #ffffff16;
-  color: #fff;
-  border: 1px solid #ffffff75;
+  background: #2b3340b8;
+  color: #f2f3f5;
+  border: 1px solid #3e4859;
   border-radius: 999px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
-#auth-view .studio-secondary:hover { background: #ffffff2b; }
+#auth-view .studio-secondary:hover { background: #374152; }
 #auth-view .studio-hero {
   isolation: isolate;
   display: flex;
@@ -119,18 +123,20 @@
 }
 #auth-view .studio-hero h1 em { color: #cbd4e1; }
 #auth-view .studio-hero .studio-kicker, #auth-view .studio-hero .studio-lede { color: #e1e6ee; }
-#auth-view .studio-hero .studio-primary { background: #fff; color: #171a1f; border-color: #fff; }
-#auth-view .studio-hero .studio-primary:hover { background: #e0e8f3; border-color: #e0e8f3; }
+#auth-view .studio-hero .studio-primary { background: #2b3340; color: #f2f3f5; border-color: #3e4859; }
+#auth-view .studio-hero .studio-primary:hover { background: #374152; border-color: #4e5b70; }
 #auth-view .studio-section { border-color: #d5d7de; }
 #auth-view .studio-section-heading h2 { color: #1c2024; font-weight: 600; }
 #auth-view .studio-section-heading > p, #auth-view .studio-kicker,
 #auth-view .studio-footer { color: #555d69; }
 #auth-view .studio-hero .studio-kicker { color: #d3dce8; }
 #auth-view .studio-features article, #auth-view .studio-guide-card {
-  background: #fff;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   color: #1c2024;
   border: 1px solid #d9dbe2;
-  box-shadow: 0 2px 8px #242b3810;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.06);
   border-radius: 16px;
 }
 #auth-view .studio-features p, #auth-view .studio-guide-card p { color: #555d69; }
@@ -140,9 +146,9 @@
   color: #335b87;
 }
 #auth-view .studio-download .studio-secondary {
-  color: #1c2024;
-  background: #fff;
-  border-color: #c6c9d2;
+  color: #f2f3f5;
+  background: #2b3340;
+  border-color: #3e4859;
 }
 #auth-view .studio-guide-card .btn-ghost { color: #505865; }
 #auth-view :focus-visible, #lobby-view :focus-visible { outline-color: #0070d5; }
