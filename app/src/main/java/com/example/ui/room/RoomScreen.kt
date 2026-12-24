@@ -192,6 +192,13 @@ fun RoomScreen(
     val isCompactPhone = configuration.smallestScreenWidthDp < 600 && !isTv
     val tvMutedByPhone = isTv && audioRoutedToPhone
     val volumeMultiplier = if (localMuted || tvMutedByPhone) 0f else baseVolumeMultiplier
+    val handleMuteToggle: () -> Unit = {
+        if (tvMutedByPhone) {
+            viewModel.togglePrivateAudioOnPhone()
+        } else {
+            viewModel.toggleLocalMute()
+        }
+    }
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var showLoadSheet by remember { mutableStateOf(false) }
@@ -304,7 +311,7 @@ fun RoomScreen(
             hudAutoHideMs = settings.hudAutoHideMs,
             defaultKbLangCode = settings.defaultKbLang,
             onToggleOverlayChat = { showOverlayChat = !showOverlayChat },
-            onToggleMute = viewModel::toggleLocalMute,
+            onToggleMute = handleMuteToggle,
             onToggleAudioToPhone = viewModel::togglePrivateAudioOnPhone,
             onExitFullscreen = { isFullscreen = false },
             onTelemetry = viewModel::onLocalTelemetry,
@@ -607,7 +614,7 @@ fun RoomScreen(
                     audioRoutedToPhone = audioRoutedToPhone,
                     onForceSync = viewModel::forceReSync,
                     onToggleSyncLock = viewModel::toggleSyncLock,
-                    onToggleMute = viewModel::toggleLocalMute,
+                    onToggleMute = handleMuteToggle,
                     onToggleAudioToPhone = viewModel::togglePrivateAudioOnPhone,
                     onSelectRate = viewModel::setPlaybackRate,
                     onTogglePlayPause = viewModel::togglePlayPause,

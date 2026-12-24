@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -166,6 +167,7 @@ fun MediaBrowserScreen(
     val currentAdShield by rememberUpdatedState(adShieldEnabled)
 
     var showStartPage by remember { mutableStateOf(true) }
+    val currentShowStartPage by rememberUpdatedState(showStartPage)
     var addressText by remember { mutableStateOf("") }
     var currentUrl by remember { mutableStateOf(GOOGLE_HOME_URL) }
     var currentPageTitle by remember { mutableStateOf("Syncora Search") }
@@ -182,6 +184,7 @@ fun MediaBrowserScreen(
     var streamFilter by remember { mutableStateOf(ExplorerFilter.ALL) }
     val userHiddenUrls = remember { mutableStateListOf<String>() }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var webViewGeneration by remember { mutableIntStateOf(0) }
     val diagEntries by BrowserDiagnosticLog.entries.collectAsStateWithLifecycle()
 
     val prefs = remember(context) {
@@ -581,7 +584,7 @@ fun MediaBrowserScreen(
         }
     }
 
-    BackHandler(enabled = fullscreenView != null || !showStartPage) {
+    BackHandler(enabled = fullscreenView != null || showStreamsSheet || !showStartPage) {
         when {
             fullscreenView != null -> exitFullscreen()
             showStreamsSheet -> showStreamsSheet = false
@@ -597,12 +600,12 @@ fun MediaBrowserScreen(
                 Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
                     webViewRef?.evaluateJavascript("if(typeof window.__syncoraSetPaused==='function')window.__syncoraSetPaused(true);", null)
                     webViewRef?.onPause()
-                    webViewRef?.pauseTimers()
                 }
                 Lifecycle.Event.ON_RESUME -> {
-                    webViewRef?.resumeTimers()
-                    webViewRef?.onResume()
-                    webViewRef?.evaluateJavascript("if(typeof window.__syncoraSetPaused==='function')window.__syncoraSetPaused(false);", null)
+                    if (!currentShowStartPage) {
+                        webViewRef?.onResume()
+                        webViewRef?.evaluateJavascript("if(typeof window.__syncoraSetPaused==='function')window.__syncoraSetPaused(false);", null)
+                    }
                 }
                 else -> Unit
             }
@@ -640,15 +643,13 @@ fun MediaBrowserScreen(
         onWatchWithFriends(title, url, poster)
     }
 
-    // Pause WebView JS/timers when idle on Start Page to conserve RAM/CPU on TV and phones.
+    // Pause only this WebView instance + JS sniffer when idle on Start Page (never call global pauseTimers()).
     LaunchedEffect(showStartPage, webViewRef) {
         val wv = webViewRef ?: return@LaunchedEffect
         if (showStartPage) {
             wv.evaluateJavascript("if(typeof window.__syncoraSetPaused==='function')window.__syncoraSetPaused(true);", null)
             wv.onPause()
-            wv.pauseTimers()
         } else {
-            wv.resumeTimers()
             wv.onResume()
             wv.evaluateJavascript("if(typeof window.__syncoraSetPaused==='function')window.__syncoraSetPaused(false);", null)
         }
@@ -668,7 +669,7 @@ fun MediaBrowserScreen(
                     Key.MediaPlayPause -> {
                         if (!showStartPage) {
                             webViewRef?.evaluateJavascript(
-                                "(function(){var v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})();",
+                                "(function(){var v=document.querySelector('video');if(v){if(v.paused){var p=v.play();if(p&&p.catch)p.catch(function(){});}else{v.pause();}}})();",
                                 null
                             )
                             true
@@ -734,6 +735,7 @@ fun MediaBrowserScreen(
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.background)
             ) {
+                androidx.compose.runtime.key(webViewGeneration) {
                 AndroidView(
                     factory = { ctx ->
                         WebView(ctx).apply {
@@ -894,6 +896,10 @@ fun MediaBrowserScreen(
                                                     destroy()
                                                     return true
                                                 }
+                                                override fun onRenderProcessGone(w: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                                                    w?.destroy()
+                                                    return true
+                                                }
                                             }
                                         }
                                         transport.webView = temp
@@ -928,6 +934,10 @@ fun MediaBrowserScreen(
                                                 destroy()
                                                 return true
                                             }
+                                            override fun onRenderProcessGone(w: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                                                w?.destroy()
+                                                return true
+                                            }
                                         }
                                     }
                                     transport.webView = temp
@@ -937,6 +947,28 @@ fun MediaBrowserScreen(
                             }
 
                             webViewClient = object : WebViewClient() {
+                                override fun onRenderProcessGone(
+                                    view: WebView?,
+                                    detail: RenderProcessGoneDetail?
+                                ): Boolean {
+                                    BrowserDiagnosticLog.record(
+                                        DiagCategory.PAGE,
+                                        DiagLevel.ERROR,
+                                        "WebView renderer reclaimed (low memory / crash)",
+                                        url = currentUrlRef.get(),
+                                        detail = "didCrash=${detail?.didCrash() == true}"
+                                    )
+                                    view?.let { crashed ->
+                                        runCatching { crashed.removeJavascriptInterface("SyncoraMediaBridge") }
+                                        runCatching { crashed.destroy() }
+                                        if (webViewRef === crashed) webViewRef = null
+                                    }
+                                    isLoading = false
+                                    showStartPage = true
+                                    webViewGeneration += 1
+                                    return true
+                                }
+
                                 override fun shouldOverrideUrlLoading(
                                     view: WebView?,
                                     request: WebResourceRequest?
@@ -1122,6 +1154,7 @@ fun MediaBrowserScreen(
                     update = { webViewRef = it },
                     modifier = Modifier.fillMaxSize()
                 )
+                }
 
                 // Beautiful Search-Engine Home overlay
                 if (showStartPage) {

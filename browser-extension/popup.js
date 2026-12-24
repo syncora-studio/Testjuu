@@ -96,12 +96,25 @@ function encodePayload(obj) {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+function sanitizeAppUrl(raw) {
+  const candidate = String(raw || "").trim() || DEFAULT_SYNCORA_URL;
+  try {
+    const u = new URL(candidate);
+    if (u.protocol === "https:" || u.protocol === "http:") {
+      return u.href.replace(/\/+$/, "");
+    }
+  } catch {
+    // Fallback below.
+  }
+  return "";
+}
+
 function openSyncoraAction(action, item) {
-  const base = (state.appUrl || DEFAULT_SYNCORA_URL).replace(/\/+$/, "");
+  const base = sanitizeAppUrl(state.appUrl) || DEFAULT_SYNCORA_URL;
   const payload = {
     action,
     url: item.url,
-    title: String(item.title || "Video").slice(0, 120),
+    title: String(item.title || "Video").trim().slice(0, 120) || "Video",
     poster: item.poster || "",
     roomCode: state.roomCode ? state.roomCode.toUpperCase() : "",
   };
@@ -273,9 +286,17 @@ async function triggerRescan() {
   try {
     await chrome.tabs.sendMessage(state.activeTabId, { type: "SYNCORA_FORCE_SCAN" });
   } catch {
-    // Tab may be chrome:// or restricted.
+    // Content script isn't injected yet on tabs opened before extension install/reload.
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId: state.activeTabId, allFrames: true },
+        files: ["content.js"],
+      });
+    } catch {
+      // Tab may be chrome:// or restricted.
+    }
   }
-  setTimeout(fetchTabMedia, 200);
+  setTimeout(fetchTabMedia, 350);
 }
 
 async function init() {
@@ -308,12 +329,17 @@ async function init() {
   });
 
   $("save-settings-btn").addEventListener("click", async () => {
-    const rawUrl = $("app-url-input").value.trim() || DEFAULT_SYNCORA_URL;
+    const cleanUrl = sanitizeAppUrl($("app-url-input").value);
+    if (!cleanUrl) {
+      showToast(state.lang === "ar" ? "الرابط يجب أن يبدأ بـ https:// أو http://" : "URL must start with https:// or http://");
+      return;
+    }
     const rawRoom = $("room-code-input").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
-    state.appUrl = rawUrl;
+    state.appUrl = cleanUrl;
     state.roomCode = rawRoom;
+    $("app-url-input").value = cleanUrl;
     $("room-code-input").value = rawRoom;
-    await chrome.storage.sync.set({ syncoraAppUrl: rawUrl, syncoraRoomCode: rawRoom });
+    await chrome.storage.sync.set({ syncoraAppUrl: cleanUrl, syncoraRoomCode: rawRoom });
     $("settings-panel").classList.add("hidden");
     showToast(STRINGS[state.lang].savedSettings);
   });

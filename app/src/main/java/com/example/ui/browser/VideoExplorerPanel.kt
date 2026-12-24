@@ -361,7 +361,7 @@ fun VideoExplorerPanel(
                         onSave = onSaveToLibrary?.let { saveFn ->
                             { url, poster ->
                                 savedUrls[url] = true
-                                saveFn(group.primary.media.suggestedTitle.take(120), url, poster)
+                                saveFn(group.primary.media.suggestedTitle.ifBlank { "Video" }.take(120), url, poster)
                             }
                         },
                         onPrimaryAction = { url, poster ->
@@ -438,7 +438,7 @@ fun VideoExplorerPanel(
                                         onSave = onSaveToLibrary?.let { saveFn ->
                                             { url, poster ->
                                                 savedUrls[url] = true
-                                                saveFn(group.primary.media.suggestedTitle.take(120), url, poster)
+                                                saveFn(group.primary.media.suggestedTitle.ifBlank { "Video" }.take(120), url, poster)
                                             }
                                         },
                                         onPrimaryAction = { url, poster ->

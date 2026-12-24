@@ -5,7 +5,7 @@ object AudioRouteControl {
     const val TARGET_PHONE = "SYNCORA_AUDIO:PHONE"
     const val TARGET_TV = "SYNCORA_AUDIO:TV"
 
-    fun isControlMessage(text: String): Boolean = text.startsWith(PREFIX)
+    fun isControlMessage(text: String): Boolean = text.trim().startsWith(PREFIX)
 
     fun isControlMessage(message: RoomMessage): Boolean = isControlMessage(message.text)
 

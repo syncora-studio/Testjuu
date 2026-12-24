@@ -164,6 +164,7 @@ class RoomViewModel(
     private var isSendingChat = false
     private var isSendingSticker = false
     private var isSendingVoiceNote = false
+    private var isTogglingAudioRoute = false
 
     init {
         viewModelScope.launch {
@@ -644,15 +645,21 @@ class RoomViewModel(
     }
 
     fun togglePrivateAudioOnPhone() {
+        if (isTogglingAudioRoute) return
+        isTogglingAudioRoute = true
         val nextPhone = !audioRoutedToPhone.value
         val marker = if (nextPhone) AudioRouteControl.TARGET_PHONE else AudioRouteControl.TARGET_TV
         // Keep phone unmuted when taking audio from TV.
         if (nextPhone) _localMuted.value = false
         viewModelScope.launch {
-            repository.sendMessage(roomCode, marker, kind = "SYSTEM")
-                .onFailure { err ->
-                    _toastMessage.value = extractFirestoreMessage(err, "Unable to switch audio output.")
-                }
+            try {
+                repository.sendMessage(roomCode, marker, kind = "SYSTEM")
+                    .onFailure { err ->
+                        _toastMessage.value = extractFirestoreMessage(err, "Unable to switch audio output.")
+                    }
+            } finally {
+                isTogglingAudioRoute = false
+            }
         }
     }
 

@@ -404,7 +404,7 @@ window.open = function (...args) {
 function parseMediaUrl(raw, customTitle = "") {
   const trimmed = String(raw || "").trim();
   if (!trimmed) throw new Error("Enter a YouTube or video URL.");
-  if (trimmed.length > 1000) throw new Error("URL exceeds 1000 characters.");
+  if (trimmed.length > 2048) throw new Error("URL exceeds 2048 characters.");
   const ytId = extractYoutubeId(trimmed);
   if (ytId) {
     return {
@@ -654,13 +654,30 @@ async function handleAuthUserChanged(user) {
 }
 
 const SYNCORA_AUDIO_PREFIX = "SYNCORA_AUDIO:";
+const PENDING_IMPORT_KEY = "syncora_pending_import";
 
 function isAudioControlMessage(msg) {
-  return String(msg?.text || "").startsWith(SYNCORA_AUDIO_PREFIX);
+  return String(msg?.text || "").trim().startsWith(SYNCORA_AUDIO_PREFIX);
+}
+
+// Capture #syncora_import= immediately on boot so it survives Google redirect sign-in.
+if (location.hash.startsWith("#syncora_import=")) {
+  try {
+    sessionStorage.setItem(PENDING_IMPORT_KEY, location.hash);
+  } catch {
+    // Ignore storage restriction.
+  }
 }
 
 function decodeSyncoraImportHash() {
-  const hash = location.hash || "";
+  let hash = location.hash || "";
+  if (!hash.startsWith("#syncora_import=")) {
+    try {
+      hash = sessionStorage.getItem(PENDING_IMPORT_KEY) || "";
+    } catch {
+      hash = "";
+    }
+  }
   if (!hash.startsWith("#syncora_import=")) return null;
   const encoded = hash.slice("#syncora_import=".length).trim();
   if (!encoded) return null;
@@ -674,11 +691,11 @@ function decodeSyncoraImportHash() {
     const payload = JSON.parse(json);
     if (!payload || typeof payload !== "object") return null;
     const rawUrl = safeHttpUrl(String(payload.url || "").trim());
-    if (!rawUrl) return null;
+    if (!rawUrl || rawUrl.length > 2048) return null;
     const action = String(payload.action || "save").toLowerCase();
     return {
       action: action === "cast" || action === "watch" ? action : "save",
-      url: rawUrl.slice(0, 1800),
+      url: rawUrl,
       title: String(payload.title || "").trim().slice(0, 120),
       poster: safeHttpUrl(String(payload.poster || "").trim()).slice(0, 1000),
       roomCode: normalizeCode(payload.roomCode || ""),
@@ -692,10 +709,17 @@ function decodeSyncoraImportHash() {
 async function handleSyncoraImportHash() {
   const payload = decodeSyncoraImportHash();
   if (!payload || !currentUser) return false;
-  history.replaceState(null, "", location.pathname + location.search);
+  try {
+    sessionStorage.removeItem(PENDING_IMPORT_KEY);
+  } catch {
+    // Ignore storage restriction.
+  }
+  if (location.hash.startsWith("#syncora_import=")) {
+    history.replaceState(null, "", location.pathname + location.search);
+  }
   try {
     const parsed = parseMediaUrl(payload.url, payload.title);
-    const title = (payload.title || parsed.suggestedTitle).slice(0, 120);
+    const title = (payload.title || parsed.suggestedTitle || "Video").trim().slice(0, 120) || "Video";
     const posterUrl =
       payload.poster ||
       (parsed.youtubeId ? `https://img.youtube.com/vi/${parsed.youtubeId}/hqdefault.jpg` : "");
@@ -722,6 +746,9 @@ async function handleSyncoraImportHash() {
     // Cast / watch immediately in target room, active room, or a new room.
     if (payload.roomCode.length === 6) {
       await joinAndOpenRoom(payload.roomCode);
+      if (activeRoomCode !== payload.roomCode) {
+        return true;
+      }
       const roomRef = doc(db, "rooms", payload.roomCode);
       const snap = await getDoc(roomRef);
       if (snap.exists()) {

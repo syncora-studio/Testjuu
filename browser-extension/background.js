@@ -4,13 +4,48 @@
 const tabMedia = new Map();
 const MAX_ITEMS_PER_TAB = 40;
 const MIN_VIDEO_BYTES = 250 * 1024;
+const SESSION_KEY_PREFIX = "syncora_tab_";
+
+let persistTimer = null;
+function schedulePersistTab(tabId) {
+  if (!chrome.storage?.session || !Number.isInteger(tabId) || tabId < 0) return;
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    const map = tabMedia.get(tabId);
+    const key = `${SESSION_KEY_PREFIX}${tabId}`;
+    if (!map || map.size === 0) {
+      chrome.storage.session.remove(key).catch(() => {});
+    } else {
+      chrome.storage.session.set({ [key]: [...map.values()] }).catch(() => {});
+    }
+  }, 150);
+}
+
+async function restoreTabFromSession(tabId) {
+  if (!chrome.storage?.session || !Number.isInteger(tabId) || tabId < 0) return;
+  if (tabMedia.has(tabId)) return;
+  try {
+    const key = `${SESSION_KEY_PREFIX}${tabId}`;
+    const data = await chrome.storage.session.get(key);
+    const saved = data?.[key];
+    if (Array.isArray(saved) && saved.length > 0 && !tabMedia.has(tabId)) {
+      const map = new Map();
+      for (const item of saved) {
+        if (item?.url) map.set(item.url, item);
+      }
+      tabMedia.set(tabId, map);
+    }
+  } catch {
+    // Session storage unavailable.
+  }
+}
 
 const EXT_RE = /\.(?:m3u8|m3u|mpd|mp4|webm|m4v|mov|mkv|flv|ogv)(?:[?&#]|%3f|%26|%23|$)/i;
 const QUERY_EXT_RE = /[?&][^=&#]+=[^&#]*\.(?:m3u8|m3u|mpd|mp4|webm|m4v|mov|mkv|flv|ogv)(?:[&#]|%3f|%26|%23|$)/i;
 const HLS_RE = /\.m3u8(?:[?&#]|%3f|%26|%23|$)|\.m3u(?:[?&#]|%3f|%26|%23|$)|format=m3u8|type=m3u8|mime=application(?:%2f|\/)(?:x-mpegurl|vnd\.apple\.mpegurl)|master\.json/i;
 const DASH_RE = /\.mpd(?:[?&#]|%3f|%26|%23|$)|dash\+xml/i;
 const WEBM_RE = /\.webm(?:[?&#]|%3f|%26|%23|$)|mime=video(?:%2f|\/)webm/i;
-const NON_MEDIA_PATH_RE = /\.(?:vtt|srt|ass|jpg|jpeg|png|webp|svg|ico|css|js|woff|woff2|ttf|ts|m4s)$/i;
+const NON_MEDIA_PATH_RE = /\.(?:vtt|srt|ass|jpg|jpeg|png|webp|gif|svg|ico|css|js|woff|woff2|ttf|ts|m4s|mp3|m4a|aac|wav|opus)$/i;
 const NOISE_RE = /(?:doubleclick|googlesyndication|popads|popcash|propeller|adsterra|exoclick|clickadu|juicyads|trafficjunky|hilltopads|monetag|\/ads?\/|\/ad[-_]|preroll|vpaid|storyboard|sprite|(?:^|[/?&_=-])vast(?:[/?&._=-]|$))/i;
 
 const EMBED_RE = /(?:youtube\.com\/embed|youtube-nocookie\.com\/embed|vkvideo\.(?:ru|com)\/(?:video|clip)-?\d+_\d+|vkvideo\.(?:ru|com)\/(?:video|clip|playlist)\/|vk\.(?:com|ru)\/(?:video_ext\.php|(?:video|clip)-?\d+_\d+|video\/|clip\/|playlist\/-?\d+_\d+)|vk\.(?:com|ru)\/[^#]*[?&]z=(?:video|clip)-?\d+_\d+|ok\.ru\/(?:video|videoembed|live)\/\d+|odnoklassniki\.ru\/video\/\d+|(?:my|video)\.mail\.ru\/[^#]*\/(?:video|videoembed)(?:\/|$)|rutube\.ru\/(?:video|play\/embed|shorts)\/|sibnet\.ru\/(?:shell\.php|video\d+)|myvi\.(?:ru|top|tv)\/(?:watch|embed|video)\/|player\.vimeo\.com|vimeo\.com\/(?:video\/)?\d{6,}|dailymotion\.com\/(?:embed\/)?video\/|dai\.ly\/[a-z0-9]{5,}|streamable\.com\/(?:e\/)?(?!login|signup|signin|pricing|about|privacy|terms|contact|support|blog|careers|features|enterprise|help|status|settings|dashboard|account|profile|explore|home|search|cookies|dmca|tos|upgrade|videos|discover)[a-z0-9]{4,16}(?:[?#/]|$)|player\.twitch\.tv|clips\.twitch\.tv\/[a-z0-9_-]+|twitch\.tv\/(?:videos\/\d+|[^/?#]+\/clip\/)|kick\.com\/(?:videos?\/|[^/?#]+\/clips\/)|archive\.org\/(?:embed|details)\/|rumble\.com\/(?:embed\/)?v[a-z0-9]{4,}|bitchute\.com\/(?:video|embed)\/|player\.bilibili\.com|bilibili\.com\/video\/(?:bv|av)[a-z0-9]+|b23\.tv\/[a-z0-9]{4,}|embed\.nicovideo\.jp|nicovideo\.jp\/watch\/(?:sm|nm|so)\d+|nico\.ms\/(?:sm|nm|so)\d+|odysee\.com\/(?:@[^/?#]+\/[^/?#]+|\$\/embed\/)|loom\.com\/(?:share|embed)\/|coub\.com\/(?:view|embed)\/|wistia\.(?:com|net)\/(?:medias|embed)\/|drive\.google\.com\/file\/d\/|fb\.watch\/[a-z0-9_-]+|facebook\.com\/(?:reel\/\d+|[^/?#]+\/videos\/\d+|videos\/\d+|share\/v\/|watch\/?\?[^#]*v=\d+)|tiktok\.com\/(?:@[^/?#]+\/)?video\/\d+|v[mt]\.tiktok\.com\/[a-z0-9]+|instagram\.com\/(?:reel|reels|tv|p)\/|pixeldrain\.com\/[ul]\/|gofile\.io\/d\/|krakenfiles\.com\/view\/|dood\.|ds2play\.|filemoon\.|streamwish\.|strwish\.|wishembed\.|vidmoly\.|mixdrop\.|voe\.sx|streamtape\.|lulustream\.|luluvdo\.|vidsrc\.|2embed\.|superembed\.|autoembed\.|mp4upload\.|uqload\.|vidoza\.|upstream\.|sendvid\.|fembed\.|streamsb\.|sbplay\.|vidhide\.|vidhidevip\.|filelions\.|emturbovid\.|streamhub\.|hgcloud\.|goodstream\.|myvidplay\.|vidtube\.|strcloud\.|vembed\.|mivalyo\.|cybervynx\.|vidguard\.|streamlare\.|bunkr\.|\/embed[-/])/i;
@@ -110,10 +145,11 @@ function upsertTabMedia(tabId, incoming) {
     }
   })();
 
+  const resolvedFormat = prev?.format && prev.format !== "VIDEO" && format === "VIDEO" ? prev.format : format;
   const merged = {
     url,
     title: cleanTitle(incoming.title || prev?.title, url),
-    format: prev?.format && prev.format !== "VIDEO" && format === "VIDEO" ? prev.format : format,
+    format: resolvedFormat,
     poster: incoming.poster || prev?.poster || "",
     width: Math.max(prev?.width || 0, Number(incoming.width) || 0),
     height: Math.max(prev?.height || 0, Number(incoming.height) || 0),
@@ -121,7 +157,7 @@ function upsertTabMedia(tabId, incoming) {
     bytes: Math.max(prev?.bytes || 0, Number(incoming.bytes) || 0),
     source: incoming.source || prev?.source || "NET",
     host,
-    isEmbedPage: (format === "EMBED"),
+    isEmbedPage: resolvedFormat === "EMBED",
     discoveredAt: prev?.discoveredAt || Date.now(),
   };
   merged.hiddenReason = inferHideReason(merged);
@@ -134,6 +170,7 @@ function upsertTabMedia(tabId, incoming) {
     map.delete(sorted[0].url);
   }
 
+  schedulePersistTab(tabId);
   updateBadge(tabId);
 }
 
@@ -155,16 +192,23 @@ chrome.webRequest.onHeadersReceived.addListener(
     if (details.tabId < 0) return;
     let contentType = "";
     let contentLength = 0;
+    let totalRangeBytes = 0;
     for (const h of details.responseHeaders || []) {
       const name = String(h.name || "").toLowerCase();
       if (name === "content-type") contentType = h.value || "";
       if (name === "content-length") contentLength = Number.parseInt(h.value || "0", 10) || 0;
+      if (name === "content-range") {
+        // e.g. "bytes 0-65535/123456789" -> full file size is after "/"
+        const match = String(h.value || "").match(/\/(\d+)\s*$/);
+        if (match) totalRangeBytes = Number.parseInt(match[1], 10) || 0;
+      }
     }
+    const resolvedBytes = totalRangeBytes > 0 ? totalRangeBytes : contentLength;
     if (isMediaCandidate(details.url, contentType)) {
       upsertTabMedia(details.tabId, {
         url: details.url,
         contentType,
-        bytes: contentLength,
+        bytes: resolvedBytes,
         source: "HDR",
       });
     }
@@ -175,14 +219,17 @@ chrome.webRequest.onHeadersReceived.addListener(
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   tabMedia.delete(tabId);
+  chrome.storage?.session?.remove(`${SESSION_KEY_PREFIX}${tabId}`).catch(() => {});
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  if (changeInfo.status === "loading" && changeInfo.url) {
+  if (changeInfo.status === "loading") {
     tabMedia.delete(tabId);
-    if (isMediaCandidate(changeInfo.url)) {
+    chrome.storage?.session?.remove(`${SESSION_KEY_PREFIX}${tabId}`).catch(() => {});
+    const targetUrl = changeInfo.url || tab?.url || "";
+    if (isMediaCandidate(targetUrl)) {
       upsertTabMedia(tabId, {
-        url: changeInfo.url,
+        url: targetUrl,
         title: tab?.title || "",
         source: "PAGE",
       });
@@ -208,16 +255,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === "SYNCORA_GET_TAB_MEDIA") {
     const tabId = message.tabId;
-    const map = tabMedia.get(tabId);
-    const items = map
-      ? [...map.values()].sort((a, b) => b.score - a.score)
-      : [];
-    sendResponse({ items });
-    return false;
+    restoreTabFromSession(tabId).then(() => {
+      const map = tabMedia.get(tabId);
+      const items = map
+        ? [...map.values()].sort((a, b) => b.score - a.score)
+        : [];
+      sendResponse({ items });
+    });
+    return true;
   }
 
   if (message.type === "SYNCORA_CLEAR_TAB_MEDIA") {
     tabMedia.delete(message.tabId);
+    chrome.storage?.session?.remove(`${SESSION_KEY_PREFIX}${message.tabId}`).catch(() => {});
     updateBadge(message.tabId);
     sendResponse({ ok: true });
     return false;
