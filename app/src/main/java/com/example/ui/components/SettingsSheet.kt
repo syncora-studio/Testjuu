@@ -120,7 +120,7 @@ fun SettingsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.96f),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
         shape = MaterialTheme.shapes.extraLarge,
         dragHandle = {
             Box(
@@ -568,9 +568,17 @@ fun SettingsSheet(
                 var turnUserInput by remember(settings.turnUsername) { mutableStateOf(settings.turnUsername) }
                 var turnPassInput by remember(settings.turnCredential) { mutableStateOf(settings.turnCredential) }
                 var turnSaved by remember { mutableStateOf(false) }
+                var showTurnConfig by remember { mutableStateOf(settings.turnUrls.isNotBlank()) }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(12.dp))
+                            .tvFocusHalo(RoundedCornerShape(12.dp))
+                            .clickable { showTurnConfig = !showTurnConfig }
+                            .padding(vertical = 6.dp, horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -580,18 +588,30 @@ fun SettingsSheet(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
                         )
-                        Text(
-                            text = stringResource(R.string.settings_voice_turn_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_voice_turn_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_voice_turn_sub),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = if (showTurnConfig) 3 else 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        StatusPill(
+                            label = if (showTurnConfig) "−" else "+",
+                            color = MaterialTheme.colorScheme.primary,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f),
+                            dotActive = false
                         )
                     }
-                    Text(
-                        text = stringResource(R.string.settings_voice_turn_sub),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    AnimatedVisibility(visible = showTurnConfig) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = turnUrlsInput,
                         onValueChange = {
@@ -672,6 +692,8 @@ fun SettingsSheet(
                             ) {
                                 Text(stringResource(R.string.settings_turn_clear))
                             }
+                        }
+                    }
                         }
                     }
                 }

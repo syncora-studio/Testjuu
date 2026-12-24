@@ -1,25 +1,20 @@
 # Syncora design system
 
-Syncora combines the restrained, image-led presentation of [DJI](https://github.com/kwakseongjae/oh-my-design/tree/main/design-md/dji) with the neutral interface hierarchy of [Expo](https://github.com/kwakseongjae/oh-my-design/tree/main/design-md/expo).
+Syncora uses a unified **Smoked Gray Liquid Glass** design language across Phone, Foldable, Tablet, Android TV, and Desktop/Web, informed by modern streaming ergonomics (Apple TV / tvOS Liquid Glass, Infuse, Netflix, and Material 3 Adaptive).
 
 ## Surfaces
 
-- Use a cinematic dark canvas and full-bleed photography for the web introduction and video playback.
-- Use off-white `#f0f0f3` backgrounds, white panels, and fine gray borders in the workspace.
-- Keep the silver Syncora mark on a dark backing where the background is light.
-- Use near-black for primary actions and blue for links and keyboard focus.
+- Base canvas: smoked charcoal gray (`#121418` web, `#16191F` Android) with subtle ambient depth — no stark white or crushed pure black backgrounds.
+- Glass panels: translucent smoked gray (`rgba(38, 43, 52, 0.72)` web, `GlassDarkSurface` / `GlassDarkElevated` on Android) with `1px` specular top edge highlights and frosted blur on the web.
+- Soft metallic gray alternative: Android's secondary light mode option uses calm metallic gray (`#D4D8E0` / `#E0E3EA`) instead of harsh white.
+- Accents: brushed silver (`#D8DEE8`) for primary actions and TV/keyboard focus halos; emerald (`#34D399`) strictly for live sync/connection status; crimson (`#EF4444`) strictly for errors, destructive actions, and recording indicators.
 
-## Typography and controls
+## Adaptive navigation & controls
 
-- Use the platform sans-serif stack, compact navigation, and clear heading levels.
-- Use rounded primary actions and moderately rounded cards.
-- Keep layouts spacious and adapt navigation to a bottom bar on small screens.
-- Preserve the user's selected Android theme. New installations start in light mode.
+- **Phone (`< 680dp` Android / `<= 900px` Web)**: floating smoked-glass bottom navigation capsule within thumb reach, minimal top bar, and a single corner action button.
+- **Foldable & Tablet (`>= 680dp` Android)**: adaptive frosted glass side `NavigationRail` (icon rail on medium, expanded labeled rail on large screens) and multi-column room grids.
+- **Android TV (`UI_MODE_TYPE_TELEVISION`)**: expanded glass side rail, `48dp+` D-pad targets, high-contrast luminous silver `tvFocusHalo`, and clean auto-hiding player controls.
+- **Desktop / Web (`>= 901px`)**: fixed translucent smoked-glass sidebar, blurred topbar, rounded glass room stage with consolidated player controls, and high-visibility `:focus-visible` outlines.
+- **Settings**: grouped calm glass cards with collapsible advanced TURN relay configuration so everyday settings remain effortless to scan.
 
-## Motion and accessibility
-
-- Use short, restrained transitions on imagery and interactive controls.
-- Honor reduced-motion preferences on the web.
-- Keep text legible over imagery with a dark gradient and visible focus states.
-
-Web overrides live in `web/styles/reference-theme.css`. Android colors and shapes live in `app/src/main/java/com/example/ui/theme`.
+Web overrides live in `web/styles/reference-theme.css`. Android colors, glass modifiers, and adaptive navigation live in `app/src/main/java/com/example/ui/`.

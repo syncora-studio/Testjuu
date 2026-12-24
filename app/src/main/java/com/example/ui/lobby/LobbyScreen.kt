@@ -1,7 +1,10 @@
 package com.example.ui.lobby
 
 import com.example.ui.motion.screenEntrance
+import android.app.UiModeManager
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -18,10 +21,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -222,21 +227,31 @@ fun LobbyScreen(
     val photoUrl = userProfile?.photoUrl?.ifBlank { null } ?: currentUser?.photoUrl?.toString()
     val defaultRoomTitle = stringResource(R.string.room_default_title)
 
+    val isTv = remember(context) {
+        val uiModeManager = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+        uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.background)
+                Brush.radialGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
+                        MaterialTheme.colorScheme.background
+                    ),
+                    radius = 1400f
                 )
             )
     ) {
         val availWidth = maxWidth
-        val isWideHeader = availWidth >= 780.dp
+        val useSideRail = availWidth >= 680.dp || isTv
+        val expandRailLabels = availWidth >= 1020.dp || isTv
         val isInlineHero = availWidth >= 680.dp
         val columnCount = when {
-            availWidth >= 960.dp -> 3
-            availWidth >= 600.dp -> 2
+            availWidth >= 1060.dp -> 3
+            availWidth >= 640.dp -> 2
             else -> 1
         }
         val isTightPhone = availWidth < 360.dp
@@ -246,12 +261,12 @@ fun LobbyScreen(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
-                if (!isWideHeader) {
+                if (!useSideRail) {
                     PhoneLobbyNavigation(activeTab = activeTab, onSelectTab = { activeTab = it })
                 }
             },
             floatingActionButton = {
-                if (!isWideHeader && (activeTab == 0 || activeTab == 2)) {
+                if (!useSideRail && (activeTab == 0 || activeTab == 2)) {
                     FloatingActionButton(
                         onClick = {
                             if (activeTab == 0) showCreateDialog = true
@@ -276,151 +291,131 @@ fun LobbyScreen(
                 }
             }
         ) { innerPadding ->
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
                     .screenEntrance()
             ) {
-                // Full-width subtle top navigation bar matching the Syncora Web topbar
-                Surface(
-                    color = MaterialTheme.colorScheme.background,
-                    modifier = Modifier.fillMaxWidth()
+                if (useSideRail) {
+                    AdaptiveGlassSideRail(
+                        activeTab = activeTab,
+                        libraryCount = libraryItems.size,
+                        friendsCount = friends.size,
+                        expanded = expandRailLabels,
+                        onSelectTab = { activeTab = it },
+                        onPrimaryAction = {
+                            if (activeTab == 2) showAddLibrarySheet = true
+                            else showCreateDialog = true
+                        },
+                        primaryActionIsLibrary = activeTab == 2
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = 1180.dp)
-                                .align(Alignment.CenterHorizontally)
-                                .padding(
-                                    horizontal = 14.dp,
-                                    vertical = if (activeTab == 1 && !isWideHeader) 2.dp else 10.dp
-                                ),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                    // Calm smoked-glass top bar (decluttered: sign-out lives safely inside Settings)
+                    Surface(
+                        color = Color.Transparent,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 1220.dp)
+                                    .align(Alignment.CenterHorizontally)
+                                    .padding(
+                                        horizontal = 16.dp,
+                                        vertical = if (activeTab == 1 && !useSideRail) 4.dp else 10.dp
+                                    ),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
+                                    if (!useSideRail) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                        ) {
+                                            Image(
+                                                painter = painterResource(R.drawable.ic_syncora_mark),
+                                                contentDescription = stringResource(R.string.cd_app_logo),
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .liquidGlass(shape = RoundedCornerShape(9.dp), elevated = true)
+                                                    .padding(4.dp)
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.app_name),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onBackground,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    } else {
+                                        val activeSectionTitle = when (activeTab) {
+                                            1 -> stringResource(R.string.lobby_tab_browse)
+                                            2 -> stringResource(R.string.lobby_tab_library)
+                                            3 -> stringResource(R.string.lobby_tab_friends)
+                                            4 -> stringResource(R.string.lobby_tab_history)
+                                            else -> stringResource(R.string.lobby_tab_rooms)
+                                        }
+                                        Text(
+                                            text = activeSectionTitle,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Image(
-                                        painter = painterResource(R.drawable.ic_syncora_mark),
-                                        contentDescription = stringResource(R.string.cd_app_logo),
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .background(Color(0xFF202630), RoundedCornerShape(8.dp))
-                                            .padding(3.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.app_name),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onBackground,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                if (isWideHeader) {
-                                    LobbySegmentedNav(
-                                        activeTab = activeTab,
-                                        libraryCount = libraryItems.size,
-                                        friendsCount = friends.size,
-                                        onSelectTab = { activeTab = it }
-                                    )
-                                }
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                if (isWideHeader && (activeTab == 0 || activeTab == 2)) {
-                                    Button(
-                                        onClick = {
-                                            if (activeTab == 0) showCreateDialog = true
-                                            else showAddLibrarySheet = true
-                                        },
-                                        shape = CircleShape,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = MaterialTheme.colorScheme.primary,
-                                            contentColor = MaterialTheme.colorScheme.onPrimary
-                                        ),
-                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                                        modifier = Modifier
-                                            .height(48.dp)
-                                            .tvFocusHalo(CircleShape)
-                                            .testTag(if (activeTab == 0) "create_room_fab" else "add_library_fab")
-                                    ) {
-                                        Icon(
-                                            imageVector = if (activeTab == 0) Icons.Outlined.Add else Icons.Outlined.Movie,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = if (activeTab == 0) {
-                                                stringResource(R.string.create_room)
-                                            } else {
-                                                stringResource(R.string.library_add)
-                                            },
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1
-                                        )
+                                    if (settingsStore != null) {
+                                        IconButton(
+                                            onClick = { showSettings = true },
+                                            modifier = Modifier
+                                                .tvFocusHalo(CircleShape)
+                                                .testTag("lobby_settings_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Settings,
+                                                contentDescription = stringResource(R.string.cd_settings),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
-                                }
-
-                                IconButton(
-                                    onClick = { showProfileDialog = true },
-                                    modifier = Modifier
-                                        .tvFocusHalo(CircleShape)
-                                        .testTag("lobby_profile_button")
-                                ) {
-                                    UserAvatar(
-                                        photoUrl = photoUrl,
-                                        displayName = userName,
-                                        size = 34.dp
-                                    )
-                                }
-
-                                if (settingsStore != null) {
                                     IconButton(
-                                        onClick = { showSettings = true },
+                                        onClick = { showProfileDialog = true },
                                         modifier = Modifier
                                             .tvFocusHalo(CircleShape)
-                                            .testTag("lobby_settings_button")
+                                            .testTag("lobby_profile_button")
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Settings,
-                                            contentDescription = stringResource(R.string.cd_settings),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        UserAvatar(
+                                            photoUrl = photoUrl,
+                                            displayName = userName,
+                                            size = 34.dp
                                         )
                                     }
                                 }
-                                IconButton(
-                                    onClick = { signOut(credentialManager, scope) },
-                                    modifier = Modifier
-                                        .tvFocusHalo(CircleShape)
-                                        .testTag("sign_out_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Outlined.ExitToApp,
-                                        contentDescription = stringResource(R.string.sign_out),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
                             }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
-                }
 
                 Column(
                     modifier = Modifier
@@ -557,8 +552,8 @@ fun LobbyScreen(
                             contentPadding = PaddingValues(
                                 start = 16.dp,
                                 end = 16.dp,
-                                top = if (isWideHeader) 20.dp else 8.dp,
-                                bottom = 96.dp
+                                top = if (useSideRail) 20.dp else 10.dp,
+                                bottom = 104.dp
                             ),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
@@ -775,6 +770,7 @@ fun LobbyScreen(
             }
         }
     }
+    }
 
     if (showCreateDialog) {
         CreateRoomDialog(
@@ -841,23 +837,224 @@ private fun PhoneLobbyNavigation(activeTab: Int, onSelectTab: (Int) -> Unit) {
         Icons.Outlined.History
     )
     val tags = listOf("rooms", "browse", "library", "friends", "history")
-    NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
     ) {
-        labels.forEachIndexed { index, label ->
-            NavigationBarItem(
-                selected = activeTab == index,
-                onClick = { onSelectTab(index) },
-                icon = { Icon(icons[index], contentDescription = null) },
-                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                colors = NavigationBarItemDefaults.colors(
-                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.onSurface
-                ),
-                modifier = Modifier.testTag("lobby_tab_${tags[index]}")
+        Surface(
+            color = Color.Transparent,
+            shape = CircleShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .liquidGlass(shape = CircleShape, elevated = true)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                labels.forEachIndexed { index, label ->
+                    val selected = activeTab == index
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 50.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                else Color.Transparent,
+                                CircleShape
+                            )
+                            .tvFocusHalo(CircleShape)
+                            .clickable { onSelectTab(index) }
+                            .padding(vertical = 6.dp, horizontal = 2.dp)
+                            .testTag("lobby_tab_${tags[index]}")
+                    ) {
+                        Icon(
+                            imageVector = icons[index],
+                            contentDescription = label,
+                            tint = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdaptiveGlassSideRail(
+    activeTab: Int,
+    libraryCount: Int,
+    friendsCount: Int,
+    expanded: Boolean,
+    onSelectTab: (Int) -> Unit,
+    onPrimaryAction: () -> Unit,
+    primaryActionIsLibrary: Boolean
+) {
+    val labels = listOf(
+        stringResource(R.string.lobby_tab_rooms),
+        stringResource(R.string.lobby_tab_browse),
+        if (libraryCount == 0) stringResource(R.string.lobby_tab_library)
+        else stringResource(R.string.lobby_tab_library_count, libraryCount),
+        if (friendsCount == 0) stringResource(R.string.lobby_tab_friends)
+        else stringResource(R.string.lobby_tab_friends_count, friendsCount),
+        stringResource(R.string.lobby_tab_history)
+    )
+    val icons = listOf(
+        Icons.Outlined.Movie,
+        Icons.Outlined.Language,
+        Icons.Outlined.VideoLibrary,
+        Icons.Outlined.People,
+        Icons.Outlined.History
+    )
+    val tags = listOf("rooms", "browse", "library", "friends", "history")
+    val railWidth = if (expanded) 224.dp else 76.dp
+
+    Column(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(railWidth)
+            .padding(start = 10.dp, top = 10.dp, bottom = 10.dp)
+            .liquidGlass(shape = RoundedCornerShape(24.dp), elevated = true)
+            .padding(horizontal = if (expanded) 12.dp else 8.dp, vertical = 14.dp),
+        horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = if (expanded) 6.dp else 0.dp, vertical = 4.dp)
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_syncora_mark),
+                contentDescription = stringResource(R.string.cd_app_logo),
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest, RoundedCornerShape(9.dp))
+                    .padding(4.dp)
             )
+            if (expanded) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Button(
+            onClick = onPrimaryAction,
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ),
+            contentPadding = if (expanded) PaddingValues(horizontal = 16.dp, vertical = 0.dp) else PaddingValues(0.dp),
+            modifier = Modifier
+                .then(if (expanded) Modifier.fillMaxWidth() else Modifier.size(48.dp))
+                .height(48.dp)
+                .tvFocusHalo(CircleShape)
+                .testTag(if (primaryActionIsLibrary) "add_library_fab" else "create_room_fab")
+        ) {
+            Icon(
+                imageVector = if (primaryActionIsLibrary) Icons.Outlined.Movie else Icons.Outlined.Add,
+                contentDescription = if (primaryActionIsLibrary) {
+                    stringResource(R.string.library_add)
+                } else {
+                    stringResource(R.string.create_room)
+                },
+                modifier = Modifier.size(18.dp)
+            )
+            if (expanded) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (primaryActionIsLibrary) {
+                        stringResource(R.string.library_add)
+                    } else {
+                        stringResource(R.string.create_room)
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        labels.forEachIndexed { index, label ->
+            val selected = activeTab == index
+            val itemShape = RoundedCornerShape(14.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (expanded) Arrangement.spacedBy(12.dp) else Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .clip(itemShape)
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                        else Color.Transparent,
+                        itemShape
+                    )
+                    .border(
+                        width = if (selected) 1.dp else 0.dp,
+                        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                        else Color.Transparent,
+                        shape = itemShape
+                    )
+                    .tvFocusHalo(itemShape)
+                    .clickable { onSelectTab(index) }
+                    .padding(horizontal = if (expanded) 12.dp else 0.dp, vertical = 10.dp)
+                    .testTag("lobby_tab_${tags[index]}")
+            ) {
+                Icon(
+                    imageVector = icons[index],
+                    contentDescription = label,
+                    tint = if (selected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+                if (expanded) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selected) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }

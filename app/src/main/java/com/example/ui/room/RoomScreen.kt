@@ -128,11 +128,14 @@ import com.example.ui.components.PlayerCommand
 import com.example.ui.components.SettingsSheet
 import com.example.ui.components.StatusPill
 import com.example.ui.components.YouTubeSyncPlayer
+import com.example.ui.components.liquidGlass
 import com.example.ui.components.tvFocusHalo
 import com.example.ui.theme.DiscordGreen
 import com.example.ui.theme.DriftAmber
 import com.example.ui.theme.MonoMicroLabel
 import com.example.ui.theme.MonoReadoutSmall
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 
 private fun Context.findActivity(): Activity? {
     var ctx = this
@@ -333,8 +336,20 @@ fun RoomScreen(
             val portraitVideoMaxHeight = if (!isSideBySide) (maxHeight * 0.42f).coerceAtLeast(180.dp) else Dp.Unspecified
 
             Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             modifier = Modifier
                 .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f),
+                            MaterialTheme.colorScheme.background
+                        ),
+                        radius = 1500f
+                    )
+                )
                 .onPreviewKeyEvent { keyEvent ->
                     if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (keyEvent.key) {
@@ -357,13 +372,10 @@ fun RoomScreen(
                         else -> false
                     }
                 },
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
                     titleContentColor = MaterialTheme.colorScheme.onSurface
                 ),
                 navigationIcon = {
@@ -611,10 +623,10 @@ fun RoomScreen(
         }
 
         val commsSection: @Composable (Modifier) -> Unit = { mod ->
-            Column(modifier = mod) {
+            Column(modifier = mod.liquidGlass(shape = RoundedCornerShape(20.dp), elevated = false)) {
                     SecondaryTabRow(
                         selectedTabIndex = selectedTab,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        containerColor = Color.Transparent,
                         contentColor = MaterialTheme.colorScheme.primary,
                         divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
                     ) {
@@ -732,17 +744,13 @@ fun RoomScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     playerSection(
                         Modifier
-                            .weight(1.45f)
+                            .weight(1.52f)
                             .fillMaxHeight()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .fillMaxHeight()
-                            .background(MaterialTheme.colorScheme.outline)
                     )
                     commsSection(
                         Modifier
@@ -755,6 +763,8 @@ fun RoomScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     playerSection(Modifier.fillMaxWidth())
                     commsSection(
@@ -930,9 +940,8 @@ internal fun VideoStage(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
-                            .background(Color(0x990D121C), CircleShape)
-                            .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+                            .size(36.dp)
+                            .liquidGlass(shape = CircleShape, elevated = true),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -1042,17 +1051,21 @@ private fun TelemetryStrip(
     }
 
     Surface(
-        color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.fillMaxWidth()
+        color = Color.Transparent,
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .liquidGlass(shape = RoundedCornerShape(18.dp), elevated = true)
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val isTight = maxWidth < 380.dp
             Column(modifier = Modifier.fillMaxWidth()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                // Row 1: Calm Sync Telemetry + Consolidated Rate/Lock Controls
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                        .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -1086,7 +1099,7 @@ private fun TelemetryStrip(
                             status = syncStatus,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(22.dp)
+                                .height(20.dp)
                         )
                     } else {
                         Spacer(modifier = Modifier.weight(1f))
@@ -1094,14 +1107,15 @@ private fun TelemetryStrip(
 
                     Box {
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f),
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .tvFocusHalo(RoundedCornerShape(8.dp))
+                                .tvFocusHalo(CircleShape)
+                                .clip(CircleShape)
                                 .clickable { rateMenuExpanded = true }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
                                 .testTag("playback_rate_button")
                         ) {
                             Text(
@@ -1124,6 +1138,28 @@ private fun TelemetryStrip(
                                     }
                                 )
                             }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            if (syncLockEnabled) R.string.cd_unlock_sync else R.string.cd_lock_sync
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (syncLockEnabled) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                                        contentDescription = null,
+                                        tint = if (syncLockEnabled) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                onClick = {
+                                    rateMenuExpanded = false
+                                    onToggleSyncLock()
+                                }
+                            )
                         }
                     }
 
@@ -1140,35 +1176,22 @@ private fun TelemetryStrip(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-
-                    IconButton(
-                        onClick = onToggleSyncLock,
-                        modifier = Modifier
-                            .tvFocusHalo(CircleShape)
-                            .testTag("toggle_sync_lock_button")
-                    ) {
-                        Icon(
-                            imageVector = if (syncLockEnabled) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
-                            contentDescription = stringResource(
-                                if (syncLockEnabled) R.string.cd_unlock_sync else R.string.cd_lock_sync
-                            ),
-                            tint = if (syncLockEnabled) DiscordGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                 }
 
-                // Transport & Timecode Strip
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                // Row 2: Apple TV / Infuse Style Glass Transport Bar
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         IconButton(
                             onClick = { onSeekRelative(-10_000L) },
                             modifier = Modifier.tvFocusHalo(CircleShape)
@@ -1177,19 +1200,27 @@ private fun TelemetryStrip(
                                 imageVector = Icons.Outlined.Replay10,
                                 contentDescription = stringResource(R.string.cd_rewind_10),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = onTogglePlayPause,
-                            modifier = Modifier.tvFocusHalo(CircleShape)
-                        ) {
-                            Icon(
-                                imageVector = if (telemetry.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                                contentDescription = stringResource(R.string.cd_play_pause),
-                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp)
                             )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(44.dp)
+                                .tvFocusHalo(CircleShape)
+                                .clip(CircleShape)
+                                .clickable(onClick = onTogglePlayPause)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (telemetry.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                                    contentDescription = stringResource(R.string.cd_play_pause),
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
                         IconButton(
                             onClick = { onSeekRelative(10_000L) },
@@ -1199,7 +1230,7 @@ private fun TelemetryStrip(
                                 imageVector = Icons.Outlined.Forward10,
                                 contentDescription = stringResource(R.string.cd_forward_10),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -1208,13 +1239,13 @@ private fun TelemetryStrip(
                         Text(
                             text = room?.mediaTitle?.ifBlank { stringResource(R.string.room_awaiting_source) }
                                 ?: stringResource(R.string.room_connecting),
-                            style = MonoMicroLabel,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(horizontal = 6.dp)
+                                .padding(horizontal = 8.dp)
                         )
                     } else {
                         Spacer(modifier = Modifier.weight(1f))
@@ -1223,7 +1254,7 @@ private fun TelemetryStrip(
                     Text(
                         text = "${formatTimecode(telemetry.positionMs, includeTenths = !isTight)} / ${formatTimecode(telemetry.durationMs)}",
                         style = MonoMicroLabel,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1
                     )
 
@@ -1236,8 +1267,8 @@ private fun TelemetryStrip(
                         Icon(
                             imageVector = Icons.Outlined.Fullscreen,
                             contentDescription = stringResource(R.string.cd_fullscreen),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }

@@ -12,7 +12,7 @@ import java.util.Locale
 
 data class AppSettings(
     val language: String = LANG_SYSTEM,
-    val themeMode: String = THEME_LIGHT,
+    val themeMode: String = THEME_DARK,
     val preferredQuality: String = QUALITY_AUTO,
     val fitModeCover: Boolean = false,
     val autoSyncDefault: Boolean = true,
@@ -113,7 +113,7 @@ class AppSettingsStore(context: Context) {
         val rawLang = prefs.getString(KEY_LANGUAGE, AppSettings.LANG_SYSTEM) ?: AppSettings.LANG_SYSTEM
         val lang = if (rawLang in AppSettings.supportedLanguages) rawLang else AppSettings.LANG_SYSTEM
 
-        val rawTheme = prefs.getString(KEY_THEME, AppSettings.THEME_LIGHT) ?: AppSettings.THEME_LIGHT
+        val rawTheme = prefs.getString(KEY_THEME, AppSettings.THEME_DARK) ?: AppSettings.THEME_DARK
         val theme = if (rawTheme in AppSettings.supportedThemes) rawTheme else AppSettings.THEME_DARK
 
         val rawQuality = prefs.getString(KEY_QUALITY, AppSettings.QUALITY_AUTO) ?: AppSettings.QUALITY_AUTO

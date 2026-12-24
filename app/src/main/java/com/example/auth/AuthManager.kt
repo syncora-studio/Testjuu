@@ -92,6 +92,7 @@ import com.example.R
 import com.example.data.AppSettings
 import com.example.data.AppSettingsStore
 import com.example.ui.components.SettingsSheet
+import com.example.ui.components.liquidGlass
 import com.example.ui.components.tvFocusHalo
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -473,14 +474,8 @@ fun AuthScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(92.dp)
-                            .clip(RoundedCornerShape(26.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                shape = RoundedCornerShape(26.dp)
-                            ),
+                            .size(96.dp)
+                            .liquidGlass(shape = RoundedCornerShape(28.dp), elevated = true),
                         contentAlignment = Alignment.Center
                     ) {
                         if (slide.isBrandMark) {

@@ -254,10 +254,10 @@ fun StatusPill(
 }
 
 /**
- * Apple-inspired Liquid Glass frosted translucent surface with top specular hairline highlight.
+ * Smoked-gray Liquid Glass translucent surface with top specular hairline highlight.
  */
 fun Modifier.liquidGlass(
-    shape: Shape = RoundedCornerShape(14.dp),
+    shape: Shape = RoundedCornerShape(18.dp),
     elevated: Boolean = false
 ): Modifier = composed {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -265,12 +265,12 @@ fun Modifier.liquidGlass(
         if (isDark) {
             val base = if (elevated) GlassDarkElevated else GlassDarkSurface
             Brush.verticalGradient(
-                listOf(base.copy(alpha = 0.90f), base.copy(alpha = 0.72f))
+                listOf(base.copy(alpha = 0.88f), base.copy(alpha = 0.68f))
             )
         } else {
             val base = if (elevated) GlassLightElevated else GlassLightSurface
             Brush.verticalGradient(
-                listOf(base.copy(alpha = 0.95f), base.copy(alpha = 0.85f))
+                listOf(base.copy(alpha = 0.90f), base.copy(alpha = 0.78f))
             )
         }
     }
@@ -278,15 +278,15 @@ fun Modifier.liquidGlass(
         if (isDark) {
             Brush.verticalGradient(
                 listOf(
-                    if (elevated) GlassSpecularTop.copy(alpha = 0.30f) else GlassSpecularTop,
+                    if (elevated) GlassSpecularTop.copy(alpha = 0.36f) else GlassSpecularTop.copy(alpha = 0.26f),
                     GlassSpecularBottom
                 )
             )
         } else {
             Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = 0.95f),
-                    Color(0x28000000)
+                    Color.White.copy(alpha = 0.55f),
+                    Color(0x2E202530)
                 )
             )
         }
@@ -298,10 +298,10 @@ fun Modifier.liquidGlass(
 }
 
 /**
- * Clear high-contrast focus ring for Android TV / D-Pad & keyboard navigation.
+ * Clear high-contrast focus halo for Android TV / D-Pad & keyboard navigation.
  */
 fun Modifier.tvFocusHalo(
-    shape: Shape = RoundedCornerShape(12.dp),
+    shape: Shape = RoundedCornerShape(14.dp),
     focusColor: Color? = null
 ): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
@@ -310,7 +310,9 @@ fun Modifier.tvFocusHalo(
         .onFocusChanged { focused = it.isFocused }
         .then(
             if (focused) {
-                Modifier.border(2.dp, ringColor, shape)
+                Modifier
+                    .background(ringColor.copy(alpha = 0.14f), shape)
+                    .border(2.5.dp, ringColor, shape)
             } else {
                 Modifier
             }
