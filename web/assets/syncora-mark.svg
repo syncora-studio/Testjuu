@@ -1,15 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
   <title id="title">Syncora</title>
   <defs>
-    <linearGradient id="silver" x1="9" y1="8" x2="54" y2="57" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#ffffff"/>
-      <stop offset=".27" stop-color="#dce2ea"/>
-      <stop offset=".48" stop-color="#8793a3"/>
-      <stop offset=".65" stop-color="#f5f8fc"/>
-      <stop offset="1" stop-color="#a2adbc"/>
+    <linearGradient id="cp-ribbon-a" x1="10" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF5C3D"/>
+      <stop offset="0.52" stop-color="#FF934F"/>
+      <stop offset="1" stop-color="#FFD166"/>
     </linearGradient>
+    <linearGradient id="cp-ribbon-b" x1="54" y1="12" x2="10" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFD166"/>
+      <stop offset="0.45" stop-color="#FF7847"/>
+      <stop offset="1" stop-color="#E63B2E"/>
+    </linearGradient>
+    <radialGradient id="cp-core" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#FFD166" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#FF5C3D" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <path fill="url(#silver)" d="M53 10H30C17 10 9 17 9 27c0 9 7 14 19 14h8c4 0 6 1 6 4 0 3-3 5-9 5H12l6 7h16c13 0 22-6 22-16 0-9-7-14-20-14h-7c-4 0-6-2-6-5 0-3 3-5 8-5h17z"/>
-  <path d="M13 21c3-6 9-9 18-9h18" fill="none" stroke="#fff" stroke-opacity=".65" stroke-width="1.2" stroke-linecap="round"/>
-  <path d="M16 51h17c6 0 10-2 11-5" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1.1" stroke-linecap="round"/>
+  <circle cx="32" cy="32" r="28" fill="url(#cp-core)"/>
+  <!-- Upper coral-to-gold S-wave ribbon -->
+  <path fill="url(#cp-ribbon-a)" d="M49 11H28C16.5 11 9.5 17.5 9.5 26.8c0 8.5 6.8 13 18.2 13h8.1c3.8 0 5.7 1.3 5.7 3.8 0 2.7-2.8 4.4-8.3 4.4H13.5l5.4 6.5h15.2C46.5 54.5 54.5 48.2 54.5 39c0-8.6-6.8-13.2-19-13.2h-7c-3.8 0-5.8-1.5-5.8-4.2 0-2.6 2.7-4.4 7.8-4.4H44L49 11Z"/>
+  <!-- Dynamic interlocking highlight ribbon -->
+  <path d="M16 20.5c2.8-5 8.5-7.5 16.5-7.5H45" fill="none" stroke="#FFF4E0" stroke-opacity="0.72" stroke-width="1.5" stroke-linecap="round"/>
+  <!-- Lower pulse wave accent -->
+  <path d="M17.5 48.5h15.2c5.4 0 8.8-1.6 10-4.2" fill="none" stroke="url(#cp-ribbon-b)" stroke-opacity="0.85" stroke-width="1.5" stroke-linecap="round"/>
+  <!-- Subtle centered cinema play pulse spark -->
+  <path d="M29.2 28.4L36.2 32.5L29.2 36.6Z" fill="#0E0F13" fill-opacity="0.45"/>
 </svg>

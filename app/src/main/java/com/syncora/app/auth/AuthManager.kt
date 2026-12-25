@@ -1,5 +1,7 @@
 package com.syncora.app.auth
 
+import com.syncora.app.ui.motion.SyncoraAnimatedEmblem
+import com.syncora.app.ui.motion.cinemaPressScale
 import com.syncora.app.ui.motion.screenEntrance
 import android.app.Activity
 import android.content.Context
@@ -20,6 +22,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -377,6 +380,7 @@ fun AuthScreen(
     }
 
     val primaryColor = MaterialTheme.colorScheme.primary
+    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
     val bgColor = MaterialTheme.colorScheme.background
 
     Box(
@@ -384,13 +388,20 @@ fun AuthScreen(
             .fillMaxSize()
             .background(bgColor)
     ) {
-        // One subtle brushed-silver ambient glow on clean graphite canvas
+        // Cinema Pulse theatrical coral-amber ambient stage glow
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawRect(
                 brush = Brush.radialGradient(
-                    colors = listOf(primaryColor.copy(alpha = 0.08f), Color.Transparent),
-                    center = Offset(size.width * 0.5f, size.height * 0.34f),
-                    radius = size.maxDimension * 0.56f
+                    colors = listOf(primaryColor.copy(alpha = 0.22f), Color.Transparent),
+                    center = Offset(size.width * 0.5f, size.height * 0.30f),
+                    radius = size.maxDimension * 0.58f
+                )
+            )
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x1FFFB84D), Color.Transparent),
+                    center = Offset(size.width * 0.82f, size.height * 0.72f),
+                    radius = size.maxDimension * 0.44f
                 )
             )
         }
@@ -415,10 +426,10 @@ fun AuthScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_syncora_mark),
-                        contentDescription = stringResource(R.string.cd_app_logo),
-                        modifier = Modifier.size(24.dp)
+                    SyncoraAnimatedEmblem(
+                        size = 28.dp,
+                        animateOnMount = false,
+                        showPulseRing = false
                     )
                     Text(
                         text = stringResource(R.string.app_name),
@@ -481,22 +492,22 @@ fun AuthScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(96.dp)
-                            .liquidGlass(shape = RoundedCornerShape(28.dp), elevated = true),
+                            .size(112.dp)
+                            .liquidGlass(shape = RoundedCornerShape(32.dp), elevated = true),
                         contentAlignment = Alignment.Center
                     ) {
                         if (slide.isBrandMark) {
-                            Image(
-                                painter = painterResource(R.drawable.ic_syncora_mark),
-                                contentDescription = stringResource(R.string.cd_app_logo),
-                                modifier = Modifier.size(48.dp)
+                            SyncoraAnimatedEmblem(
+                                size = 76.dp,
+                                animateOnMount = true,
+                                showPulseRing = true
                             )
                         } else if (slide.icon != null) {
                             Icon(
                                 imageVector = slide.icon,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(44.dp)
                             )
                         }
                     }
@@ -610,60 +621,74 @@ fun AuthScreen(
                     label = "auth_primary_cta"
                 ) { onFinalStep ->
                     if (!onFinalStep) {
+                        val nextInteraction = remember { MutableInteractionSource() }
                         Button(
                             onClick = {
                                 scope.launch {
                                     pagerState.animateScrollToPage(pagerState.currentPage + 1)
                                 }
                             },
+                            interactionSource = nextInteraction,
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.onBackground,
-                                contentColor = MaterialTheme.colorScheme.background
+                                containerColor = primaryColor,
+                                contentColor = onPrimaryColor
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(54.dp)
+                                .cinemaPressScale(nextInteraction)
                                 .tvFocusHalo(CircleShape)
                                 .testTag("auth_tut_next")
                         ) {
                             Text(
                                 text = stringResource(R.string.auth_tut_next),
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1
                             )
                         }
                     } else {
+                        val googleInteraction = remember { MutableInteractionSource() }
                         Button(
                             onClick = startSignIn,
                             enabled = !isLoading,
+                            interactionSource = googleInteraction,
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.onBackground,
-                                contentColor = MaterialTheme.colorScheme.background,
-                                disabledContainerColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                                disabledContentColor = MaterialTheme.colorScheme.background
+                                containerColor = primaryColor,
+                                contentColor = onPrimaryColor,
+                                disabledContainerColor = primaryColor.copy(alpha = 0.65f),
+                                disabledContentColor = onPrimaryColor
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(54.dp)
+                                .cinemaPressScale(googleInteraction)
                                 .tvFocusHalo(CircleShape)
                                 .testTag("google_sign_in_button")
                         ) {
                             if (isLoading) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(20.dp),
-                                    color = MaterialTheme.colorScheme.background,
+                                    color = onPrimaryColor,
                                     strokeWidth = 2.dp
                                 )
                             } else {
-                                GoogleEmblemCanvas(modifier = Modifier.size(18.dp))
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.White,
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        GoogleEmblemCanvas(modifier = Modifier.size(15.dp))
+                                    }
+                                }
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = stringResource(R.string.sign_in_google),
                                     style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )

@@ -95,13 +95,13 @@ data class WatchHistoryEntry(
         get() = MediaSourceType.fromWire(mediaType)
 
     val resolvedPosterUrl: String
-        get() = posterUrl.ifBlank {
-            if (parsedMediaType == MediaSourceType.YOUTUBE && youtubeId.isNotBlank()) {
-                MediaUrlParser.youtubeThumbnailUrl(youtubeId).orEmpty()
-            } else {
-                ""
-            }
-        }
+        get() = resolvePosterFallback(posterUrl, youtubeId, mediaUrl)
+}
+
+private fun resolvePosterFallback(posterUrl: String, youtubeId: String, mediaUrl: String): String {
+    if (posterUrl.isNotBlank()) return posterUrl
+    val ytId = youtubeId.ifBlank { MediaUrlParser.extractYoutubeId(mediaUrl).orEmpty() }
+    return if (ytId.isNotBlank()) MediaUrlParser.youtubeThumbnailUrl(ytId).orEmpty() else ""
 }
 
 @Keep
@@ -126,13 +126,7 @@ data class LibraryItem(
         get() = LibraryCategory.fromWire(category)
 
     val resolvedPosterUrl: String
-        get() = posterUrl.ifBlank {
-            if (parsedMediaType == MediaSourceType.YOUTUBE && youtubeId.isNotBlank()) {
-                MediaUrlParser.youtubeThumbnailUrl(youtubeId).orEmpty()
-            } else {
-                ""
-            }
-        }
+        get() = resolvePosterFallback(posterUrl, youtubeId, mediaUrl)
 }
 
 @Keep
@@ -160,13 +154,7 @@ data class WatchRoom(
         get() = MediaSourceType.fromWire(mediaType)
 
     val resolvedPosterUrl: String
-        get() = posterUrl.ifBlank {
-            if (parsedMediaType == MediaSourceType.YOUTUBE && youtubeId.isNotBlank()) {
-                MediaUrlParser.youtubeThumbnailUrl(youtubeId).orEmpty()
-            } else {
-                ""
-            }
-        }
+        get() = resolvePosterFallback(posterUrl, youtubeId, mediaUrl)
 
     /**
      * Computes expected playback position in ms using server-clock-offset compensation.
@@ -280,13 +268,7 @@ data class QueueItem(
         get() = MediaSourceType.fromWire(mediaType)
 
     val resolvedPosterUrl: String
-        get() = posterUrl.ifBlank {
-            if (parsedMediaType == MediaSourceType.YOUTUBE && youtubeId.isNotBlank()) {
-                MediaUrlParser.youtubeThumbnailUrl(youtubeId).orEmpty()
-            } else {
-                ""
-            }
-        }
+        get() = resolvePosterFallback(posterUrl, youtubeId, mediaUrl)
 }
 
 @Keep

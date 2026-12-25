@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#121316" />
+  <meta name="theme-color" content="#0E0F13" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Syncora — Watch Together</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,12 +17,30 @@
   <link rel="stylesheet" href="./styles/social-ui.css" />
   <link rel="stylesheet" href="./styles/studio.css" />
   <link rel="stylesheet" href="./styles/video-explorer.css" />
-  <link rel="stylesheet" href="./styles/reference-theme.css" />
+  <link rel="stylesheet" href="./styles/cinema-pulse.css" />
   <link rel="icon" type="image/svg+xml" href="./assets/syncora-mark.svg" />
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
   <script src="https://www.youtube.com/iframe_api" defer></script>
 </head>
 <body>
+  <div id="cp-splash" class="cp-splash" aria-hidden="true">
+    <div class="cp-splash-mark-wrap">
+      <span class="cp-splash-ring"></span>
+      <svg class="cp-splash-svg" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="cp-splash-grad" x1="10" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#FF5C3D"/>
+            <stop offset="0.52" stop-color="#FF934F"/>
+            <stop offset="1" stop-color="#FFD166"/>
+          </linearGradient>
+        </defs>
+        <path class="cp-splash-fill" fill="url(#cp-splash-grad)" d="M49 11H28C16.5 11 9.5 17.5 9.5 26.8c0 8.5 6.8 13 18.2 13h8.1c3.8 0 5.7 1.3 5.7 3.8 0 2.7-2.8 4.4-8.3 4.4H13.5l5.4 6.5h15.2C46.5 54.5 54.5 48.2 54.5 39c0-8.6-6.8-13.2-19-13.2h-7c-3.8 0-5.8-1.5-5.8-4.2 0-2.6 2.7-4.4 7.8-4.4H44L49 11Z"/>
+        <path class="cp-splash-stroke" stroke="url(#cp-splash-grad)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M49 11H28C16.5 11 9.5 17.5 9.5 26.8c0 8.5 6.8 13 18.2 13h8.1c3.8 0 5.7 1.3 5.7 3.8 0 2.7-2.8 4.4-8.3 4.4H13.5l5.4 6.5h15.2C46.5 54.5 54.5 48.2 54.5 39c0-8.6-6.8-13.2-19-13.2h-7c-3.8 0-5.8-1.5-5.8-4.2 0-2.6 2.7-4.4 7.8-4.4H44L49 11Z"/>
+        <path class="cp-splash-fill" d="M29.2 28.4L36.2 32.5L29.2 36.6Z" fill="#0E0F13" fill-opacity="0.5"/>
+      </svg>
+    </div>
+    <span class="cp-splash-word">Syncora</span>
+  </div>
   <main id="auth-view" class="studio-landing">
     <header class="studio-header">
       <div class="studio-header-inner">
@@ -69,6 +87,29 @@
         </div>
         <div id="auth-error" class="error-box hidden" role="alert"></div>
       </div>
+      <aside class="cp-live-preview" aria-label="Live watch room preview">
+        <div class="cp-preview-head">
+          <span class="cp-preview-badge"><span class="cp-preview-dot" aria-hidden="true"></span><span data-i18n="room.status.locked">In sync</span></span>
+          <span class="cp-preview-code">SYNC42</span>
+        </div>
+        <div class="cp-preview-stage">
+          <img src="./assets/family-movie-night-900.webp" alt="" width="900" height="600" loading="eager" decoding="async" />
+          <span class="cp-preview-play" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5.2v13.6L19 12z"/></svg>
+          </span>
+        </div>
+        <div class="cp-preview-bar-wrap">
+          <div class="cp-preview-track"><div id="cp-preview-fill" class="cp-preview-fill"></div></div>
+          <div class="cp-preview-meta">
+            <span>Friday Movie Night</span>
+            <span id="cp-preview-time" class="cp-preview-time">00:42 / 02:32</span>
+          </div>
+        </div>
+        <div class="cp-preview-chat">
+          <span class="cp-preview-avatar" aria-hidden="true">N</span>
+          <span class="cp-preview-msg"><strong>Noor</strong>Ready for the best scene!</span>
+        </div>
+      </aside>
     </section>
 
     <section id="features" class="studio-section">
@@ -883,6 +924,7 @@
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
+  <script src="./scripts/cinema-pulse.js" defer></script>
   <script src="./scripts/cinema.js" defer></script>
   <script src="./scripts/mobile.js" defer></script>
   <script type="module" src="./scripts/app.js"></script>

@@ -3,6 +3,7 @@ package com.syncora.app.ui.lobby
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.automirrored.outlined.ExitToApp
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -46,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -63,9 +66,12 @@ import com.syncora.app.data.WatchRoom
 import com.syncora.app.ui.components.StatusPill
 import com.syncora.app.ui.components.matteSurface
 import com.syncora.app.ui.components.tvFocusHalo
+import com.syncora.app.ui.motion.cinemaPressScale
+import com.syncora.app.ui.theme.DriftAmber
 import com.syncora.app.ui.theme.LockEmerald
 import com.syncora.app.ui.theme.MonoReadoutLarge
 import com.syncora.app.ui.theme.MonoReadoutSmall
+import kotlin.math.abs
 
 @Composable
 internal fun LobbyHeroJoinStrip(
@@ -260,14 +266,183 @@ internal fun LobbyHeroJoinStrip(
     }
 }
 
+private fun cinemaFallbackBrush(seed: String): Brush {
+    val palettes = listOf(
+        listOf(Color(0xFF281619), Color(0xFF141824)),
+        listOf(Color(0xFF1F162B), Color(0xFF121822)),
+        listOf(Color(0xFF261A13), Color(0xFF11151E)),
+        listOf(Color(0xFF142124), Color(0xFF181421))
+    )
+    val idx = abs(seed.hashCode()) % palettes.size
+    return Brush.linearGradient(palettes[idx])
+}
+
+@Composable
+internal fun FeaturedRoomBanner(
+    room: WatchRoom,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val thumbUrl = room.resolvedPosterUrl.ifBlank { null }
+    val interaction = remember { MutableInteractionSource() }
+    val ctaInteraction = remember { MutableInteractionSource() }
+    val statusText = stringResource(if (room.playing) R.string.lobby_playing else R.string.lobby_paused)
+    val statusColor = if (room.playing) LockEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+    val viewersLabel = if (room.memberUids.size == 1) {
+        stringResource(R.string.lobby_viewers_one)
+    } else {
+        stringResource(R.string.lobby_viewers_many, room.memberUids.size)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(212.dp)
+            .cinemaPressScale(interaction, pressedScale = 0.985f)
+            .tvFocusHalo(RoundedCornerShape(24.dp))
+            .clickable(interactionSource = interaction, indication = null, onClick = onOpen)
+            .testTag("featured_room_banner")
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (thumbUrl != null) {
+                AsyncImage(
+                    model = thumbUrl,
+                    contentDescription = room.mediaTitle.ifBlank { room.title },
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(cinemaFallbackBrush(room.roomCode))
+                )
+            }
+
+            // Theatrical scrim for crisp title contrast
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0x400E0F13),
+                                Color(0xB80E0F13),
+                                Color(0xF00E0F13)
+                            )
+                        )
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color(0x38FF5C3D),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StatusPill(
+                        label = statusText,
+                        color = statusColor,
+                        containerColor = Color(0xD90E0F13),
+                        dotActive = room.playing
+                    )
+                    Surface(
+                        color = Color(0xCC1F222C),
+                        shape = CircleShape
+                    ) {
+                        Text(
+                            text = room.roomCode,
+                            style = MonoReadoutSmall,
+                            color = DriftAmber,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = room.title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFF5F2EC),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Button(
+                        onClick = onOpen,
+                        interactionSource = ctaInteraction,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .cinemaPressScale(ctaInteraction)
+                            .tvFocusHalo(CircleShape)
+                            .testTag("featured_watch_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.lobby_watch_action),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        text = viewersLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xCCF5F2EC),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun RoomCard(
     room: WatchRoom,
     isHost: Boolean,
     onOpen: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
     val thumbUrl = room.resolvedPosterUrl.ifBlank { null }
     val statusColor = if (room.playing) LockEmerald else MaterialTheme.colorScheme.onSurfaceVariant
     val statusText = stringResource(if (room.playing) R.string.lobby_playing else R.string.lobby_paused)
@@ -275,49 +450,82 @@ internal fun RoomCard(
 
     Surface(
         color = Color.Transparent,
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier
+        shape = RoundedCornerShape(20.dp),
+        modifier = modifier
             .fillMaxWidth()
-            .matteSurface(shape = RoundedCornerShape(18.dp), elevated = false)
-            .tvFocusHalo(shape = RoundedCornerShape(18.dp))
-            .clickable(onClick = onOpen)
+            .cinemaPressScale(interaction, pressedScale = 0.98f)
+            .matteSurface(shape = RoundedCornerShape(20.dp), elevated = false)
+            .tvFocusHalo(shape = RoundedCornerShape(20.dp))
+            .clickable(interactionSource = interaction, indication = null, onClick = onOpen)
             .testTag("room_card_${room.roomCode}")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            if (thumbUrl != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .background(cinemaFallbackBrush(room.roomCode))
+            ) {
+                if (thumbUrl != null) {
                     AsyncImage(
                         model = thumbUrl,
                         contentDescription = room.mediaTitle,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
-                    Box(
+                } else {
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .align(Alignment.BottomCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.62f))
-                                )
+                            .align(Alignment.Center)
+                            .padding(horizontal = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(26.dp)
                             )
-                    )
-                    StatusPill(
-                        label = statusText,
-                        color = statusColor,
-                        containerColor = Color(0xCC121316),
-                        dotActive = room.playing,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(10.dp)
-                    )
+                        }
+                        if (room.mediaTitle.isNotBlank()) {
+                            Text(
+                                text = room.mediaTitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color(0xCCF5F2EC),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(60.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.68f))
+                            )
+                        )
+                )
+                StatusPill(
+                    label = statusText,
+                    color = statusColor,
+                    containerColor = Color(0xD90E0F13),
+                    dotActive = room.playing,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                )
             }
 
             Column(
@@ -336,25 +544,12 @@ internal fun RoomCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .weight(1f)
                             .padding(end = 8.dp)
                     )
-
-                    if (thumbUrl == null) {
-                        StatusPill(
-                            label = statusText,
-                            color = statusColor,
-                            containerColor = if (room.playing) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            dotActive = room.playing
-                        )
-                    }
 
                     Box {
                         IconButton(
@@ -427,11 +622,17 @@ internal fun RoomCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = if (formatLabel.isNotBlank()) "${room.roomCode} · $formatLabel" else room.roomCode,
-                        style = MonoReadoutSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Surface(
+                        color = DriftAmber.copy(alpha = 0.14f),
+                        shape = CircleShape
+                    ) {
+                        Text(
+                            text = if (formatLabel.isNotBlank()) "${room.roomCode} · $formatLabel" else room.roomCode,
+                            style = MonoReadoutSmall,
+                            color = DriftAmber,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
                 }
             }
         }

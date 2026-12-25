@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -43,6 +43,7 @@ import com.syncora.app.data.WatchRoom
 import com.syncora.app.data.parseRoomInvite
 import com.syncora.app.ui.components.matteSurface
 import com.syncora.app.ui.components.tvFocusHalo
+import com.syncora.app.ui.motion.staggeredEntrance
 
 @Composable
 internal fun LobbyRoomsTab(
@@ -122,6 +123,19 @@ internal fun LobbyRoomsTab(
                         }
                     }
                 }
+            }
+        }
+
+        val featuredRoom = (roomsState as? UiState.Success)?.data?.let { rooms ->
+            rooms.firstOrNull { it.playing } ?: rooms.firstOrNull()
+        }
+        if (featuredRoom != null) {
+            item(key = "featured_${featuredRoom.roomCode}") {
+                FeaturedRoomBanner(
+                    room = featuredRoom,
+                    onOpen = { onOpenRoom(featuredRoom.roomCode) },
+                    modifier = Modifier.staggeredEntrance(0)
+                )
             }
         }
 
@@ -244,18 +258,19 @@ internal fun LobbyRoomsTab(
                     }
                 } else if (columnCount > 1) {
                     val rows = roomsState.data.chunked(columnCount)
-                    items(rows, key = { row -> row.joinToString("_") { it.roomCode } }) { rowRooms ->
+                    itemsIndexed(rows, key = { _, row -> row.joinToString("_") { it.roomCode } }) { rowIdx, rowRooms ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            rowRooms.forEach { room ->
+                            rowRooms.forEachIndexed { colIdx, room ->
                                 Box(modifier = Modifier.weight(1f)) {
                                     RoomCard(
                                         room = room,
                                         isHost = room.hostUid == currentUserId,
                                         onOpen = { onOpenRoom(room.roomCode) },
-                                        onRemove = { onRemoveRoom(room) }
+                                        onRemove = { onRemoveRoom(room) },
+                                        modifier = Modifier.staggeredEntrance(rowIdx * columnCount + colIdx + 1)
                                     )
                                 }
                             }
@@ -265,12 +280,13 @@ internal fun LobbyRoomsTab(
                         }
                     }
                 } else {
-                    items(roomsState.data, key = { it.roomCode }) { room ->
+                    itemsIndexed(roomsState.data, key = { _, it -> it.roomCode }) { index, room ->
                         RoomCard(
                             room = room,
                             isHost = room.hostUid == currentUserId,
                             onOpen = { onOpenRoom(room.roomCode) },
-                            onRemove = { onRemoveRoom(room) }
+                            onRemove = { onRemoveRoom(room) },
+                            modifier = Modifier.staggeredEntrance(index + 1)
                         )
                     }
                 }
