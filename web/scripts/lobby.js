@@ -46,6 +46,7 @@ function roomInviteUrl(roomCode) {
 
 let authTutStep = 0;
 let cachedRooms = [];
+let roomsSearchQuery = "";
 function getTutorialSteps() {
   return [
     { title: t("tut.step1Title"), body: t("lobby.roomsSubAlt") },
@@ -144,14 +145,115 @@ export function openLobby() {
   );
 }
 
+function coverGradientForSeed(seed) {
+  const palettes = [
+    "linear-gradient(135deg, #2d1f26 0%, #191b22 65%, #121316 100%)",
+    "linear-gradient(135deg, #1f2735 0%, #171a21 65%, #121316 100%)",
+    "linear-gradient(135deg, #2b241d 0%, #1a1b20 65%, #121316 100%)",
+    "linear-gradient(135deg, #1d2b28 0%, #171a20 65%, #121316 100%)",
+    "linear-gradient(135deg, #262033 0%, #181a21 65%, #121316 100%)",
+  ];
+  const s = String(seed || "");
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return palettes[h % palettes.length];
+}
+
+function createCinemaFallbackCover(room) {
+  const cover = el("div", "room-card-placeholder stream-fallback-cover");
+  cover.style.background = coverGradientForSeed(room.roomCode || room.title);
+  const icon = el("div", "stream-fallback-icon");
+  icon.innerHTML = '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M8 5.2v13.6L19 12z"/></svg>';
+  cover.appendChild(icon);
+  const label = el("span", "stream-fallback-label", (room.title || "Syncora").slice(0, 28));
+  label.dir = "auto";
+  cover.appendChild(label);
+  return cover;
+}
+
+function renderFeaturedRoom(room) {
+  const host = $("featured-room-slot");
+  if (!host) return;
+  host.replaceChildren();
+  if (!room) {
+    host.classList.add("hidden");
+    return;
+  }
+  host.classList.remove("hidden");
+  const posterUrl = resolvedPosterUrl(room);
+  const banner = el("article", "featured-room-banner");
+  if (posterUrl) {
+    const bg = document.createElement("img");
+    bg.className = "featured-room-bg";
+    bg.src = posterUrl;
+    bg.alt = "";
+    bg.loading = "eager";
+    bg.decoding = "async";
+    bg.onerror = () => bg.remove();
+    banner.appendChild(bg);
+  }
+  const scrim = el("div", "featured-room-scrim");
+  banner.appendChild(scrim);
+
+  const copy = el("div", "featured-room-copy");
+  const statusRow = el("div", "featured-room-meta-top");
+  const livePill = el("span", `sync-badge ${room.playing ? "emerald" : ""}`);
+  livePill.appendChild(el("span", "dot"));
+  livePill.appendChild(document.createTextNode(room.playing ? t("lobby.playing") : t("lobby.paused")));
+  statusRow.appendChild(livePill);
+  const codeBadge = el("span", "meta-mono featured-code-chip", room.roomCode);
+  statusRow.appendChild(codeBadge);
+  copy.appendChild(statusRow);
+
+  const title = el("h3", "featured-room-title", room.title || "Syncora Room");
+  title.dir = "auto";
+  copy.appendChild(title);
+
+  const sub = el("p", "featured-room-sub", room.mediaTitle || t("room.noVideo"));
+  sub.dir = "auto";
+  copy.appendChild(sub);
+
+  const actions = el("div", "featured-room-actions");
+  const watchBtn = el("button", "btn-solid featured-watch-btn");
+  watchBtn.type = "button";
+  watchBtn.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5.2v13.6L19 12z"/></svg>`;
+  const watchText = el("span", "", t("lobby.watchNow") || "Watch now");
+  watchBtn.appendChild(watchText);
+  watchBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    enterRoom(room.roomCode);
+  });
+  actions.appendChild(watchBtn);
+
+  const membersCount = Array.isArray(room.memberUids) ? room.memberUids.length : 1;
+  const infoSpan = el("span", "featured-viewers", membersCount === 1 ? t("lobby.viewerOne") : t("lobby.viewerMany", { n: membersCount }));
+  actions.appendChild(infoSpan);
+  copy.appendChild(actions);
+
+  banner.appendChild(copy);
+  banner.addEventListener("click", () => enterRoom(room.roomCode));
+  host.appendChild(banner);
+}
+
 function renderRoomsGrid(rooms) {
   cachedRooms = Array.isArray(rooms) ? rooms : [];
   store.cachedRooms = cachedRooms;
-  if ($("rooms-count")) $("rooms-count").textContent = String(cachedRooms.length);
+  const q = roomsSearchQuery.trim().toLowerCase();
+  const filtered = q
+    ? cachedRooms.filter((r) =>
+        String(r.title || "").toLowerCase().includes(q) ||
+        String(r.mediaTitle || "").toLowerCase().includes(q) ||
+        String(r.roomCode || "").toLowerCase().includes(q)
+      )
+    : cachedRooms;
+
+  if ($("rooms-count")) $("rooms-count").textContent = String(filtered.length);
   const grid = $("rooms-grid");
   if (!grid) return;
   grid.replaceChildren();
+
   if (cachedRooms.length === 0) {
+    renderFeaturedRoom(null);
     const empty = el("div", "empty-workspace");
     const copy = el("div", "empty-workspace-copy");
     copy.appendChild(el("h3", "", t("lobby.emptyRoomsTitle")));
@@ -161,74 +263,76 @@ function renderRoomsGrid(rooms) {
     create.addEventListener("click", () => $("open-create-btn")?.click());
     copy.appendChild(create);
     empty.appendChild(copy);
-    const art = el("img", "empty-workspace-art");
-    art.src = "./assets/syncora-ribbon.webp";
-    art.alt = "";
-    art.loading = "lazy";
-    empty.appendChild(art);
     grid.appendChild(empty);
     return;
   }
 
-  for (const room of cachedRooms) {
-    const card = el("article", "room-card");
+  // Highlight top active room when not filtering
+  const featured = !q ? (filtered.find((r) => r.playing) || filtered[0]) : null;
+  renderFeaturedRoom(featured);
+
+  const list = featured && filtered.length > 1
+    ? filtered.filter((r) => r.roomCode !== featured.roomCode)
+    : filtered;
+
+  if (list.length === 0 && filtered.length === 0) {
+    const noMatch = el("div", "empty-workspace");
+    const copy = el("div", "empty-workspace-copy");
+    copy.appendChild(el("h3", "", "No matching rooms"));
+    copy.appendChild(el("p", "", "Try another room name or 6-character code."));
+    noMatch.appendChild(copy);
+    grid.appendChild(noMatch);
+    return;
+  }
+
+  for (const room of list) {
+    const card = el("article", "room-card stream-card");
     const posterUrl = resolvedPosterUrl(room);
+    const mediaBox = el("div", "room-card-poster stream-card-media");
     if (posterUrl) {
-      const cover = el("div", "room-card-poster");
       const img = document.createElement("img");
       img.src = posterUrl;
-      img.alt = room.mediaTitle || room.title;
+      img.alt = room.mediaTitle || room.title || "Room cover";
       img.loading = "lazy";
       img.decoding = "async";
-      cover.appendChild(img);
-      const overlay = el("div", "room-card-poster-overlay");
-      const livePill = el("span", `sync-badge ${room.playing ? "emerald" : ""}`);
-      livePill.appendChild(el("span", "dot"));
-      livePill.appendChild(document.createTextNode(room.playing ? t("lobby.playing") : t("lobby.paused")));
-      overlay.appendChild(livePill);
-      cover.appendChild(overlay);
-      card.appendChild(cover);
+      img.onerror = () => {
+        const fb = createCinemaFallbackCover(room);
+        img.replaceWith(fb);
+      };
+      mediaBox.appendChild(img);
     } else {
-      const cover = el("div", "room-card-placeholder");
-      const mark = el("img", "");
-      mark.src = "./assets/syncora-mark.svg";
-      mark.alt = "";
-      cover.appendChild(mark);
-      card.appendChild(cover);
+      mediaBox.appendChild(createCinemaFallbackCover(room));
     }
-    const body = el("div", "room-card-body");
-    const top = el("div");
-    top.style.display = "flex";
-    top.style.justifyContent = "space-between";
-    top.style.alignItems = "center";
-    top.style.gap = "8px";
-    top.appendChild(el("h3", "room-card-title", room.title || "Syncora Room"));
-    if (!posterUrl) {
-      const livePill = el("span", `sync-badge ${room.playing ? "emerald" : ""}`);
-      livePill.appendChild(el("span", "dot"));
-      livePill.appendChild(document.createTextNode(room.playing ? t("lobby.playing") : t("lobby.paused")));
-      top.appendChild(livePill);
-    }
-    body.appendChild(top);
-    body.appendChild(el("p", "room-card-media", room.mediaTitle || t("room.noVideo")));
-    const codeRow = el("div");
-    codeRow.style.display = "flex";
-    codeRow.style.justifyContent = "space-between";
-    codeRow.style.alignItems = "center";
-    const codeSpan = el("span", "meta-mono", room.roomCode);
-    codeSpan.style.color = "var(--accent)";
-    codeSpan.style.fontSize = "12.5px";
-    codeSpan.style.fontWeight = "600";
-    codeRow.appendChild(codeSpan);
-    codeRow.appendChild(el("span", "sync-badge", room.mediaType === "NONE" ? t("lobby.empty") : room.mediaType));
-    body.appendChild(codeRow);
-    card.appendChild(body);
 
-    const foot = el("div", "room-card-foot");
+    const overlay = el("div", "room-card-poster-overlay");
+    const livePill = el("span", `sync-badge ${room.playing ? "emerald" : ""}`);
+    livePill.appendChild(el("span", "dot"));
+    livePill.appendChild(document.createTextNode(room.playing ? t("lobby.playing") : t("lobby.paused")));
+    overlay.appendChild(livePill);
+    mediaBox.appendChild(overlay);
+
+    const hoverPlay = el("div", "stream-card-hover-play");
+    hoverPlay.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5.2v13.6L19 12z"/></svg>';
+    mediaBox.appendChild(hoverPlay);
+    card.appendChild(mediaBox);
+
+    const body = el("div", "room-card-body stream-card-body");
+    const titleEl = el("h3", "room-card-title", room.title || "Syncora Room");
+    titleEl.dir = "auto";
+    body.appendChild(titleEl);
+
+    const mediaLine = el("p", "room-card-media", room.mediaTitle || t("room.noVideo"));
+    mediaLine.dir = "auto";
+    body.appendChild(mediaLine);
+
+    const metaRow = el("div", "stream-card-meta");
     const membersCount = Array.isArray(room.memberUids) ? room.memberUids.length : 1;
-    foot.appendChild(el("span", "meta-label", membersCount === 1 ? t("lobby.viewerOne") : t("lobby.viewerMany", { n: membersCount })));
-    foot.appendChild(el("span", "meta-label", room.hostUid === store.currentUser?.uid ? t("lobby.host") : t("lobby.guest")));
-    card.appendChild(foot);
+    const roleLabel = room.hostUid === store.currentUser?.uid ? t("lobby.host") : t("lobby.guest");
+    const viewersLabel = membersCount === 1 ? t("lobby.viewerOne") : t("lobby.viewerMany", { n: membersCount });
+    metaRow.appendChild(el("span", "stream-card-info", `${viewersLabel} · ${roleLabel}`));
+    metaRow.appendChild(el("span", "stream-card-code meta-mono", room.roomCode));
+    body.appendChild(metaRow);
+    card.appendChild(body);
 
     card.tabIndex = 0;
     card.setAttribute("role", "button");
@@ -736,6 +840,11 @@ export function initLobbyAndRoomBindings() {
       return;
     }
     joinAndOpenRoom(code);
+  });
+
+  $("rooms-search-input")?.addEventListener("input", (e) => {
+    roomsSearchQuery = String(e.target.value || "");
+    renderRoomsGrid(cachedRooms);
   });
 
   $("open-create-btn")?.addEventListener("click", () => {

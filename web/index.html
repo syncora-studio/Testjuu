@@ -60,7 +60,7 @@
         <span class="studio-photo-caption" data-i18n="hero.photoCaption">Syncora · Watch together</span>
       </div>
       <div class="studio-hero-copy">
-        <p class="studio-kicker"><span></span> <span data-i18n="hero.kicker">SYNCORA WATCH ROOMS</span></p>
+        <p class="studio-kicker"><span class="kicker-dot" aria-hidden="true"></span><span class="kicker-text" data-i18n="hero.kicker">SYNCORA WATCH ROOMS</span></p>
         <h1 data-i18n-html="hero.headline">Watch together.<br /><em>Stay in sync.</em></h1>
         <p class="studio-lede" data-i18n="hero.lede">A private space for movies and live chat with your friends.</p>
         <div class="studio-actions">
@@ -100,7 +100,24 @@
         <p class="studio-kicker" data-i18n="guide.kicker">GETTING STARTED</p>
         <h2 data-i18n="guide.heading">How it works.</h2>
       </div>
-      <div class="tutorial-card studio-guide-card" id="auth-tutorial-card" aria-live="polite">
+      <div class="studio-steps-grid">
+        <div class="studio-step-card">
+          <span class="studio-step-num">01</span>
+          <h3 data-i18n="tut.step1Title">Create or join in 1 tap</h3>
+          <p data-i18n="lobby.roomsSubAlt">Create a room or paste an invite code or link to join.</p>
+        </div>
+        <div class="studio-step-card">
+          <span class="studio-step-num">02</span>
+          <h3 data-i18n="tut.step2Title">Clear voice &amp; auto-ducking</h3>
+          <p data-i18n="features.c2Body">Share messages and reactions while the video plays.</p>
+        </div>
+        <div class="studio-step-card">
+          <span class="studio-step-num">03</span>
+          <h3 data-i18n="tut.step3Title">Friends, history &amp; fullscreen chat</h3>
+          <p data-i18n="features.c3Body">Keep your friends close and return to your saved rooms.</p>
+        </div>
+      </div>
+      <div class="tutorial-card studio-guide-card hidden" id="auth-tutorial-card" aria-live="polite">
         <div class="tutorial-top">
           <span class="tutorial-kicker" id="tut-kicker">1 / 3</span>
           <div class="tutorial-dots" role="tablist" aria-label="Guide steps">
@@ -183,13 +200,12 @@
     <main class="lobby-container">
       <!-- ROOMS PANE -->
       <section id="lobby-labs-pane" class="lobby-pane">
-        <div class="lobby-hero-strip">
-          <div>
-            <h2 class="section-display" data-i18n="lobby.yourRooms">Your rooms</h2>
-            <p class="section-sub" data-i18n="lobby.roomsSubAlt">Create a room or paste an invite code or link to join.</p>
+        <div class="lobby-toolbar-stream">
+          <div class="lobby-search-wrap">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="rooms-search-input" type="search" placeholder="Search rooms or codes..." aria-label="Search rooms" autocomplete="off" />
           </div>
-          <form class="join-inline" onsubmit="return false;">
-            <label for="join-code-input" class="join-label" data-i18n="lobby.joinWithCode">Join with code</label>
+          <form class="join-inline join-inline-compact" onsubmit="return false;">
             <input id="join-code-input" class="input-code" type="text" maxlength="6" placeholder="Room code" data-i18n-placeholder="lobby.codeShortPh" title="Enter a 6-character room code" autocapitalize="characters" autocomplete="off" aria-label="6-character invite code" />
             <button id="join-room-btn" class="btn-outline" type="button" data-i18n="lobby.join">Join</button>
             <button id="open-tv-qr-btn" class="btn-ghost" type="button" data-i18n="tv.qrBtn">TV QR</button>
@@ -197,11 +213,13 @@
         </div>
         <div id="lobby-error" class="error-box hidden"></div>
 
-        <div class="section-head">
-          <span class="meta-label" data-i18n="lobby.roomList">Room list</span>
-          <span id="rooms-count" class="meta-mono">0</span>
+        <div id="featured-room-slot" class="featured-room-slot hidden"></div>
+
+        <div class="section-head stream-section-head">
+          <span class="stream-section-title" data-i18n="lobby.yourRooms">Your rooms</span>
+          <span id="rooms-count" class="meta-mono stream-section-count">0</span>
         </div>
-        <section id="rooms-grid" class="rooms-grid"></section>
+        <section id="rooms-grid" class="rooms-grid stream-rooms-grid"></section>
       </section>
 
       <!-- LIBRARY PANE -->

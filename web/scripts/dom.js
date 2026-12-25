@@ -51,11 +51,40 @@ export function findSticker(id) {
   return STICKERS.find((s) => s.id === id) || null;
 }
 
+export function extractYouTubeIdFromUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  if (/^[a-zA-Z0-9_-]{11}$/.test(s)) return s;
+  try {
+    const u = new URL(s);
+    const host = u.hostname.toLowerCase().replace(/^www\./, "").replace(/^m\./, "");
+    if (host === "youtu.be") {
+      const id = u.pathname.split("/").filter(Boolean)[0] || "";
+      return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : "";
+    }
+    if (host === "youtube.com" || host === "music.youtube.com" || host === "youtube-nocookie.com") {
+      const v = u.searchParams.get("v") || "";
+      if (/^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
+      const parts = u.pathname.split("/").filter(Boolean);
+      const markerIdx = parts.findIndex((p) => ["embed", "shorts", "live", "v"].includes(p));
+      if (markerIdx >= 0 && /^[a-zA-Z0-9_-]{11}$/.test(parts[markerIdx + 1] || "")) {
+        return parts[markerIdx + 1];
+      }
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
+
 export function resolvedPosterUrl(item) {
   const explicit = safeHttpUrl(item?.posterUrl || "");
   if (explicit) return explicit;
-  if (item?.mediaType === "YOUTUBE" && /^[a-zA-Z0-9_-]{11}$/.test(item?.youtubeId || "")) {
-    return `https://img.youtube.com/vi/${item.youtubeId}/hqdefault.jpg`;
+  const ytId = /^[a-zA-Z0-9_-]{11}$/.test(item?.youtubeId || "")
+    ? item.youtubeId
+    : extractYouTubeIdFromUrl(item?.mediaUrl || "");
+  if (ytId) {
+    return `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
   }
   return "";
 }
