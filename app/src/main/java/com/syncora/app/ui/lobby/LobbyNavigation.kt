@@ -49,9 +49,14 @@ import androidx.compose.ui.unit.dp
 import com.syncora.app.R
 import com.syncora.app.ui.components.liquidGlass
 import com.syncora.app.ui.components.tvFocusHalo
+import com.syncora.app.ui.theme.LockEmerald
 
 @Composable
-internal fun PhoneLobbyNavigation(activeTab: Int, onSelectTab: (Int) -> Unit) {
+internal fun PhoneLobbyNavigation(
+    activeTab: Int,
+    requestsBadgeCount: Int = 0,
+    onSelectTab: (Int) -> Unit
+) {
     val labels = listOf(
         stringResource(R.string.lobby_tab_rooms),
         stringResource(R.string.lobby_tab_browse),
@@ -109,13 +114,22 @@ internal fun PhoneLobbyNavigation(activeTab: Int, onSelectTab: (Int) -> Unit) {
                             .padding(vertical = 6.dp, horizontal = 2.dp)
                             .testTag("lobby_tab_${tags[index]}")
                     ) {
-                        Icon(
-                            imageVector = icons[index],
-                            contentDescription = label,
-                            tint = if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            Icon(
+                                imageVector = icons[index],
+                                contentDescription = label,
+                                tint = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            if (index == 3 && requestsBadgeCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .background(LockEmerald, CircleShape)
+                                )
+                            }
+                        }
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelSmall,
@@ -137,7 +151,9 @@ internal fun AdaptiveGlassSideRail(
     activeTab: Int,
     libraryCount: Int,
     friendsCount: Int,
+    requestsBadgeCount: Int = 0,
     expanded: Boolean,
+    isTv: Boolean = false,
     onSelectTab: (Int) -> Unit,
     onPrimaryAction: () -> Unit,
     primaryActionIsLibrary: Boolean
@@ -266,23 +282,49 @@ internal fun AdaptiveGlassSideRail(
                     .padding(horizontal = if (expanded) 12.dp else 0.dp, vertical = 10.dp)
                     .testTag("lobby_tab_${tags[index]}")
             ) {
-                Icon(
-                    imageVector = icons[index],
-                    contentDescription = label,
-                    tint = if (selected) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
+                Box(contentAlignment = Alignment.TopEnd) {
+                    Icon(
+                        imageVector = icons[index],
+                        contentDescription = label,
+                        tint = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(if (isTv) 22.dp else 20.dp)
+                    )
+                    if (index == 3 && requestsBadgeCount > 0 && !expanded) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(LockEmerald, CircleShape)
+                        )
+                    }
+                }
                 if (expanded) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = if (isTv) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (selected) MaterialTheme.colorScheme.onSurface
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    if (index == 3 && requestsBadgeCount > 0) {
+                        Surface(
+                            color = LockEmerald,
+                            shape = CircleShape
+                        ) {
+                            Text(
+                                text = requestsBadgeCount.coerceAtMost(9).let {
+                                    if (requestsBadgeCount > 9) "9+" else it.toString()
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0A1410),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

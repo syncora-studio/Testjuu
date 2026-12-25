@@ -80,7 +80,7 @@ export const SHOWCASE_CONTENT = {
     body: "Join rooms on your Android phone and find your saved library alongside the web experience.",
     stats: [
       { val: "HLS", lbl: "Native playback" },
-      { val: "100%", lbl: "Room parity" },
+      { val: "Sync", lbl: "Shared rooms" },
       { val: "APK", lbl: "Direct download" },
     ],
   },

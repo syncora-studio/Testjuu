@@ -56,6 +56,7 @@ import com.syncora.app.data.LocalPlayerTelemetry
 import com.syncora.app.data.PhaseSyncSticker
 import com.syncora.app.data.RoomMessage
 import com.syncora.app.data.SyncLockStatus
+import com.syncora.app.data.TimelineMomentCluster
 import com.syncora.app.data.VoiceNotePlaybackState
 import com.syncora.app.data.WatchRoom
 import com.syncora.app.ui.components.PlayerCommand
@@ -103,6 +104,9 @@ fun FullscreenStageWithLiveChat(
     onCancelRecordVoice: () -> Unit,
     onTogglePlayVoice: (RoomMessage) -> Unit,
     onOpenLoadSheet: () -> Unit,
+    momentClusters: List<TimelineMomentCluster> = emptyList(),
+    onSendMoment: (QuickMomentReaction) -> Unit = {},
+    onSeekToMoment: (Long) -> Unit = {},
     videoContent: (@Composable (Modifier, () -> Unit) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -398,7 +402,10 @@ fun FullscreenStageWithLiveChat(
                 onStopSendVoice = onStopSendVoice,
                 onOpenQuickReply = { showStickerTray = false; showQuickComposerDialog = true },
                 onToggleStickers = { showStickerTray = !showStickerTray },
-                onStartVoiceNote = startVoiceWithPerm
+                onStartVoiceNote = startVoiceWithPerm,
+                momentClusters = momentClusters,
+                onSendMoment = onSendMoment,
+                onSeekToMoment = onSeekToMoment
             )
         }
 

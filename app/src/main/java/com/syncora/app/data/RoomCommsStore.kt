@@ -90,7 +90,10 @@ internal class RoomCommsStore(private val support: RepositorySupport) {
         videoPositionMs: Long? = null,
         stickerId: String = "",
         audioData: String = "",
-        audioDurationMs: Long = 0L
+        audioDurationMs: Long = 0L,
+        replyToId: String = "",
+        replyToSender: String = "",
+        replyToText: String = ""
     ): Result<Unit> {
         val code = support.normalizeRoomCode(roomCode)
         val cleanText = text.trim()
@@ -123,12 +126,91 @@ internal class RoomCommsStore(private val support: RepositorySupport) {
                 payload["audioData"] = audioData.take(260_000)
                 payload["audioDurationMs"] = audioDurationMs.coerceIn(0L, 60_000L)
             }
+            if (replyToId.isNotBlank()) {
+                payload["replyToId"] = replyToId.trim().take(128)
+                payload["replyToSender"] = replyToSender.trim().take(60)
+                payload["replyToText"] = replyToText.trim().take(140)
+            }
             ref.set(payload).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteMessage(roomCode: String, messageId: String): Result<Unit> {
+        val code = support.normalizeRoomCode(roomCode)
+        val path = "rooms/$code/messages/$messageId"
+        return try {
+            support.requireUserId()
+            db.collection("rooms").document(code).collection("messages").document(messageId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeMessageReactions(roomCode: String, currentUserId: String): Flow<List<MessageReaction>> = flow {
+        val code = support.normalizeRoomCode(roomCode)
+        val path = "rooms/$code/messageReactions"
+        emitAll(
+            db.collection("rooms").document(code).collection("messageReactions")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(MessageReaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .catch { error ->
+                    support.logStreamErrorIfActive(error, currentUserId, OperationType.LIST, path)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun toggleMessageReaction(roomCode: String, messageId: String, emoji: String): Result<Unit> {
+        val code = support.normalizeRoomCode(roomCode)
+        val cleanEmoji = emoji.trim().take(16)
+        if (messageId.isBlank() || cleanEmoji.isEmpty()) return Result.success(Unit)
+        var path = "rooms/$code/messageReactions"
+        return try {
+            val uid = support.requireUserId()
+            val reactionId = "${messageId}_${uid}"
+            val ref = db.collection("rooms").document(code).collection("messageReactions").document(reactionId)
+            path = ref.path
+            val snap = ref.get().await()
+            if (snap.exists()) {
+                val existingEmoji = snap.getString("emoji").orEmpty()
+                if (existingEmoji == cleanEmoji) {
+                    ref.delete().await()
+                } else {
+                    ref.update(
+                        mapOf(
+                            "emoji" to cleanEmoji,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            } else {
+                ref.set(
+                    mapOf(
+                        "messageId" to messageId,
+                        "userId" to uid,
+                        "emoji" to cleanEmoji,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
     }
@@ -260,6 +342,84 @@ internal class RoomCommsStore(private val support: RepositorySupport) {
         return try {
             support.requireUserId()
             db.collection("rooms").document(code).collection("signals").document(signalId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- Timeline Moments ---
+
+    fun observeMoments(roomCode: String, currentUserId: String): Flow<List<RoomMoment>> = flow {
+        val code = support.normalizeRoomCode(roomCode)
+        val path = "rooms/$code/moments"
+        emitAll(
+            db.collection("rooms").document(code).collection("moments")
+                .orderBy("createdAt", Query.Direction.ASCENDING)
+                .limitToLast(300)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(RoomMoment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .catch { error ->
+                    support.logStreamErrorIfActive(error, currentUserId, OperationType.LIST, path)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun addMoment(
+        roomCode: String,
+        emoji: String,
+        label: String,
+        mediaUrl: String,
+        videoPositionMs: Long
+    ): Result<Unit> {
+        val code = support.normalizeRoomCode(roomCode)
+        val cleanEmoji = emoji.trim().take(16)
+        if (cleanEmoji.isEmpty()) return Result.failure(IllegalArgumentException("Reaction emoji is required."))
+        val safeUrl = mediaUrl.trim().take(2048).let { candidate ->
+            if (candidate.startsWith("https://", ignoreCase = true) ||
+                candidate.startsWith("http://", ignoreCase = true)
+            ) {
+                candidate
+            } else {
+                ""
+            }
+        }
+        val path = "rooms/$code/moments"
+        return try {
+            val uid = support.requireUserId()
+            val ref = db.collection("rooms").document(code).collection("moments").document()
+            ref.set(
+                mapOf(
+                    "senderUid" to uid,
+                    "senderName" to support.currentDisplayName().take(60),
+                    "emoji" to cleanEmoji,
+                    "label" to label.trim().take(80),
+                    "mediaUrl" to safeUrl,
+                    "videoPositionMs" to videoPositionMs.coerceIn(0L, 86_400_000L),
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteMoment(roomCode: String, momentId: String): Result<Unit> {
+        val code = support.normalizeRoomCode(roomCode)
+        val path = "rooms/$code/moments/$momentId"
+        return try {
+            support.requireUserId()
+            db.collection("rooms").document(code).collection("moments").document(momentId).delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

@@ -333,7 +333,14 @@ fun AuthScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showSettings by remember { mutableStateOf(false) }
 
-    val pagerState = rememberPagerState(pageCount = { ONBOARDING_SLIDES.size })
+    val isTv = remember(context) {
+        val uiModeManager = context.getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager
+        uiModeManager?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+    }
+    val pagerState = rememberPagerState(
+        initialPage = if (isTv) ONBOARDING_SLIDES.lastIndex else 0,
+        pageCount = { ONBOARDING_SLIDES.size }
+    )
     val isLastStep = pagerState.currentPage == ONBOARDING_SLIDES.lastIndex
 
     BackHandler(enabled = pagerState.currentPage > 0) {

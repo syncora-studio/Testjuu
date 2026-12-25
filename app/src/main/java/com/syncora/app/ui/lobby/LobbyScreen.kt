@@ -26,7 +26,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -74,6 +76,9 @@ import com.syncora.app.data.LibraryCategory
 import com.syncora.app.data.NetworkMonitor
 import com.syncora.app.data.PlayInAppUpdateManager
 import com.syncora.app.data.PlayUpdateState
+import com.syncora.app.data.QrScanTarget
+import com.syncora.app.data.SharedMediaIntentParser
+import com.syncora.app.data.UiState
 import com.syncora.app.data.rememberIsOnline
 import com.syncora.app.ui.browser.MediaBrowserScreen
 import com.syncora.app.ui.components.AddLibraryItemSheet
@@ -84,10 +89,15 @@ import com.syncora.app.ui.components.IncomingMediaBanner
 import com.syncora.app.ui.components.LibraryGridPanel
 import com.syncora.app.ui.components.OfflineStatusBanner
 import com.syncora.app.ui.components.PlayInAppUpdateBanner
-import com.syncora.app.ui.components.ProfileDialog
+import com.syncora.app.ui.components.ProfileSheet
+import com.syncora.app.ui.components.RoomInvitesBanner
 import com.syncora.app.ui.components.SettingsSheet
+import com.syncora.app.ui.components.TvPairApproveDialog
+import com.syncora.app.ui.components.TvQrPairingDialog
 import com.syncora.app.ui.components.UserAvatar
+import com.syncora.app.ui.components.launchZeroPermissionQrScanner
 import com.syncora.app.ui.components.liquidGlass
+import com.syncora.app.ui.components.rememberFoldAwareLayoutState
 import com.syncora.app.ui.components.tvFocusHalo
 import com.syncora.app.ui.motion.screenEntrance
 import com.google.firebase.Firebase
@@ -110,9 +120,16 @@ fun LobbyScreen(
     val libraryItems by viewModel.libraryItems.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val friends by viewModel.friends.collectAsStateWithLifecycle()
+    val incomingFriendRequests by viewModel.incomingFriendRequests.collectAsStateWithLifecycle()
+    val outgoingFriendRequests by viewModel.outgoingFriendRequests.collectAsStateWithLifecycle()
+    val incomingRoomInvites by viewModel.incomingRoomInvites.collectAsStateWithLifecycle()
     val watchHistory by viewModel.watchHistory.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val errorBanner by viewModel.errorBanner.collectAsStateWithLifecycle()
+    val tvPairCode by viewModel.tvPairCode.collectAsStateWithLifecycle()
+    val tvPairSession by viewModel.tvPairSession.collectAsStateWithLifecycle()
+    val tvPairLoading by viewModel.tvPairLoading.collectAsStateWithLifecycle()
+    val tvPairError by viewModel.tvPairError.collectAsStateWithLifecycle()
 
     var joinCode by remember { mutableStateOf("") }
     var activeTab by remember { mutableIntStateOf(0) }
@@ -120,6 +137,8 @@ fun LobbyScreen(
     var showAddLibrarySheet by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
+    var showTvQrDialog by remember { mutableStateOf(false) }
+    var pendingApprovePairCode by remember { mutableStateOf<String?>(null) }
     var dismissedOnboarding by remember { mutableStateOf(false) }
     val needsProfileSetup = userProfile != null &&
         !userProfile!!.profileCompleted &&
@@ -186,6 +205,22 @@ fun LobbyScreen(
         uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
     }
 
+    LaunchedEffect(incomingMedia) {
+        val media = incomingMedia ?: return@LaunchedEffect
+        when {
+            media.tvPairCode.isNotBlank() -> {
+                viewModel.clearTvPairError()
+                pendingApprovePairCode = media.tvPairCode
+                onConsumeIncomingMedia()
+            }
+            media.roomCode.length == 6 -> {
+                onConsumeIncomingMedia()
+                joinCode = media.roomCode
+                viewModel.joinRoom(media.roomCode, onOpenRoom)
+            }
+        }
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -200,15 +235,53 @@ fun LobbyScreen(
             )
     ) {
         val availWidth = maxWidth
-        val useSideRail = availWidth >= 680.dp || isTv
-        val expandRailLabels = availWidth >= 1020.dp || isTv
+        val availHeight = maxHeight
+        val foldState = rememberFoldAwareLayoutState(availWidth, availHeight)
+        val useSideRail = availWidth >= 680.dp || foldState.isTv
+        val expandRailLabels = availWidth >= 1020.dp || foldState.isTv
         val isInlineHero = availWidth >= 680.dp
         val columnCount = when {
+            foldState.isTv -> 3
             availWidth >= 1060.dp -> 3
-            availWidth >= 640.dp -> 2
+            availWidth >= 640.dp || foldState.isBook -> 2
             else -> 1
         }
         val isTightPhone = availWidth < 360.dp
+        val myRoomsList = (roomsState as? UiState.Success)?.data.orEmpty()
+        val scanQrAction: () -> Unit = {
+            launchZeroPermissionQrScanner(
+                context = context,
+                onScanned = { raw ->
+                    when (val target = SharedMediaIntentParser.parseQrPayload(raw)) {
+                        is QrScanTarget.TvPair -> {
+                            viewModel.clearTvPairError()
+                            pendingApprovePairCode = target.pairCode
+                        }
+                        is QrScanTarget.RoomInvite -> {
+                            joinCode = target.roomCode
+                            viewModel.joinRoom(target.roomCode, onOpenRoom)
+                        }
+                        is QrScanTarget.FriendCode -> {
+                            viewModel.sendFriendRequestByCode(target.friendCode) { res ->
+                                res.onSuccess { req ->
+                                    activeTab = 3
+                                    viewModel.showError(
+                                        context.getString(
+                                            R.string.friends_request_sent_fmt,
+                                            req.toName.ifBlank { req.toFriendCode }
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                        is QrScanTarget.Unknown -> {
+                            viewModel.showError(context.getString(R.string.qr_scan_unrecognized))
+                        }
+                    }
+                },
+                onError = { msg -> viewModel.showError(msg) }
+            )
+        }
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -216,7 +289,11 @@ fun LobbyScreen(
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 if (!useSideRail) {
-                    PhoneLobbyNavigation(activeTab = activeTab, onSelectTab = { activeTab = it })
+                    PhoneLobbyNavigation(
+                        activeTab = activeTab,
+                        requestsBadgeCount = incomingFriendRequests.size,
+                        onSelectTab = { activeTab = it }
+                    )
                 }
             },
             floatingActionButton = {
@@ -256,7 +333,9 @@ fun LobbyScreen(
                         activeTab = activeTab,
                         libraryCount = libraryItems.size,
                         friendsCount = friends.size,
+                        requestsBadgeCount = incomingFriendRequests.size,
                         expanded = expandRailLabels,
+                        isTv = foldState.isTv,
                         onSelectTab = { activeTab = it },
                         onPrimaryAction = {
                             if (activeTab == 2) showAddLibrarySheet = true
@@ -336,8 +415,40 @@ fun LobbyScreen(
 
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
+                                    if (!isTv) {
+                                        IconButton(
+                                            onClick = scanQrAction,
+                                            modifier = Modifier
+                                                .tvFocusHalo(CircleShape)
+                                                .testTag("lobby_scan_qr_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.QrCodeScanner,
+                                                contentDescription = stringResource(R.string.cd_scan_qr),
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            showTvQrDialog = true
+                                            viewModel.startTvQrPairing { joinedRoom ->
+                                                showTvQrDialog = false
+                                                onOpenRoom(joinedRoom)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .tvFocusHalo(CircleShape)
+                                            .testTag("lobby_tv_qr_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Tv,
+                                            contentDescription = stringResource(R.string.cd_tv_qr),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                     if (settingsStore != null) {
                                         IconButton(
                                             onClick = { showSettings = true },
@@ -416,7 +527,7 @@ fun LobbyScreen(
                             }
                         }
 
-                        if (incomingMedia != null) {
+                        if (incomingMedia != null && incomingMedia.tvPairCode.isBlank() && incomingMedia.roomCode.isBlank()) {
                             IncomingMediaBanner(
                                 incoming = incomingMedia,
                                 primaryLabel = stringResource(R.string.incoming_create_room),
@@ -431,6 +542,15 @@ fun LobbyScreen(
                                     )
                                 },
                                 onDismiss = onConsumeIncomingMedia,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                            )
+                        }
+
+                        if (incomingRoomInvites.isNotEmpty()) {
+                            RoomInvitesBanner(
+                                invites = incomingRoomInvites,
+                                onAccept = { invite -> viewModel.acceptRoomInvite(invite, onOpenRoom) },
+                                onDismiss = viewModel::dismissRoomInvite,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                             )
                         }
@@ -483,8 +603,18 @@ fun LobbyScreen(
                                     presence = friendPresence,
                                     myFriendCode = userProfile?.friendCode.orEmpty(),
                                     friends = friends,
-                                    onAddFriendByCode = viewModel::addFriendByCode,
+                                    incomingRequests = incomingFriendRequests,
+                                    outgoingRequests = outgoingFriendRequests,
+                                    myRooms = myRoomsList,
+                                    isWide = foldState.isWide,
+                                    isTv = foldState.isTv,
+                                    onSendFriendRequest = viewModel::sendFriendRequestByCode,
+                                    onAcceptRequest = { req -> viewModel.acceptFriendRequest(req) },
+                                    onDeclineOrCancelRequest = viewModel::declineOrCancelFriendRequest,
                                     onRemoveFriend = viewModel::removeFriend,
+                                    onJoinRoomCode = { code -> viewModel.joinRoom(code, onOpenRoom) },
+                                    onInviteFriendToRoom = viewModel::sendRoomInvite,
+                                    onScanFriendQr = if (!foldState.isTv) scanQrAction else null,
                                     modifier = Modifier.weight(1f).fillMaxWidth()
                                 )
                             }
@@ -554,10 +684,14 @@ fun LobbyScreen(
 
     if (showProfileDialog || needsProfileSetup) {
         val isOnboarding = !showProfileDialog && needsProfileSetup
-        ProfileDialog(
+        val roomsCount = (roomsState as? UiState.Success)?.data?.size ?: 0
+        ProfileSheet(
             profile = userProfile,
             fallbackName = userName,
             fallbackPhotoUrl = photoUrl,
+            friendsCount = friends.size,
+            roomsCount = roomsCount,
+            historyCount = watchHistory.size,
             isOnboardingMode = isOnboarding,
             onDismiss = {
                 if (isOnboarding) {
@@ -567,6 +701,46 @@ fun LobbyScreen(
                 showProfileDialog = false
             },
             onSave = viewModel::saveProfile
+        )
+    }
+
+    if (showTvQrDialog) {
+        TvQrPairingDialog(
+            pairCode = tvPairCode,
+            session = tvPairSession,
+            loading = tvPairLoading,
+            errorMessage = tvPairError,
+            onRetry = {
+                viewModel.startTvQrPairing { joinedRoom ->
+                    showTvQrDialog = false
+                    onOpenRoom(joinedRoom)
+                }
+            },
+            onDismiss = {
+                showTvQrDialog = false
+                viewModel.cancelTvQrPairing()
+            }
+        )
+    }
+
+    pendingApprovePairCode?.let { code ->
+        val myRooms = (roomsState as? UiState.Success)?.data.orEmpty()
+        TvPairApproveDialog(
+            pairCode = code,
+            rooms = myRooms,
+            busy = busy,
+            errorMessage = tvPairError,
+            onApprove = { roomCode, mediaUrl, mediaTitle ->
+                viewModel.approveTvPair(code, roomCode, mediaUrl, mediaTitle) { res ->
+                    if (res.isSuccess) {
+                        pendingApprovePairCode = null
+                    }
+                }
+            },
+            onDismiss = {
+                pendingApprovePairCode = null
+                viewModel.clearTvPairError()
+            }
         )
     }
 }

@@ -18,6 +18,7 @@ class RoomRepository(private val db: FirebaseFirestore) {
     private val libraryStore = LibraryStore(support)
     private val commsStore = RoomCommsStore(support)
     private val roomLifecycleStore = RoomLifecycleStore(support, socialStore, commsStore)
+    private val tvPairingStore = TvPairingStore(support)
     private val presenceStore = PresenceStore(db)
 
     val serverClockOffsetMs: Long
@@ -50,7 +51,8 @@ class RoomRepository(private val db: FirebaseFirestore) {
         tiktok: String = "",
         youtube: String = "",
         instagram: String = "",
-        profileCompleted: Boolean = true
+        profileCompleted: Boolean = true,
+        statusMood: String = ""
     ): Result<Unit> = socialStore.updateProfile(
         displayName = displayName,
         bio = bio,
@@ -59,7 +61,8 @@ class RoomRepository(private val db: FirebaseFirestore) {
         tiktok = tiktok,
         youtube = youtube,
         instagram = instagram,
-        profileCompleted = profileCompleted
+        profileCompleted = profileCompleted,
+        statusMood = statusMood
     )
 
     fun observeFriends(currentUserId: String): Flow<List<FriendRecord>> =
@@ -73,6 +76,40 @@ class RoomRepository(private val db: FirebaseFirestore) {
 
     suspend fun removeFriend(friendUid: String): Result<Unit> =
         socialStore.removeFriend(friendUid)
+
+    fun observeIncomingFriendRequests(currentUserId: String): Flow<List<FriendRequest>> =
+        socialStore.observeIncomingFriendRequests(currentUserId)
+
+    fun observeOutgoingFriendRequests(currentUserId: String): Flow<List<FriendRequest>> =
+        socialStore.observeOutgoingFriendRequests(currentUserId)
+
+    suspend fun sendFriendRequestByCode(rawCode: String, senderProfile: UserProfile?): Result<FriendRequest> =
+        socialStore.sendFriendRequestByCode(rawCode, senderProfile)
+
+    suspend fun sendFriendRequestFromParticipant(peer: Participant, senderProfile: UserProfile?): Result<Unit> =
+        socialStore.sendFriendRequestFromParticipant(peer, senderProfile)
+
+    suspend fun acceptFriendRequest(request: FriendRequest, myProfile: UserProfile?): Result<Unit> =
+        socialStore.acceptFriendRequest(request, myProfile)
+
+    suspend fun syncAcceptedOutgoingRequest(request: FriendRequest): Result<Unit> =
+        socialStore.syncAcceptedOutgoingRequest(request)
+
+    suspend fun deleteFriendRequest(requestId: String): Result<Unit> =
+        socialStore.deleteFriendRequest(requestId)
+
+    fun observeIncomingRoomInvites(currentUserId: String): Flow<List<RoomInvite>> =
+        socialStore.observeIncomingRoomInvites(currentUserId)
+
+    suspend fun sendRoomInvite(
+        roomCode: String,
+        roomTitle: String,
+        toUid: String,
+        senderProfile: UserProfile?
+    ): Result<Unit> = socialStore.sendRoomInvite(roomCode, roomTitle, toUid, senderProfile)
+
+    suspend fun respondRoomInvite(inviteId: String, accepted: Boolean): Result<Unit> =
+        socialStore.respondRoomInvite(inviteId, accepted)
 
     fun observeWatchHistory(currentUserId: String): Flow<List<WatchHistoryEntry>> =
         socialStore.observeWatchHistory(currentUserId)
@@ -160,8 +197,23 @@ class RoomRepository(private val db: FirebaseFirestore) {
         videoPositionMs: Long? = null,
         stickerId: String = "",
         audioData: String = "",
-        audioDurationMs: Long = 0L
-    ): Result<Unit> = commsStore.sendMessage(roomCode, text, kind, videoPositionMs, stickerId, audioData, audioDurationMs)
+        audioDurationMs: Long = 0L,
+        replyToId: String = "",
+        replyToSender: String = "",
+        replyToText: String = ""
+    ): Result<Unit> = commsStore.sendMessage(
+        roomCode, text, kind, videoPositionMs, stickerId, audioData, audioDurationMs,
+        replyToId, replyToSender, replyToText
+    )
+
+    suspend fun deleteMessage(roomCode: String, messageId: String): Result<Unit> =
+        commsStore.deleteMessage(roomCode, messageId)
+
+    fun observeMessageReactions(roomCode: String, currentUserId: String): Flow<List<MessageReaction>> =
+        commsStore.observeMessageReactions(roomCode, currentUserId)
+
+    suspend fun toggleMessageReaction(roomCode: String, messageId: String, emoji: String): Result<Unit> =
+        commsStore.toggleMessageReaction(roomCode, messageId, emoji)
 
     // --- Queue ---
 
@@ -194,4 +246,43 @@ class RoomRepository(private val db: FirebaseFirestore) {
 
     suspend fun deleteSignal(roomCode: String, signalId: String): Result<Unit> =
         commsStore.deleteSignal(roomCode, signalId)
+
+    // --- Timeline Moments ---
+
+    fun observeMoments(roomCode: String, currentUserId: String): Flow<List<RoomMoment>> =
+        commsStore.observeMoments(roomCode, currentUserId)
+
+    suspend fun addMoment(
+        roomCode: String,
+        emoji: String,
+        label: String,
+        mediaUrl: String,
+        videoPositionMs: Long
+    ): Result<Unit> = commsStore.addMoment(roomCode, emoji, label, mediaUrl, videoPositionMs)
+
+    suspend fun deleteMoment(roomCode: String, momentId: String): Result<Unit> =
+        commsStore.deleteMoment(roomCode, momentId)
+
+    // --- TV QR Pairing ---
+
+    fun normalizePairCode(raw: String): String = tvPairingStore.normalizePairCode(raw)
+
+    suspend fun createTvPairingSession(): Result<String> =
+        tvPairingStore.createSession()
+
+    fun observeTvPairingSession(pairCode: String, currentUserId: String): Flow<TvPairing?> =
+        tvPairingStore.observeSession(pairCode, currentUserId)
+
+    suspend fun fetchTvPairingSession(pairCode: String): Result<TvPairing?> =
+        tvPairingStore.fetchSession(pairCode)
+
+    suspend fun approveTvPairingSession(
+        pairCode: String,
+        roomCode: String,
+        mediaUrl: String = "",
+        mediaTitle: String = ""
+    ): Result<Unit> = tvPairingStore.approveSession(pairCode, roomCode, mediaUrl, mediaTitle)
+
+    suspend fun deleteTvPairingSession(pairCode: String): Result<Unit> =
+        tvPairingStore.deleteSession(pairCode)
 }

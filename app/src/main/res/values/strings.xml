@@ -71,17 +71,17 @@
     <string name="auth_watch_together">Watch together</string>
     <string name="auth_live_pill">SYNC READY</string>
     <string name="auth_eyebrow">PRIVATE WATCH ROOMS · WEB &amp; ANDROID</string>
-    <string name="auth_hero_title">Watch together, locked to the frame.</string>
-    <string name="auth_hero_body">Frosted screening rooms for YouTube, movies, and streams with frame sync, auto-ducking voice channels, and live overlay chat.</string>
-    <string name="auth_feat_sync_title">Frame-synced playback</string>
-    <string name="auth_feat_sync_sub">Stays locked in real time</string>
+    <string name="auth_hero_title">Watch together, in sync.</string>
+    <string name="auth_hero_body">Frosted screening rooms for YouTube, movies, and streams with automatic drift correction, voice channels, and live overlay chat.</string>
+    <string name="auth_feat_sync_title">Synchronized playback</string>
+    <string name="auth_feat_sync_sub">Automatic drift correction</string>
     <string name="auth_feat_link_title">Any video link</string>
     <string name="auth_feat_link_sub">YouTube, HLS, MP4, library</string>
     <string name="auth_feat_voice_title">Voice &amp; live overlay</string>
     <string name="auth_feat_voice_sub">Smart ducking, notes, floating chat</string>
     <string name="auth_footer_note">Your rooms, saved library, and voice stay synced between Android, TV, and desktop.</string>
     <string name="auth_preview_room">ROOM · 4F8K2A</string>
-    <string name="auth_preview_locked">0MS LOCKED</string>
+    <string name="auth_preview_locked">SYNCED</string>
     <string name="auth_preview_chat_sender">Noor</string>
     <string name="auth_preview_chat_msg">Ready for the next scene!</string>
     <string name="auth_preview_voice">Voice · Ducking active</string>
@@ -387,4 +387,81 @@
     <string name="diag_mode_soft">Soft speed + Seek fallback</string>
     <string name="diag_mode_seek_only">Seek-only (YouTube player)</string>
     <string name="diag_reset">Reset</string>
+
+    <!-- TV QR Connect & Room Invite QR -->
+    <string name="cd_qr_code">QR code</string>
+    <string name="cd_scan_qr">Scan QR code</string>
+    <string name="cd_tv_qr">Connect TV with QR</string>
+    <string name="cd_room_qr">Show room invite QR</string>
+    <string name="qr_scan_unrecognized">That QR code is not a Syncora room or TV pairing link.</string>
+    <string name="qr_scan_unavailable">QR scanner is unavailable on this device. Enter the code manually.</string>
+    <string name="tv_qr_title">Connect TV with QR</string>
+    <string name="tv_qr_subtitle">Scan this code from your phone to open a room here without typing.</string>
+    <string name="tv_qr_waiting">Waiting for phone confirmation…</string>
+    <string name="tv_qr_paired_joining">Paired! Opening room %1$s…</string>
+    <string name="tv_pair_approve_title">Send room to TV</string>
+    <string name="tv_pair_approve_body">Choose a room to open on TV (%1$s).</string>
+    <string name="tv_pair_pick_room">Your rooms</string>
+    <string name="tv_pair_manual_label">Or enter a 6-character room code</string>
+    <string name="tv_pair_submit">Send to TV</string>
+    <string name="room_qr_title">Join room by QR</string>
+    <string name="room_qr_subtitle">Scan from another device to join this room directly.</string>
+    <string name="room_qr_copy_link">Copy invite link</string>
+
+    <!-- Timeline Moments -->
+    <string name="moments_label">Moments</string>
+    <string name="moments_react_now">Save reaction at current time</string>
+    <string name="moment_marker_cd">%1$s ×%2$d at %3$s</string>
+
+    <!-- Profile v2 -->
+    <string name="profile_onboarding_title">Set up your profile</string>
+    <string name="profile_onboarding_subtitle">Choose a photo, name, username, and status.</string>
+    <string name="profile_photo_load_error">Could not load image. Try a smaller photo.</string>
+    <string name="profile_loading_photo">Loading…</string>
+    <string name="profile_upload_photo">Upload photo</string>
+    <string name="profile_avatar_label">AVATAR</string>
+    <string name="profile_mood_label">STATUS</string>
+    <string name="profile_mood_none">None</string>
+    <string name="profile_mood_available">Available</string>
+    <string name="profile_mood_watching">Watching</string>
+    <string name="profile_mood_busy">Busy</string>
+    <string name="profile_stat_friends">FRIENDS</string>
+    <string name="profile_stat_rooms">ROOMS</string>
+    <string name="profile_stat_history">HISTORY</string>
+    <string name="profile_show_qr">Show friend QR</string>
+    <string name="profile_qr_hint">Friends can scan this QR to send you a request.</string>
+    <string name="profile_username_label">Username</string>
+    <string name="profile_username_hint">your.handle</string>
+    <string name="profile_social_tiktok">TikTok</string>
+    <string name="profile_social_youtube">YouTube</string>
+    <string name="profile_social_instagram">Instagram</string>
+    <string name="profile_social_hint">@handle or URL</string>
+    <string name="action_skip">Skip</string>
+    <string name="profile_save_continue">Save &amp; continue</string>
+
+    <!-- Friends & Requests v2 -->
+    <string name="invite_banner_title">%1$s invited you</string>
+    <string name="friends_join_room">Join</string>
+    <string name="friends_scan_qr">Scan friend QR</string>
+    <string name="friends_send_request">Send</string>
+    <string name="friends_request_sent_fmt">Request sent to %1$s</string>
+    <string name="friends_tab_list">Friends (%1$d)</string>
+    <string name="friends_tab_requests">Requests (%1$d)</string>
+    <string name="friends_requests_empty_title">No pending requests</string>
+    <string name="friends_requests_empty_body">Incoming and sent friend requests appear here.</string>
+    <string name="friends_incoming_header">INCOMING</string>
+    <string name="friends_outgoing_header">SENT</string>
+    <string name="friends_accept">Accept</string>
+    <string name="friends_decline">Decline</string>
+    <string name="friends_pending_label">Pending approval</string>
+    <string name="friends_watching_room">Watching · %1$s</string>
+    <string name="friends_invite_title">Invite %1$s</string>
+    <string name="friends_invite_cd">Invite to room</string>
+
+    <!-- Smart Chat v2 -->
+    <string name="chat_scroll_latest">Latest</string>
+    <string name="chat_replying_to">Replying to %1$s</string>
+    <string name="chat_action_reply">Reply</string>
+    <string name="chat_action_pin_moment">Save as moment</string>
+    <string name="chat_action_delete">Delete</string>
 </resources>

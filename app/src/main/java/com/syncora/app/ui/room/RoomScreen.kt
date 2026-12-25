@@ -13,13 +13,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -74,8 +77,11 @@ import com.syncora.app.ui.components.AddLibraryItemSheet
 import com.syncora.app.ui.components.IncomingMediaBanner
 import com.syncora.app.ui.components.LibraryGridPanel
 import com.syncora.app.ui.components.OfflineStatusBanner
+import com.syncora.app.ui.components.RoomInviteQrDialog
 import com.syncora.app.ui.components.SettingsSheet
 import com.syncora.app.ui.components.liquidGlass
+import com.syncora.app.ui.components.matteSurface
+import com.syncora.app.ui.components.rememberFoldAwareLayoutState
 import com.syncora.app.ui.components.tvFocusHalo
 import com.syncora.app.ui.theme.MonoMicroLabel
 
@@ -106,11 +112,16 @@ fun RoomScreen(
     val roomError by viewModel.roomError.collectAsStateWithLifecycle()
     val participants by viewModel.participants.collectAsStateWithLifecycle()
     val messages by viewModel.visibleMessages.collectAsStateWithLifecycle()
+    val messageReactions by viewModel.messageReactions.collectAsStateWithLifecycle()
     val audioRoutedToPhone by viewModel.audioRoutedToPhone.collectAsStateWithLifecycle()
     val localMuted by viewModel.localMuted.collectAsStateWithLifecycle()
     val queue by viewModel.queue.collectAsStateWithLifecycle()
+    val activeMoments by viewModel.activeMoments.collectAsStateWithLifecycle()
     val libraryItems by viewModel.libraryItems.collectAsStateWithLifecycle()
     val telemetry by viewModel.localTelemetry.collectAsStateWithLifecycle()
+    val momentClusters = remember(activeMoments, telemetry.durationMs) {
+        clusterTimelineMoments(activeMoments, telemetry.durationMs)
+    }
     val syncLockEnabled by viewModel.syncLockEnabled.collectAsStateWithLifecycle()
     val driftMs by viewModel.driftMs.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
@@ -139,6 +150,7 @@ fun RoomScreen(
     var showLoadSheet by remember { mutableStateOf(false) }
     var showAddLibrarySheet by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showRoomQrDialog by remember { mutableStateOf(false) }
     var showSyncDiagnostics by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
     var isFullscreen by remember { mutableStateOf(false) }
@@ -251,6 +263,11 @@ fun RoomScreen(
             onCancelRecordVoice = viewModel::cancelVoiceNoteRecording,
             onTogglePlayVoice = viewModel::toggleVoiceNotePlayback,
             onOpenLoadSheet = { showLoadSheet = true },
+            momentClusters = momentClusters,
+            onSendMoment = { reaction ->
+                viewModel.sendMoment(reaction.emoji, reaction.label, telemetry.positionMs)
+            },
+            onSeekToMoment = viewModel::jumpToPosition,
             videoContent = { stageMod, onStageTap ->
                 sharedVideoStage(
                     VideoStageSlotState(
@@ -279,9 +296,14 @@ fun RoomScreen(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val foldState = rememberFoldAwareLayoutState(maxWidth, maxHeight)
         val isCompactTopBar = maxWidth < 540.dp
-        val isSideBySide = maxWidth >= 840.dp || (maxWidth >= 600.dp && maxHeight < 560.dp) || isTv
-        val portraitVideoMaxHeight = if (!isSideBySide) (maxHeight * 0.42f).coerceAtLeast(180.dp) else Dp.Unspecified
+        val isSideBySide = foldState.isWide || (maxWidth >= 600.dp && maxHeight < 560.dp)
+        val portraitVideoMaxHeight = when {
+            foldState.isTabletop -> (maxHeight * foldState.hingeTopRatio - 110.dp).coerceAtLeast(150.dp)
+            !isSideBySide -> (maxHeight * 0.42f).coerceAtLeast(180.dp)
+            else -> Dp.Unspecified
+        }
 
         Scaffold(
             containerColor = Color.Transparent,
@@ -324,6 +346,7 @@ fun RoomScreen(
                     onBack = onBack,
                     onEnterFullscreen = { isFullscreen = true },
                     onOpenLoadSheet = { showLoadSheet = true },
+                    onOpenRoomQr = { showRoomQrDialog = true },
                     onOpenSettings = { showSettings = true }
                 )
             }
@@ -390,7 +413,12 @@ fun RoomScreen(
                         onTogglePlayPause = viewModel::togglePlayPause,
                         onSeekRelative = viewModel::seekRelative,
                         onEnterFullscreen = { isFullscreen = true },
-                        onOpenDiagnostics = { showSyncDiagnostics = true }
+                        onOpenDiagnostics = { showSyncDiagnostics = true },
+                        momentClusters = momentClusters,
+                        onSendMoment = { reaction ->
+                            viewModel.sendMoment(reaction.emoji, reaction.label, telemetry.positionMs)
+                        },
+                        onSeekToMoment = viewModel::jumpToPosition
                     )
 
                     if (!isOnline) {
@@ -421,7 +449,7 @@ fun RoomScreen(
             }
 
             val commsSection: @Composable (Modifier) -> Unit = { mod ->
-                Column(modifier = mod.liquidGlass(shape = RoundedCornerShape(20.dp), elevated = false)) {
+                Column(modifier = mod.matteSurface(shape = RoundedCornerShape(20.dp), elevated = false)) {
                     SecondaryTabRow(
                         selectedTabIndex = selectedTab,
                         containerColor = Color.Transparent,
@@ -483,11 +511,19 @@ fun RoomScreen(
                                 messages = messages,
                                 currentUserId = viewModel.currentUserId,
                                 currentVideoPositionMs = telemetry.positionMs,
+                                messageReactions = messageReactions,
+                                isHost = room?.hostUid == viewModel.currentUserId,
+                                isTv = foldState.isTv,
                                 isRecordingVoice = isRecordingVoiceNote,
                                 recordElapsedMs = voiceRecordElapsedMs,
                                 voicePlayback = voiceNotePlayback,
-                                onSendMessage = viewModel::sendChatMessage,
+                                onSendMessage = { text, attachTs, replyTo ->
+                                    viewModel.sendChatMessage(text, attachTs, replyTo)
+                                },
                                 onSendSticker = viewModel::sendSticker,
+                                onToggleReaction = viewModel::toggleMessageReaction,
+                                onDeleteMessage = viewModel::deleteChatMessage,
+                                onPinAsMoment = viewModel::pinMessageAsMoment,
                                 onStartRecordVoice = viewModel::startVoiceNoteRecording,
                                 onStopSendVoice = viewModel::stopAndSendVoiceNote,
                                 onCancelRecordVoice = viewModel::cancelVoiceNoteRecording,
@@ -514,27 +550,70 @@ fun RoomScreen(
                 }
             }
 
-            if (isSideBySide) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    playerSection(Modifier.weight(1.52f).fillMaxHeight())
-                    commsSection(Modifier.weight(1f).fillMaxHeight())
+            when {
+                foldState.isTabletop -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        playerSection(
+                            Modifier
+                                .weight(foldState.hingeTopRatio)
+                                .fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(foldState.hingeGapDp))
+                        commsSection(
+                            Modifier
+                                .weight((1f - foldState.hingeTopRatio).coerceAtLeast(0.25f))
+                                .fillMaxWidth()
+                        )
+                    }
                 }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    playerSection(Modifier.fillMaxWidth())
-                    commsSection(Modifier.weight(1f).fillMaxWidth())
+                foldState.isBook -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        playerSection(
+                            Modifier
+                                .weight(foldState.hingeStartRatio)
+                                .fillMaxHeight()
+                        )
+                        Spacer(modifier = Modifier.width(foldState.hingeGapDp))
+                        commsSection(
+                            Modifier
+                                .weight((1f - foldState.hingeStartRatio).coerceAtLeast(0.25f))
+                                .fillMaxHeight()
+                        )
+                    }
+                }
+                isSideBySide -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        playerSection(Modifier.weight(1.52f).fillMaxHeight())
+                        commsSection(Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+                else -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        playerSection(Modifier.fillMaxWidth())
+                        commsSection(Modifier.weight(1f).fillMaxWidth())
+                    }
                 }
             }
         }
@@ -554,6 +633,13 @@ fun RoomScreen(
         }
         if (showSettings && settingsStore != null) {
             SettingsSheet(settings = settings, settingsStore = settingsStore, onDismiss = { showSettings = false })
+        }
+        if (showRoomQrDialog) {
+            RoomInviteQrDialog(
+                roomCode = viewModel.roomCode,
+                roomTitle = room?.title.orEmpty(),
+                onDismiss = { showRoomQrDialog = false }
+            )
         }
         if (showSyncDiagnostics) {
             RoomDiagnosticsDialog(

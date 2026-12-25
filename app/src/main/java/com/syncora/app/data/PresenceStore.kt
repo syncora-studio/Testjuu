@@ -15,7 +15,11 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-data class FriendPresence(val state: String = "unknown", val updatedAtMs: Long = 0L) {
+data class FriendPresence(
+    val state: String = "unknown",
+    val updatedAtMs: Long = 0L,
+    val activeRoomCode: String = ""
+) {
     fun effectiveState(nowMs: Long = System.currentTimeMillis()): String = when {
         updatedAtMs <= 0L -> "unknown"
         nowMs - updatedAtMs > 12 * 60 * 1000L -> "offline"
@@ -36,8 +40,9 @@ class PresenceStore(private val db: FirebaseFirestore) {
                         values.remove(code)
                     } else {
                         values[code] = FriendPresence(
-                            snap.getString("presenceState") ?: "unknown",
-                            snap.getTimestamp("presenceUpdatedAt")?.toDate()?.time ?: 0L
+                            state = snap.getString("presenceState") ?: "unknown",
+                            updatedAtMs = snap.getTimestamp("presenceUpdatedAt")?.toDate()?.time ?: 0L,
+                            activeRoomCode = snap.getString("activeRoomCode").orEmpty()
                         )
                     }
                     trySend(values.toMap())
@@ -48,7 +53,7 @@ class PresenceStore(private val db: FirebaseFirestore) {
     }
 }
 
-/** Publishes a lightweight foreground status while this activity is visible. */
+/** Publishes a lightweight foreground status with reduced heartbeat frequency to save battery and writes. */
 class AppPresence(
     context: Context,
     private val db: FirebaseFirestore,
@@ -61,11 +66,15 @@ class AppPresence(
     private var lastActivity = SystemClock.elapsedRealtime()
     private var lastSent = 0L
     private var lastState = ""
+    private var lastRoomCode = ""
+    @Volatile
+    private var currentRoomCode = ""
     private var active = false
     private val authListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
         job?.cancel()
         code = ""
         lastState = ""
+        lastRoomCode = ""
         lastSent = 0L
         val uid = firebaseAuth.currentUser?.uid
         if (active && uid != null) {
@@ -79,21 +88,28 @@ class AppPresence(
                     }
                     val now = SystemClock.elapsedRealtime()
                     val state = if (now - lastActivity >= 5 * 60 * 1000L) "afk" else "online"
+                    val roomToSend = currentRoomCode.takeIf { it.matches(Regex("[A-Z0-9]{6}")) }.orEmpty()
+                    val heartbeatDue = now - lastSent >= 6 * 60 * 1000L
                     if (code.matches(Regex("[A-Z0-9]{6,8}")) &&
                         NetworkMonitor.isCurrentlyOnline(appContext) &&
-                        (state != lastState || now - lastSent >= 4 * 60 * 1000L)
+                        (state != lastState || roomToSend != lastRoomCode || heartbeatDue)
                     ) {
                         val sent = runCatching {
                             db.collection("friendCodes").document(code).update(
-                                mapOf("presenceState" to state, "presenceUpdatedAt" to FieldValue.serverTimestamp())
+                                mapOf(
+                                    "presenceState" to state,
+                                    "activeRoomCode" to roomToSend,
+                                    "presenceUpdatedAt" to FieldValue.serverTimestamp()
+                                )
                             ).await()
                         }.isSuccess
                         if (sent) {
                             lastState = state
+                            lastRoomCode = roomToSend
                             lastSent = now
                         }
                     }
-                    delay(60_000)
+                    delay(90_000)
                 }
             }
         }
@@ -104,6 +120,10 @@ class AppPresence(
         active = true
         lastActivity = SystemClock.elapsedRealtime()
         auth.addAuthStateListener(authListener)
+    }
+
+    fun setActiveRoom(roomCode: String) {
+        currentRoomCode = roomCode.uppercase().trim()
     }
 
     fun interaction() {
@@ -120,7 +140,11 @@ class AppPresence(
             scope.launch {
                 runCatching {
                     db.collection("friendCodes").document(previousCode).update(
-                        mapOf("presenceState" to "afk", "presenceUpdatedAt" to FieldValue.serverTimestamp())
+                        mapOf(
+                            "presenceState" to "afk",
+                            "activeRoomCode" to "",
+                            "presenceUpdatedAt" to FieldValue.serverTimestamp()
+                        )
                     ).await()
                 }
             }

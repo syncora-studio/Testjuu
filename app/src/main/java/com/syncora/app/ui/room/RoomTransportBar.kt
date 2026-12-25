@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.syncora.app.R
 import com.syncora.app.data.LocalPlayerTelemetry
 import com.syncora.app.data.SyncLockStatus
+import com.syncora.app.data.TimelineMomentCluster
 import com.syncora.app.data.WatchRoom
 import com.syncora.app.data.formatDriftMs
 import com.syncora.app.data.formatTimecode
@@ -84,7 +85,10 @@ internal fun TelemetryStrip(
     onTogglePlayPause: () -> Unit,
     onSeekRelative: (Long) -> Unit,
     onEnterFullscreen: () -> Unit,
-    onOpenDiagnostics: () -> Unit = {}
+    onOpenDiagnostics: () -> Unit = {},
+    momentClusters: List<TimelineMomentCluster> = emptyList(),
+    onSendMoment: (QuickMomentReaction) -> Unit = {},
+    onSeekToMoment: (Long) -> Unit = {}
 ) {
     var rateMenuExpanded by remember { mutableStateOf(false) }
     val rateOptions = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
@@ -373,6 +377,45 @@ internal fun TelemetryStrip(
                             contentDescription = stringResource(R.string.cd_fullscreen),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.moments_react_now).uppercase(),
+                            style = MonoMicroLabel,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                        QuickMomentReactionsBar(
+                            onReact = onSendMoment,
+                            onDarkSurface = false,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (momentClusters.isNotEmpty()) {
+                        TimelineMomentsMarkerOverlay(
+                            clusters = momentClusters,
+                            durationMs = telemetry.durationMs,
+                            onSeekToMoment = onSeekToMoment
+                        )
+                        TimelineMomentsChipStrip(
+                            clusters = momentClusters,
+                            onSeekToMoment = onSeekToMoment,
+                            onDarkSurface = false
                         )
                     }
                 }

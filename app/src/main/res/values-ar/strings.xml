@@ -68,17 +68,17 @@
     <string name="auth_watch_together">شاهد معاً</string>
     <string name="auth_live_pill">جاهز للمزامنة</string>
     <string name="auth_eyebrow">غرف مشاهدة خاصة · ويب وأندرويد</string>
-    <string name="auth_hero_title">شاهدوا معاً، متزامنين على نفس اللحظة.</string>
-    <string name="auth_hero_body">غرف سينما زجاجية ليوتيوب والأفلام والبث مع مزامنة دقيقة، وقنوات صوتية ذكية، ودردشة عائمة فوق الفيديو.</string>
-    <string name="auth_feat_sync_title">مزامنة لحظية</string>
-    <string name="auth_feat_sync_sub">يبقى التشغيل متطابقاً تلقائياً</string>
+    <string name="auth_hero_title">شاهدوا معاً بمزامنة مع تصحيح تلقائي للفروقات.</string>
+    <string name="auth_hero_body">غرف مشاهدة ليوتيوب والأفلام والبث من منصات متعددة مع تصحيح تلقائي للفروقات، وقنوات صوتية، ودردشة عائمة فوق الفيديو.</string>
+    <string name="auth_feat_sync_title">مزامنة مع تصحيح تلقائي</string>
+    <string name="auth_feat_sync_sub">تعديل تلقائي للفروقات أثناء التشغيل</string>
     <string name="auth_feat_link_title">أي رابط فيديو</string>
     <string name="auth_feat_link_sub">YouTube وHLS وMP4 والمكتبة</string>
     <string name="auth_feat_voice_title">صوت ودردشة حية</string>
     <string name="auth_feat_voice_sub">خفض ذكي للصوت ورسائل عائمة</string>
     <string name="auth_footer_note">تبقى غرفك ومكتبتك متزامنة بين الهاتف والتلفاز والكمبيوتر.</string>
     <string name="auth_preview_room">غرفة · 4F8K2A</string>
-    <string name="auth_preview_locked">0ms متزامن</string>
+    <string name="auth_preview_locked">متزامن</string>
     <string name="auth_preview_chat_sender">نور</string>
     <string name="auth_preview_chat_msg">جاهز للمشهد القادم!</string>
     <string name="auth_preview_voice">الصوت · خفض ذكي نشط</string>
@@ -378,4 +378,81 @@
     <string name="diag_mode_soft">تصحيح ناعم + قفز عند الفرق الكبير</string>
     <string name="diag_mode_seek_only">قفز فقط (مشغل يوتيوب)</string>
     <string name="diag_reset">تصفير</string>
+
+    <!-- TV QR Connect & Room Invite QR -->
+    <string name="cd_qr_code">رمز QR</string>
+    <string name="cd_scan_qr">مسح رمز QR</string>
+    <string name="cd_tv_qr">ربط التلفاز عبر QR</string>
+    <string name="cd_room_qr">عرض رمز QR للغرفة</string>
+    <string name="qr_scan_unrecognized">هذا الرمز لا يخص غرفة Syncora أو ربط التلفاز.</string>
+    <string name="qr_scan_unavailable">ماسح الرموز غير متوفر على هذا الجهاز. أدخل الرمز يدوياً.</string>
+    <string name="tv_qr_title">ربط التلفاز عبر QR</string>
+    <string name="tv_qr_subtitle">امسح الرمز من هاتفك لفتح الغرفة هنا بدون الكتابة بالريموت.</string>
+    <string name="tv_qr_waiting">بانتظار التأكيد من الهاتف…</string>
+    <string name="tv_qr_paired_joining">تم الربط! جارٍ فتح الغرفة %1$s…</string>
+    <string name="tv_pair_approve_title">إرسال غرفة إلى التلفاز</string>
+    <string name="tv_pair_approve_body">اختر غرفة لفتحها على التلفاز (%1$s).</string>
+    <string name="tv_pair_pick_room">غرفك</string>
+    <string name="tv_pair_manual_label">أو أدخل رمز غرفة من 6 أحرف</string>
+    <string name="tv_pair_submit">إرسال للتلفاز</string>
+    <string name="room_qr_title">دعوة للغرفة عبر QR</string>
+    <string name="room_qr_subtitle">امسح الرمز من جهاز آخر للانضمام للغرفة مباشرة.</string>
+    <string name="room_qr_copy_link">نسخ رابط الدعوة</string>
+
+    <!-- Timeline Moments -->
+    <string name="moments_label">اللحظات</string>
+    <string name="moments_react_now">حفظ تفاعل على الوقت الحالي</string>
+    <string name="moment_marker_cd">%1$s ×%2$d عند %3$s</string>
+
+    <!-- Profile v2 -->
+    <string name="profile_onboarding_title">أعدّ ملفك الشخصي</string>
+    <string name="profile_onboarding_subtitle">اختر صورة واسماً ومعرّفاً وحالتك.</string>
+    <string name="profile_photo_load_error">تعذّر تحميل الصورة. جرّب صورة أصغر.</string>
+    <string name="profile_loading_photo">جارٍ التحميل…</string>
+    <string name="profile_upload_photo">رفع صورة</string>
+    <string name="profile_avatar_label">الصورة الرمزية</string>
+    <string name="profile_mood_label">الحالة</string>
+    <string name="profile_mood_none">بدون</string>
+    <string name="profile_mood_available">متاح</string>
+    <string name="profile_mood_watching">أشاهد الآن</string>
+    <string name="profile_mood_busy">مشغول</string>
+    <string name="profile_stat_friends">الأصدقاء</string>
+    <string name="profile_stat_rooms">الغرف</string>
+    <string name="profile_stat_history">السجل</string>
+    <string name="profile_show_qr">عرض رمز QR للصداقة</string>
+    <string name="profile_qr_hint">يمكن لأصدقائك مسح هذا الرمز لإرسال طلب صداقة.</string>
+    <string name="profile_username_label">اسم المستخدم</string>
+    <string name="profile_username_hint">your.handle</string>
+    <string name="profile_social_tiktok">تيك توك</string>
+    <string name="profile_social_youtube">يوتيوب</string>
+    <string name="profile_social_instagram">إنستغرام</string>
+    <string name="profile_social_hint">المعرّف أو الرابط</string>
+    <string name="action_skip">تخطي</string>
+    <string name="profile_save_continue">حفظ ومتابعة</string>
+
+    <!-- Friends & Requests v2 -->
+    <string name="invite_banner_title">دعاك %1$s للمشاهدة</string>
+    <string name="friends_join_room">انضم</string>
+    <string name="friends_scan_qr">مسح رمز QR صديق</string>
+    <string name="friends_send_request">إرسال</string>
+    <string name="friends_request_sent_fmt">تم إرسال طلب الصداقة إلى %1$s</string>
+    <string name="friends_tab_list">الأصدقاء (%1$d)</string>
+    <string name="friends_tab_requests">الطلبات (%1$d)</string>
+    <string name="friends_requests_empty_title">لا توجد طلبات معلّقة</string>
+    <string name="friends_requests_empty_body">ستظهر هنا طلبات الصداقة الواردة والمرسلة.</string>
+    <string name="friends_incoming_header">واردة</string>
+    <string name="friends_outgoing_header">مرسلة</string>
+    <string name="friends_accept">قبول</string>
+    <string name="friends_decline">رفض</string>
+    <string name="friends_pending_label">بانتظار الموافقة</string>
+    <string name="friends_watching_room">يشاهد · %1$s</string>
+    <string name="friends_invite_title">دعوة %1$s</string>
+    <string name="friends_invite_cd">دعوة إلى غرفة</string>
+
+    <!-- Smart Chat v2 -->
+    <string name="chat_scroll_latest">الأحدث</string>
+    <string name="chat_replying_to">رد على %1$s</string>
+    <string name="chat_action_reply">رد</string>
+    <string name="chat_action_pin_moment">حفظ كلحظة</string>
+    <string name="chat_action_delete">حذف</string>
 </resources>

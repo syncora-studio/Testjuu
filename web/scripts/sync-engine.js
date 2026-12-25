@@ -716,6 +716,7 @@ export function updateTelemetryUi() {
   const playSvg = store.localPlaying ? SVG_ICONS.pause : SVG_ICONS.play;
   setBtnSvg($("play-pause-btn"), playSvg);
   setBtnSvg($("fs-play-btn"), playSvg);
+  actions.renderMoments?.();
   renderDiagnosticsPanel();
 }
 

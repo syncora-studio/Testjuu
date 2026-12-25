@@ -32,6 +32,10 @@ service cloud.firestore {
       return code is string && code.matches('^[A-Z0-9]{6,8}$');
     }
 
+    function isValidPairCode(code) {
+      return code is string && code.matches('^[A-Z0-9]{8}$');
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -91,6 +95,7 @@ service cloud.firestore {
         (!('youtube' in data) || isOptionalSocial(data.youtube)) &&
         (!('instagram' in data) || isOptionalSocial(data.instagram)) &&
         (!('profileCompleted' in data) || data.profileCompleted is bool) &&
+        (!('statusMood' in data) || (data.statusMood is string && data.statusMood in ['', 'AVAILABLE', 'WATCHING', 'BUSY'])) &&
         isPastOrNow(data.createdAt) &&
         isPastOrNow(data.updatedAt);
     }
@@ -105,6 +110,9 @@ service cloud.firestore {
         (!('tiktok' in data) || isOptionalSocial(data.tiktok)) &&
         (!('youtube' in data) || isOptionalSocial(data.youtube)) &&
         (!('instagram' in data) || isOptionalSocial(data.instagram)) &&
+        (!('presenceState' in data) || (data.presenceState is string && data.presenceState in ['online', 'afk', 'offline'])) &&
+        (!('activeRoomCode' in data) || (data.activeRoomCode is string && (data.activeRoomCode.size() == 0 || isValidRoomCode(data.activeRoomCode)))) &&
+        (!('presenceUpdatedAt' in data) || isPastOrNow(data.presenceUpdatedAt)) &&
         isPastOrNow(data.createdAt) &&
         isPastOrNow(data.updatedAt);
     }
@@ -191,9 +199,50 @@ service cloud.firestore {
         (!('stickerId' in data) || (data.kind == 'STICKER' && data.stickerId is string && data.stickerId.size() >= 1 && data.stickerId.size() <= 48)) &&
         (!('audioData' in data) || (data.kind == 'VOICE' && data.audioData is string && data.audioData.size() >= 12 && data.audioData.size() <= 260000 && data.audioData.matches('^data:audio/.*'))) &&
         (!('audioDurationMs' in data) || (data.kind == 'VOICE' && data.audioDurationMs is int && data.audioDurationMs >= 0 && data.audioDurationMs <= 60000)) &&
+        (!('replyToId' in data) || (data.replyToId is string && data.replyToId.size() <= 128)) &&
+        (!('replyToSender' in data) || (data.replyToSender is string && data.replyToSender.size() <= 60)) &&
+        (!('replyToText' in data) || (data.replyToText is string && data.replyToText.size() <= 140)) &&
         data.hasTimestamp is bool &&
         data.videoPositionMs is int && data.videoPositionMs >= 0 && data.videoPositionMs <= 86400000 &&
         isPastOrNow(data.createdAt);
+    }
+
+    function isValidFriendRequest(data) {
+      return data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128 &&
+        data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128 &&
+        data.fromUid != data.toUid &&
+        data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 60 &&
+        (!('fromPhotoUrl' in data) || isValidAvatarUrl(data.fromPhotoUrl)) &&
+        (!('fromFriendCode' in data) || (data.fromFriendCode is string && data.fromFriendCode.matches('^$|^[A-Z0-9]{6,8}$'))) &&
+        (!('fromUsername' in data) || isValidUsername(data.fromUsername)) &&
+        data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 60 &&
+        (!('toPhotoUrl' in data) || isValidAvatarUrl(data.toPhotoUrl)) &&
+        (!('toFriendCode' in data) || (data.toFriendCode is string && data.toFriendCode.matches('^$|^[A-Z0-9]{6,8}$'))) &&
+        (!('toUsername' in data) || isValidUsername(data.toUsername)) &&
+        data.status in ['PENDING', 'ACCEPTED', 'DECLINED'] &&
+        isPastOrNow(data.createdAt) &&
+        isPastOrNow(data.updatedAt);
+    }
+
+    function isValidRoomInvite(data) {
+      return isValidRoomCode(data.roomCode) &&
+        data.roomTitle is string && data.roomTitle.size() >= 1 && data.roomTitle.size() <= 80 &&
+        data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128 &&
+        data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128 &&
+        data.fromUid != data.toUid &&
+        data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 60 &&
+        (!('fromPhotoUrl' in data) || isValidAvatarUrl(data.fromPhotoUrl)) &&
+        data.status in ['PENDING', 'ACCEPTED', 'DISMISSED'] &&
+        isPastOrNow(data.createdAt) &&
+        isPastOrNow(data.updatedAt);
+    }
+
+    function isValidMessageReaction(data) {
+      return isValidId(data.messageId) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.emoji is string && data.emoji.size() >= 1 && data.emoji.size() <= 16 &&
+        isPastOrNow(data.createdAt) &&
+        isPastOrNow(data.updatedAt);
     }
 
     function isValidQueueItem(data) {
@@ -219,6 +268,28 @@ service cloud.firestore {
         isPastOrNow(data.createdAt);
     }
 
+    function isValidRoomMoment(data) {
+      return data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+        data.emoji is string && data.emoji.size() >= 1 && data.emoji.size() <= 24 &&
+        data.label is string && data.label.size() <= 60 &&
+        isOptionalHttpUrl(data.mediaUrl, 2048) &&
+        data.videoPositionMs is int && data.videoPositionMs >= 0 && data.videoPositionMs <= 86400000 &&
+        isPastOrNow(data.createdAt);
+    }
+
+    function isValidTvPairing(data, pairCode) {
+      return isValidPairCode(data.pairCode) && data.pairCode == pairCode &&
+        data.tvUid is string && data.tvUid.size() >= 1 && data.tvUid.size() <= 128 &&
+        data.status in ['WAITING', 'PAIRED'] &&
+        data.roomCode is string && (data.roomCode.size() == 0 || isValidRoomCode(data.roomCode)) &&
+        data.pairedByUid is string && data.pairedByUid.size() <= 128 &&
+        isOptionalHttpUrl(data.mediaUrl, 2048) &&
+        data.mediaTitle is string && data.mediaTitle.size() <= 120 &&
+        isPastOrNow(data.createdAt) &&
+        isPastOrNow(data.updatedAt);
+    }
+
     // --- Collection Rules ---
 
     // 1. User Profiles (strictly owner-isolated)
@@ -229,14 +300,14 @@ service cloud.firestore {
         isOwner(userId) &&
         incoming().userId == request.auth.uid &&
         incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'lastRoomCode', 'bio', 'friendCode', 'username', 'tiktok', 'youtube', 'instagram', 'profileCompleted', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'lastRoomCode', 'bio', 'friendCode', 'username', 'tiktok', 'youtube', 'instagram', 'profileCompleted', 'statusMood', 'createdAt', 'updatedAt']) &&
         isValidUserProfile(incoming());
       allow update: if isValidUserProfile(incoming()) &&
         isValidId(userId) &&
         isOwner(userId) &&
         incoming().userId == existing().userId &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'lastRoomCode', 'bio', 'friendCode', 'username', 'tiktok', 'youtube', 'instagram', 'profileCompleted', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'lastRoomCode', 'bio', 'friendCode', 'username', 'tiktok', 'youtube', 'instagram', 'profileCompleted', 'statusMood', 'updatedAt']);
       allow delete: if isValidId(userId) && isOwner(userId);
 
       // 1a. Personal Movie & Video Library with Posters (strictly owner-isolated)
@@ -311,7 +382,7 @@ service cloud.firestore {
         isValidFriendCode(code) &&
         incoming().userId == request.auth.uid &&
         incoming().keys().hasAll(['userId', 'code', 'displayName', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['userId', 'code', 'displayName', 'photoUrl', 'bio', 'username', 'tiktok', 'youtube', 'instagram', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'code', 'displayName', 'photoUrl', 'bio', 'username', 'tiktok', 'youtube', 'instagram', 'presenceState', 'activeRoomCode', 'presenceUpdatedAt', 'createdAt', 'updatedAt']) &&
         isValidFriendCodeEntry(incoming(), code);
       allow update: if isValidFriendCodeEntry(incoming(), code) &&
         isSignedIn() &&
@@ -320,8 +391,67 @@ service cloud.firestore {
         incoming().userId == existing().userId &&
         incoming().code == existing().code &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'bio', 'username', 'tiktok', 'youtube', 'instagram', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'bio', 'username', 'tiktok', 'youtube', 'instagram', 'presenceState', 'activeRoomCode', 'presenceUpdatedAt', 'updatedAt']);
       allow delete: if isSignedIn() && isValidFriendCode(code) && existing().userId == request.auth.uid;
+    }
+
+    // 1e. Mutual Friend Requests (deterministic id: fromUid_toUid)
+    match /friendRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) &&
+        (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow list: if isSignedIn() &&
+        (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isSignedIn() &&
+        isValidId(requestId) &&
+        incoming().fromUid == request.auth.uid &&
+        incoming().fromUid != incoming().toUid &&
+        requestId == incoming().fromUid + '_' + incoming().toUid &&
+        incoming().status == 'PENDING' &&
+        incoming().keys().hasAll(['fromUid', 'toUid', 'fromName', 'toName', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['fromUid', 'toUid', 'fromName', 'fromPhotoUrl', 'fromFriendCode', 'fromUsername', 'toName', 'toPhotoUrl', 'toFriendCode', 'toUsername', 'status', 'createdAt', 'updatedAt']) &&
+        isValidFriendRequest(incoming());
+      allow update: if isValidFriendRequest(incoming()) &&
+        isSignedIn() &&
+        isValidId(requestId) &&
+        existing().toUid == request.auth.uid &&
+        existing().status == 'PENDING' &&
+        incoming().status in ['ACCEPTED', 'DECLINED'] &&
+        incoming().fromUid == existing().fromUid &&
+        incoming().toUid == existing().toUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'toName', 'toPhotoUrl', 'toFriendCode', 'toUsername', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(requestId) &&
+        (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    // 1f. Room Invitations (deterministic id: roomCode_toUid)
+    match /roomInvites/{inviteId} {
+      allow get: if isSignedIn() && isValidId(inviteId) &&
+        (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow list: if isSignedIn() &&
+        (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isSignedIn() &&
+        isValidId(inviteId) &&
+        incoming().fromUid == request.auth.uid &&
+        incoming().fromUid != incoming().toUid &&
+        inviteId == incoming().roomCode + '_' + incoming().toUid &&
+        isRoomMember(incoming().roomCode) &&
+        incoming().status == 'PENDING' &&
+        incoming().keys().hasAll(['roomCode', 'roomTitle', 'fromUid', 'toUid', 'fromName', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['roomCode', 'roomTitle', 'fromUid', 'toUid', 'fromName', 'fromPhotoUrl', 'status', 'createdAt', 'updatedAt']) &&
+        isValidRoomInvite(incoming());
+      allow update: if isValidRoomInvite(incoming()) &&
+        isSignedIn() &&
+        isValidId(inviteId) &&
+        existing().toUid == request.auth.uid &&
+        incoming().status in ['ACCEPTED', 'DISMISSED'] &&
+        incoming().roomCode == existing().roomCode &&
+        incoming().fromUid == existing().fromUid &&
+        incoming().toUid == existing().toUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(inviteId) &&
+        (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
     }
 
     // 2. Watch Rooms
@@ -421,11 +551,36 @@ service cloud.firestore {
           isRoomMember(roomCode) &&
           incoming().senderUid == request.auth.uid &&
           incoming().keys().hasAll(['senderUid', 'senderName', 'senderPhotoUrl', 'text', 'kind', 'hasTimestamp', 'videoPositionMs', 'createdAt']) &&
-          incoming().keys().hasOnly(['senderUid', 'senderName', 'senderPhotoUrl', 'text', 'kind', 'stickerId', 'audioData', 'audioDurationMs', 'hasTimestamp', 'videoPositionMs', 'createdAt']) &&
+          incoming().keys().hasOnly(['senderUid', 'senderName', 'senderPhotoUrl', 'text', 'kind', 'stickerId', 'audioData', 'audioDurationMs', 'replyToId', 'replyToSender', 'replyToText', 'hasTimestamp', 'videoPositionMs', 'createdAt']) &&
           isValidMessage(incoming());
         allow update: if false;
         allow delete: if isValidRoomCode(roomCode) && isValidId(messageId) && isRoomMember(roomCode) &&
           (existing().senderUid == request.auth.uid || isRoomHost(roomCode));
+      }
+
+      // 2b-i. Per-user Chat Message Reactions (deterministic id: messageId_userId)
+      match /messageReactions/{reactionId} {
+        allow get: if isValidRoomCode(roomCode) && isValidId(reactionId) && isRoomMember(roomCode);
+        allow list: if isValidRoomCode(roomCode) && isRoomMember(roomCode);
+        allow create: if isValidRoomCode(roomCode) &&
+          isValidId(reactionId) &&
+          isRoomMember(roomCode) &&
+          incoming().userId == request.auth.uid &&
+          reactionId == incoming().messageId + '_' + request.auth.uid &&
+          incoming().keys().hasAll(['messageId', 'userId', 'emoji', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['messageId', 'userId', 'emoji', 'createdAt', 'updatedAt']) &&
+          isValidMessageReaction(incoming());
+        allow update: if isValidMessageReaction(incoming()) &&
+          isValidRoomCode(roomCode) &&
+          isValidId(reactionId) &&
+          isRoomMember(roomCode) &&
+          existing().userId == request.auth.uid &&
+          incoming().userId == existing().userId &&
+          incoming().messageId == existing().messageId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['emoji', 'updatedAt']);
+        allow delete: if isValidRoomCode(roomCode) && isValidId(reactionId) && isRoomMember(roomCode) &&
+          existing().userId == request.auth.uid;
       }
 
       // 2c. Room Shared Media Queue
@@ -462,6 +617,52 @@ service cloud.firestore {
         allow delete: if isValidRoomCode(roomCode) && isValidId(signalId) && isRoomMember(roomCode) &&
           (existing().toUid == request.auth.uid || existing().fromUid == request.auth.uid);
       }
+
+      // 2e. Timeline Moments (Reaction markers anchored to video timestamp)
+      match /moments/{momentId} {
+        allow get: if isValidRoomCode(roomCode) && isValidId(momentId) && isRoomMember(roomCode);
+        allow list: if isValidRoomCode(roomCode) && isRoomMember(roomCode);
+        allow create: if isValidRoomCode(roomCode) &&
+          isValidId(momentId) &&
+          isRoomMember(roomCode) &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().keys().hasAll(['senderUid', 'senderName', 'emoji', 'label', 'mediaUrl', 'videoPositionMs', 'createdAt']) &&
+          incoming().keys().hasOnly(['senderUid', 'senderName', 'emoji', 'label', 'mediaUrl', 'videoPositionMs', 'createdAt']) &&
+          isValidRoomMoment(incoming());
+        allow update: if false;
+        allow delete: if isValidRoomCode(roomCode) && isValidId(momentId) && isRoomMember(roomCode) &&
+          (existing().senderUid == request.auth.uid || isRoomHost(roomCode));
+      }
+    }
+
+    // 3. TV QR Pairing Sessions (ephemeral 8-char code)
+    match /tvPairings/{pairCode} {
+      allow get: if isSignedIn() && isValidPairCode(pairCode);
+      allow list: if isSignedIn() && resource.data.tvUid == request.auth.uid;
+      allow create: if isSignedIn() &&
+        isValidPairCode(pairCode) &&
+        incoming().tvUid == request.auth.uid &&
+        incoming().status == 'WAITING' &&
+        incoming().roomCode == '' &&
+        incoming().pairedByUid == '' &&
+        incoming().keys().hasAll(['pairCode', 'tvUid', 'status', 'roomCode', 'pairedByUid', 'mediaUrl', 'mediaTitle', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['pairCode', 'tvUid', 'status', 'roomCode', 'pairedByUid', 'mediaUrl', 'mediaTitle', 'createdAt', 'updatedAt']) &&
+        isValidTvPairing(incoming(), pairCode);
+      allow update: if isValidTvPairing(incoming(), pairCode) &&
+        isSignedIn() &&
+        isValidPairCode(pairCode) &&
+        existing().status == 'WAITING' &&
+        incoming().pairCode == existing().pairCode &&
+        incoming().tvUid == existing().tvUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().status == 'PAIRED' &&
+        isValidRoomCode(incoming().roomCode) &&
+        incoming().pairedByUid == request.auth.uid &&
+        exists(/databases/$(database)/documents/rooms/$(incoming().roomCode)) &&
+        request.auth.uid in get(/databases/$(database)/documents/rooms/$(incoming().roomCode)).data.memberUids &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'roomCode', 'pairedByUid', 'mediaUrl', 'mediaTitle', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidPairCode(pairCode) &&
+        (existing().tvUid == request.auth.uid || existing().pairedByUid == request.auth.uid);
     }
   }
 }

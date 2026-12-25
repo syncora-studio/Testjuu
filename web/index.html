@@ -189,6 +189,7 @@
             <label for="join-code-input" class="join-label" data-i18n="lobby.joinWithCode">Join with code</label>
             <input id="join-code-input" class="input-code" type="text" maxlength="6" placeholder="Room code" data-i18n-placeholder="lobby.codeShortPh" title="Enter a 6-character room code" autocapitalize="characters" autocomplete="off" aria-label="6-character invite code" />
             <button id="join-room-btn" class="btn-outline" type="button" data-i18n="lobby.join">Join</button>
+            <button id="open-tv-qr-btn" class="btn-ghost" type="button" data-i18n="tv.qrBtn">TV QR</button>
           </form>
         </div>
         <div id="lobby-error" class="error-box hidden"></div>
@@ -281,6 +282,7 @@
         </button>
         <button id="copy-code-btn" class="btn-ghost hide-xs" type="button" data-i18n="room.copyCode">Copy code</button>
         <button id="copy-link-btn" class="btn-ghost" type="button" data-i18n="room.invite">Invite</button>
+        <button id="room-qr-btn" class="btn-ghost" type="button" data-i18n="room.qrBtn">QR</button>
         <button id="room-settings-btn" class="nav-icon-btn" type="button" title="Settings" aria-label="Settings" data-i18n-title="nav.settings" data-i18n-aria="nav.settings">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.78 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
@@ -350,10 +352,15 @@
           </aside>
 
           <div id="fs-hud-bottom" class="fs-hud-bottom">
+            <div id="fs-moments-track" class="moments-track fs-moments-track" aria-label="Saved timeline moments"></div>
             <div class="fs-scrub-row">
               <span id="fs-time-cur" class="meta-mono fs-time">00:00</span>
               <input id="fs-seek-slider" class="seek-slider" type="range" min="0" max="1000" value="0" aria-label="Seek video" />
               <span id="fs-time-dur" class="meta-mono fs-time">00:00</span>
+            </div>
+            <div class="fs-moments-row">
+              <div id="fs-moment-reactions" class="quick-moment-bar" role="group" aria-label="React at current moment"></div>
+              <div id="fs-moments-strip" class="moments-chip-strip hidden" aria-label="Saved moments"></div>
             </div>
             <div class="fs-bottom-actions">
               <div class="fs-bottom-left">
@@ -420,8 +427,13 @@
 
         <!-- Unified Player Scrubber + Single-Row Control Strip -->
         <div class="stage-controls-wrap">
+          <div id="inline-moments-track" class="moments-track" aria-label="Saved timeline moments"></div>
           <div class="inline-scrub-row">
             <input id="inline-seek-slider" class="seek-slider" type="range" min="0" max="1000" value="0" aria-label="Seek video timeline" />
+          </div>
+          <div class="moments-inline-meta">
+            <div id="inline-quick-reactions" class="quick-moment-bar" role="group" aria-label="React at current moment"></div>
+            <div id="inline-moments-strip" class="moments-chip-strip hidden" aria-label="Saved moments"></div>
           </div>
           <div class="telemetry-bar">
             <div class="transport-group">
@@ -776,6 +788,62 @@
       <div class="setting-row">
         <span class="setting-sub" data-i18n="settings.version">Version</span>
         <span id="settings-version-val" class="meta-mono">v1.0</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- TV QR PAIRING MODAL (shown on TV / receiving screen) -->
+  <div id="tv-qr-modal" class="modal-backdrop hidden">
+    <div class="modal-card qr-modal-card" role="dialog" aria-modal="true" aria-labelledby="tv-qr-modal-title">
+      <div>
+        <h3 id="tv-qr-modal-title" data-i18n="tv.qrTitle">Connect TV with QR</h3>
+        <span class="modal-sub" data-i18n="tv.qrSubtitle">Scan this code from your phone to open a room here without typing.</span>
+      </div>
+      <div id="tv-qr-svg-host" class="qr-svg-card" aria-label="TV pairing QR code"></div>
+      <div id="tv-qr-code-pill" class="tv-pair-code-pill">--------</div>
+      <div id="tv-qr-status" class="tv-pair-status">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="tv-qr-status-text" data-i18n="tv.qrWaiting">Waiting for phone confirmation...</span>
+      </div>
+      <div id="tv-qr-error" class="error-box hidden"></div>
+      <div class="modal-actions">
+        <button id="tv-qr-retry-btn" class="btn-outline btn-compact hidden" type="button" data-i18n="net.retry">Retry</button>
+        <button id="tv-qr-close-btn" class="btn-ghost" type="button" data-i18n="modal.load.close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TV PAIR APPROVE MODAL (shown on phone after scanning ?tv_pair=CODE) -->
+  <div id="tv-pair-approve-modal" class="modal-backdrop hidden">
+    <div class="modal-card qr-modal-card" role="dialog" aria-modal="true" aria-labelledby="tv-pair-approve-title">
+      <div>
+        <h3 id="tv-pair-approve-title" data-i18n="tv.approveTitle">Send room to TV</h3>
+        <span id="tv-pair-approve-body" class="modal-sub">Choose a room to open on TV.</span>
+      </div>
+      <div id="tv-pair-rooms-list" class="tv-pair-rooms-list"></div>
+      <div class="tv-pair-manual-row">
+        <input id="tv-pair-manual-code" type="text" maxlength="6" placeholder="Room code" data-i18n-placeholder="lobby.codeShortPh" autocapitalize="characters" autocomplete="off" />
+        <button id="tv-pair-manual-btn" class="btn-solid btn-compact" type="button" data-i18n="tv.approveSubmit">Send</button>
+      </div>
+      <div id="tv-pair-approve-error" class="error-box hidden"></div>
+      <div class="modal-actions">
+        <button id="tv-pair-approve-cancel" class="btn-ghost" type="button" data-i18n="room.cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ROOM INVITE QR MODAL -->
+  <div id="room-qr-modal" class="modal-backdrop hidden">
+    <div class="modal-card qr-modal-card" role="dialog" aria-modal="true" aria-labelledby="room-qr-modal-title">
+      <div>
+        <h3 id="room-qr-modal-title" data-i18n="room.qrTitle">Join room by QR</h3>
+        <span class="modal-sub" data-i18n="room.qrSubtitle">Scan from another device to join this room directly.</span>
+      </div>
+      <div id="room-qr-svg-host" class="qr-svg-card" aria-label="Room invite QR code"></div>
+      <div id="room-qr-code-pill" class="tv-pair-code-pill">------</div>
+      <div class="modal-actions">
+        <button id="room-qr-copy-btn" class="btn-outline btn-compact" type="button" data-i18n="room.qrCopyLink">Copy invite link</button>
+        <button id="room-qr-close-btn" class="btn-ghost" type="button" data-i18n="modal.load.close">Close</button>
       </div>
     </div>
   </div>

@@ -666,4 +666,303 @@ test("WebRTC renegotiate signal, profile bio/friendCode, friendCodes, friends, a
   await assertSucceeds(aliceDb.collection("users").doc(ALICE).collection("history").doc("hist_1").delete());
 });
 
+test("Timeline moments: member create/read, bounds check, immutable update, sender/host delete", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB).firestore();
+  const eveDb = testEnv.authenticatedContext(EVE).firestore();
+  const ts = pastDate(500);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("rooms").doc(ROOM).set(
+      validRoomPayload(ALICE, { memberUids: [ALICE, BOB] })
+    );
+  });
+
+  const momentPayload = {
+    senderUid: BOB,
+    senderName: "Bob",
+    emoji: "😂",
+    label: "Best scene",
+    mediaUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    videoPositionMs: 124500,
+    createdAt: ts,
+  };
+
+  await assertFails(unauthDb.collection("rooms").doc(ROOM).collection("moments").get());
+  await assertFails(eveDb.collection("rooms").doc(ROOM).collection("moments").get());
+  await assertFails(
+    eveDb.collection("rooms").doc(ROOM).collection("moments").doc("m_eve").set({
+      ...momentPayload,
+      senderUid: EVE,
+    })
+  );
+
+  // Invalid negative position rejected
+  await assertFails(
+    bobDb.collection("rooms").doc(ROOM).collection("moments").doc("m_neg").set({
+      ...momentPayload,
+      videoPositionMs: -10,
+    })
+  );
+
+  // Invalid URL scheme rejected
+  await assertFails(
+    bobDb.collection("rooms").doc(ROOM).collection("moments").doc("m_xss").set({
+      ...momentPayload,
+      mediaUrl: "javascript:alert(1)",
+    })
+  );
+
+  // Member creates valid moment
+  await assertSucceeds(
+    bobDb.collection("rooms").doc(ROOM).collection("moments").doc("m_1").set(momentPayload)
+  );
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc(ROOM).collection("moments").orderBy("createdAt", "asc").get()
+  );
+
+  // Moments are immutable
+  await assertFails(
+    bobDb.collection("rooms").doc(ROOM).collection("moments").doc("m_1").update({ emoji: "🔥" })
+  );
+
+  // Non-member cannot delete; host Alice can delete Bob's moment
+  await assertFails(eveDb.collection("rooms").doc(ROOM).collection("moments").doc("m_1").delete());
+  await assertSucceeds(aliceDb.collection("rooms").doc(ROOM).collection("moments").doc("m_1").delete());
+});
+
+test("TV QR pairings: owner create, member room pairing, terminal lock, and cleanup", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB).firestore();
+  const eveDb = testEnv.authenticatedContext(EVE).firestore();
+  const ts = pastDate(500);
+  const PAIR = "TV7K9P2M";
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("rooms").doc(ROOM).set(
+      validRoomPayload(ALICE, { memberUids: [ALICE, BOB] })
+    );
+  });
+
+  const waitingPayload = {
+    pairCode: PAIR,
+    tvUid: ALICE,
+    status: "WAITING",
+    roomCode: "",
+    pairedByUid: "",
+    mediaUrl: "",
+    mediaTitle: "",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+
+  await assertFails(unauthDb.collection("tvPairings").doc(PAIR).set(waitingPayload));
+  await assertFails(aliceDb.collection("tvPairings").doc("short").set({ ...waitingPayload, pairCode: "short" }));
+  await assertSucceeds(aliceDb.collection("tvPairings").doc(PAIR).set(waitingPayload));
+
+  // Unfiltered list denied; creator-filtered list allowed
+  await assertFails(aliceDb.collection("tvPairings").get());
+  await assertSucceeds(aliceDb.collection("tvPairings").where("tvUid", "==", ALICE).get());
+
+  // Phone user Bob can read exact pairing doc, Eve cannot pair TV into Alice's room she isn't member of
+  await assertSucceeds(bobDb.collection("tvPairings").doc(PAIR).get());
+  await assertFails(
+    eveDb.collection("tvPairings").doc(PAIR).update({
+      status: "PAIRED",
+      roomCode: ROOM,
+      pairedByUid: EVE,
+      mediaUrl: "",
+      mediaTitle: "",
+      updatedAt: pastDate(200),
+    })
+  );
+
+  // Room member Bob pairs TV into ROOM
+  await assertSucceeds(
+    bobDb.collection("tvPairings").doc(PAIR).update({
+      status: "PAIRED",
+      roomCode: ROOM,
+      pairedByUid: BOB,
+      mediaUrl: "",
+      mediaTitle: "",
+      updatedAt: pastDate(200),
+    })
+  );
+
+  // Terminal state lock: once PAIRED, cannot overwrite with another room
+  await assertFails(
+    bobDb.collection("tvPairings").doc(PAIR).update({
+      status: "PAIRED",
+      roomCode: ROOM,
+      pairedByUid: BOB,
+      updatedAt: pastDate(100),
+    })
+  );
+
+  // TV creator Alice cleans up pairing doc
+  await assertFails(eveDb.collection("tvPairings").doc(PAIR).delete());
+  await assertSucceeds(aliceDb.collection("tvPairings").doc(PAIR).delete());
+});
+
+test("Mutual friendRequests, roomInvites, presence fields, reply metadata, and messageReactions", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB).firestore();
+  const eveDb = testEnv.authenticatedContext(EVE).firestore();
+  const ts = pastDate(500);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("rooms").doc(ROOM).set(
+      validRoomPayload(ALICE, { memberUids: [ALICE, BOB] })
+    );
+  });
+
+  // Profile statusMood & friendCodes presence fields
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE).set({
+      userId: ALICE,
+      displayName: "Alice",
+      statusMood: "WATCHING",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("friendCodes").doc("SYN7742").set({
+      userId: ALICE,
+      code: "SYN7742",
+      displayName: "Alice",
+      presenceState: "online",
+      activeRoomCode: ROOM,
+      presenceUpdatedAt: ts,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Mutual friendRequest: deterministic id, no self-request, recipient accepts, sender cannot self-accept
+  const reqId = `${ALICE}_${BOB}`;
+  const reqPayload = {
+    fromUid: ALICE,
+    toUid: BOB,
+    fromName: "Alice",
+    fromPhotoUrl: "",
+    fromFriendCode: "SYN7742",
+    fromUsername: "alice",
+    toName: "Bob",
+    toPhotoUrl: "",
+    toFriendCode: "BOB1122",
+    toUsername: "bob",
+    status: "PENDING",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+  await assertFails(unauthDb.collection("friendRequests").doc(reqId).set(reqPayload));
+  await assertFails(
+    aliceDb.collection("friendRequests").doc(`${ALICE}_${ALICE}`).set({
+      ...reqPayload,
+      toUid: ALICE,
+    })
+  );
+  await assertSucceeds(aliceDb.collection("friendRequests").doc(reqId).set(reqPayload));
+  await assertFails(eveDb.collection("friendRequests").doc(reqId).get());
+  await assertFails(
+    aliceDb.collection("friendRequests").doc(reqId).update({
+      status: "ACCEPTED",
+      updatedAt: pastDate(100),
+    })
+  );
+  await assertSucceeds(bobDb.collection("friendRequests").where("toUid", "==", BOB).get());
+  await assertSucceeds(
+    bobDb.collection("friendRequests").doc(reqId).update({
+      status: "ACCEPTED",
+      updatedAt: pastDate(100),
+    })
+  );
+  await assertFails(eveDb.collection("friendRequests").doc(reqId).delete());
+  await assertSucceeds(aliceDb.collection("friendRequests").doc(reqId).delete());
+
+  // Room invite: only room member can send, recipient updates status
+  const invId = `${ROOM}_${EVE}`;
+  const invPayload = {
+    roomCode: ROOM,
+    roomTitle: "Movie Night",
+    fromUid: ALICE,
+    toUid: EVE,
+    fromName: "Alice",
+    fromPhotoUrl: "",
+    status: "PENDING",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+  await assertFails(
+    eveDb.collection("roomInvites").doc(`${ROOM}_${ALICE}`).set({
+      ...invPayload,
+      fromUid: EVE,
+      toUid: ALICE,
+    })
+  );
+  await assertSucceeds(aliceDb.collection("roomInvites").doc(invId).set(invPayload));
+  await assertFails(bobDb.collection("roomInvites").doc(invId).get());
+  await assertSucceeds(eveDb.collection("roomInvites").where("toUid", "==", EVE).get());
+  await assertSucceeds(
+    eveDb.collection("roomInvites").doc(invId).update({
+      status: "ACCEPTED",
+      updatedAt: pastDate(100),
+    })
+  );
+  await assertSucceeds(eveDb.collection("roomInvites").doc(invId).delete());
+
+  // Chat message with reply metadata
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc(ROOM).collection("messages").doc("msg_reply").set({
+      senderUid: ALICE,
+      senderName: "Alice",
+      senderPhotoUrl: "",
+      text: "Same here!",
+      kind: "CHAT",
+      replyToId: "msg_1",
+      replyToSender: "Bob",
+      replyToText: "Loved that scene",
+      hasTimestamp: false,
+      videoPositionMs: 0,
+      createdAt: ts,
+    })
+  );
+
+  // Per-user messageReactions: deterministic id, owner update/delete only
+  const reactId = `msg_reply_${BOB}`;
+  await assertSucceeds(
+    bobDb.collection("rooms").doc(ROOM).collection("messageReactions").doc(reactId).set({
+      messageId: "msg_reply",
+      userId: BOB,
+      emoji: "😂",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("rooms").doc(ROOM).collection("messageReactions").doc(reactId).update({
+      emoji: "🔥",
+      updatedAt: pastDate(100),
+    })
+  );
+  await assertFails(
+    eveDb.collection("rooms").doc(ROOM).collection("messageReactions").get()
+  );
+  await assertSucceeds(
+    bobDb.collection("rooms").doc(ROOM).collection("messageReactions").doc(reactId).update({
+      emoji: "❤️",
+      updatedAt: pastDate(100),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("rooms").doc(ROOM).collection("messageReactions").doc(reactId).delete()
+  );
+});
+
+
+
 

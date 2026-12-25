@@ -37,6 +37,7 @@ import {
   initChatAndFullscreenBindings,
   bumpFsHudActivity,
   updateFsDockHeight,
+  renderMoments,
 } from "./chat.js";
 import { initVoiceUiBindings } from "./voice-room-ui.js";
 import {
@@ -44,6 +45,7 @@ import {
   showView,
   cleanupLobby,
   openLobby,
+  openTvPairApproveModal,
   allocateRoomCode,
   joinAndOpenRoom,
   enterRoom,
@@ -70,6 +72,8 @@ registerActions({
   recomputeAudioDucking,
   bumpFsHudActivity,
   updateFsDockHeight,
+  renderMoments,
+  openTvPairApproveModal,
 });
 
 function updateNetworkBanner(offline, customMessage = "") {
@@ -146,7 +150,15 @@ async function handleAuthUserChanged(user) {
   startHistoryListener();
   if (await handleSyncoraImportHash()) return;
 
-  const urlRoom = normalizeCode(new URLSearchParams(location.search).get("room"));
+  const params = new URLSearchParams(location.search);
+  const tvPairRaw = String(params.get("tv_pair") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (tvPairRaw.length === 8) {
+    openLobby();
+    await openTvPairApproveModal(tvPairRaw);
+    return;
+  }
+
+  const urlRoom = normalizeCode(params.get("room"));
   if (urlRoom.length === 6) {
     await joinAndOpenRoom(urlRoom);
   } else {

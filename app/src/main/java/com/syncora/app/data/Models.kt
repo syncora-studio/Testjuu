@@ -39,6 +39,7 @@ data class UserProfile(
     val youtube: String = "",
     val instagram: String = "",
     val profileCompleted: Boolean = false,
+    val statusMood: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -209,9 +210,57 @@ data class RoomMessage(
     val stickerId: String = "",
     val audioData: String = "",
     val audioDurationMs: Long = 0L,
+    val replyToId: String = "",
+    val replyToSender: String = "",
+    val replyToText: String = "",
     val hasTimestamp: Boolean = false,
     val videoPositionMs: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class FriendRequest(
+    @DocumentId val id: String = "",
+    val fromUid: String = "",
+    val toUid: String = "",
+    val fromName: String = "",
+    val fromPhotoUrl: String = "",
+    val fromFriendCode: String = "",
+    val fromUsername: String = "",
+    val toName: String = "",
+    val toPhotoUrl: String = "",
+    val toFriendCode: String = "",
+    val toUsername: String = "",
+    val status: String = "PENDING",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class RoomInvite(
+    @DocumentId val id: String = "",
+    val roomCode: String = "",
+    val roomTitle: String = "",
+    val fromUid: String = "",
+    val toUid: String = "",
+    val fromName: String = "",
+    val fromPhotoUrl: String = "",
+    val status: String = "PENDING",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class MessageReaction(
+    @DocumentId val id: String = "",
+    val messageId: String = "",
+    val userId: String = "",
+    val emoji: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
 @Keep
@@ -252,6 +301,43 @@ data class VoiceSignal(
     val candidateMid: String = "",
     val candidateIndex: Int = -1,
     @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class RoomMoment(
+    @DocumentId val id: String = "",
+    val senderUid: String = "",
+    val senderName: String = "",
+    val emoji: String = "",
+    val label: String = "",
+    val mediaUrl: String = "",
+    val videoPositionMs: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class TvPairing(
+    @DocumentId val id: String = "",
+    val pairCode: String = "",
+    val tvUid: String = "",
+    val status: String = "WAITING",
+    val roomCode: String = "",
+    val pairedByUid: String = "",
+    val mediaUrl: String = "",
+    val mediaTitle: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+data class TimelineMomentCluster(
+    val id: String,
+    val emoji: String,
+    val count: Int,
+    val anchorPositionMs: Long,
+    val senderNames: List<String>,
+    val latestLabel: String
 )
 
 enum class SyncLockStatus(val label: String) {

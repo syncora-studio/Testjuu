@@ -318,3 +318,21 @@ fun Modifier.tvFocusHalo(
             }
         )
 }
+
+/**
+ * Calm matte surface for content cards and grouped messages (Smoked Cinema Glass v2).
+ * Reserves heavy frosted glass strictly for floating chrome, navigation rails, and modal sheets.
+ */
+fun Modifier.matteSurface(
+    shape: Shape = RoundedCornerShape(16.dp),
+    elevated: Boolean = false
+): Modifier = composed {
+    val container = if (elevated) {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    this
+        .clip(shape)
+        .background(container, shape)
+}

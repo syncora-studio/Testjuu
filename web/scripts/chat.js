@@ -2,10 +2,19 @@ import { store, actions, displayName, photoUrl } from "./state.js";
 import { STICKERS } from "./content.js";
 import { $, el, SVG_ICONS, setBtnSvg, findSticker, resolvedPosterUrl, formatTimecode, isAudioControlMessage, showToast } from "./dom.js";
 import { createVoiceNoteBubble, startVoiceNoteRecording, cancelVoiceNoteRecording, stopAndSendVoiceNote, syncVoiceBubbleStates } from "./voice-notes.js";
+import { t } from "./i18n.js";
 
 const LIVE_MSG_TTL_MS = 8000;
 const FS_IDLE_HIDE_MS = 2200;
 const QUICK_REACTIONS = ["🔥", "😂", "🤯", "❤️", "👏", "Pause?", "10/10", "Wait up"];
+const QUICK_MOMENT_REACTIONS = [
+  { emoji: "😂", label: "LOL" },
+  { emoji: "🔥", label: "HYPE" },
+  { emoji: "🤯", label: "WHOA" },
+  { emoji: "❤️", label: "LOVE" },
+  { emoji: "👏", label: "GG" },
+];
+let lastMomentsRenderKey = "";
 let stageClickTimer = null;
 
 function isFsChromePinned() {
@@ -102,6 +111,141 @@ function renderQuickReactions() {
     });
     host.appendChild(chip);
   }
+}
+
+export async function sendMoment(emoji, label, positionMs = null) {
+  if (!store.activeRoomCode || !store.currentUser || !emoji) return;
+  const { addDoc, collection, serverTimestamp } = store.fsApi;
+  if (!addDoc || !collection) return;
+  const posMs = Math.max(0, Math.min(86400000, Math.round(positionMs ?? store.localPosMs ?? 0)));
+  const mediaUrl = String(store.activeRoom?.mediaUrl || "").trim().slice(0, 2048);
+  try {
+    await addDoc(collection(store.db, "rooms", store.activeRoomCode, "moments"), {
+      senderUid: store.currentUser.uid,
+      senderName: displayName(),
+      emoji: String(emoji).slice(0, 16),
+      label: String(label || "").slice(0, 24),
+      mediaUrl: /^https?:\/\//i.test(mediaUrl) ? mediaUrl : "",
+      videoPositionMs: posMs,
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    showToast(err?.message || "Failed to save moment.");
+  }
+}
+
+function activeMediaMoments() {
+  const currentUrl = String(store.activeRoom?.mediaUrl || "").trim();
+  const list = Array.isArray(store.currentMoments) ? store.currentMoments : [];
+  if (!currentUrl) return list;
+  return list.filter((m) => !m.mediaUrl || m.mediaUrl === currentUrl);
+}
+
+export function clusterTimelineMoments(moments, durationMs, bucketCount = 24) {
+  const valid = (moments || []).filter((m) => m && m.emoji && Number.isFinite(Number(m.videoPositionMs)));
+  if (!valid.length || !durationMs || durationMs <= 0) return [];
+  const buckets = new Map();
+  for (const m of valid) {
+    const pos = Math.max(0, Math.min(durationMs, Number(m.videoPositionMs)));
+    const idx = Math.max(0, Math.min(bucketCount - 1, Math.floor((pos / durationMs) * bucketCount)));
+    if (!buckets.has(idx)) buckets.set(idx, []);
+    buckets.get(idx).push(m);
+  }
+  const clusters = [];
+  for (const [, items] of [...buckets.entries()].sort((a, b) => a[0] - b[0])) {
+    const counts = new Map();
+    for (const it of items) {
+      counts.set(it.emoji, (counts.get(it.emoji) || 0) + 1);
+    }
+    let dominantEmoji = items[0].emoji;
+    let bestCount = 0;
+    for (const [emo, cnt] of counts.entries()) {
+      if (cnt > bestCount) {
+        bestCount = cnt;
+        dominantEmoji = emo;
+      }
+    }
+    const anchorMs = items.reduce((acc, it) => acc + Math.max(0, Number(it.videoPositionMs) || 0), 0) / items.length;
+    clusters.push({
+      anchorMs: Math.round(anchorMs),
+      fraction: Math.max(0.02, Math.min(0.98, anchorMs / durationMs)),
+      emoji: dominantEmoji,
+      count: items.length,
+    });
+  }
+  return clusters;
+}
+
+function renderQuickMomentBars() {
+  ["inline-quick-reactions", "fs-moment-reactions"].forEach((id) => {
+    const host = $(id);
+    if (!host) return;
+    host.replaceChildren();
+    for (const item of QUICK_MOMENT_REACTIONS) {
+      const btn = el("button", "quick-moment-btn", item.emoji);
+      btn.type = "button";
+      btn.title = `${t("moments.reactNow")} · ${item.label}`;
+      btn.setAttribute("aria-label", `${item.label} ${item.emoji}`);
+      btn.addEventListener("click", async () => {
+        await sendMoment(item.emoji, item.label);
+        showToast(`${item.emoji} ${formatTimecode(store.localPosMs)}`);
+        bumpFsHudActivity();
+      });
+      host.appendChild(btn);
+    }
+  });
+}
+
+export function renderMoments(force = false) {
+  const moments = activeMediaMoments();
+  const durMs = Math.max(0, Math.round(store.localDurMs || 0));
+  const key = `${durMs}|${moments.length}|${moments[moments.length - 1]?.id || ""}`;
+  if (!force && key === lastMomentsRenderKey) return;
+  lastMomentsRenderKey = key;
+
+  const clusters = durMs > 0 ? clusterTimelineMoments(moments, durMs) : [];
+  ["inline-moments-track", "fs-moments-track"].forEach((id) => {
+    const track = $(id);
+    if (!track) return;
+    track.replaceChildren();
+    for (const c of clusters) {
+      const btn = el("button", "moment-marker-btn");
+      btn.type = "button";
+      btn.style.left = `${(c.fraction * 100).toFixed(2)}%`;
+      const tc = formatTimecode(c.anchorMs);
+      btn.title = `${c.emoji} ${c.count > 1 ? `×${c.count} ` : ""}${tc}`;
+      btn.setAttribute("aria-label", `${c.emoji} ${c.count} ${tc}`);
+      btn.appendChild(el("span", "", c.emoji));
+      if (c.count > 1) btn.appendChild(el("span", "moment-marker-count", String(c.count)));
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        actions.jumpToTimestamp?.(c.anchorMs);
+        bumpFsHudActivity();
+      });
+      track.appendChild(btn);
+    }
+  });
+
+  // Fallback chip strip when duration is unknown or few moments exist
+  ["inline-moments-strip", "fs-moments-strip"].forEach((id) => {
+    const strip = $(id);
+    if (!strip) return;
+    const showStrip = moments.length > 0 && durMs <= 0;
+    strip.classList.toggle("hidden", !showStrip);
+    strip.replaceChildren();
+    if (!showStrip) return;
+    for (const m of moments.slice(-8)) {
+      const tc = formatTimecode(m.videoPositionMs || 0);
+      const chip = el("button", "moment-chip-btn", `${m.emoji} ${tc}`);
+      chip.type = "button";
+      chip.title = `${m.senderName || ""} ${m.label || ""} · ${tc}`.trim();
+      chip.addEventListener("click", () => {
+        actions.jumpToTimestamp?.(m.videoPositionMs || 0);
+        bumpFsHudActivity();
+      });
+      strip.appendChild(chip);
+    }
+  });
 }
 
 function setFsHistoryMode(enabled) {
@@ -414,6 +558,9 @@ async function sendSticker(sticker) {
       videoPositionMs: 0,
       createdAt: serverTimestamp(),
     });
+    if (store.localPosMs > 0 || store.activeRoom?.mediaUrl) {
+      sendMoment(sticker.glyph, sticker.label, store.localPosMs);
+    }
   } catch (err) {
     showToast(err?.message || "Failed to send sticker.");
   } finally {
@@ -533,6 +680,11 @@ export function renderQueue(items) {
 
 export function initChatAndFullscreenBindings() {
   renderQuickReactions();
+  renderQuickMomentBars();
+  window.addEventListener("syncora:langchange", () => {
+    renderQuickMomentBars();
+    renderMoments(true);
+  });
 
   $("stage-pane")?.addEventListener("pointermove", bumpFsHudActivity);
   $("stage-pane")?.addEventListener("pointerdown", bumpFsHudActivity);

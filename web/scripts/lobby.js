@@ -18,9 +18,31 @@ import {
   recordServerAckIfSelfWrite,
   startTelemetryLoop,
 } from "./sync-engine.js";
-import { exitFullscreenMode, renderMessages, renderFullscreenMessages, renderQueue, sendSystemMessage } from "./chat.js";
+import { exitFullscreenMode, renderMessages, renderFullscreenMessages, renderQueue, renderMoments, sendSystemMessage } from "./chat.js";
 import { initVoiceForRoom, renderVoiceUi, renderVoicePeers } from "./voice-room-ui.js";
 import { renderLobbyLibrary, renderRoomLibrary, enqueueMediaLink, loadMediaLink } from "./library.js";
+import { renderQrSvg } from "./qr-code.js";
+
+const CANONICAL_ORIGIN = "https://syncora-studio.github.io/syncora/";
+const PAIR_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function generatePairCode() {
+  const arr = new Uint8Array(8);
+  crypto.getRandomValues(arr);
+  return Array.from(arr, (b) => PAIR_ALPHABET[b % PAIR_ALPHABET.length]).join("");
+}
+
+function normalizePairCode(raw) {
+  return String(raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+}
+
+function tvPairingUrl(pairCode) {
+  return `${CANONICAL_ORIGIN}?tv_pair=${encodeURIComponent(pairCode)}`;
+}
+
+function roomInviteUrl(roomCode) {
+  return `${CANONICAL_ORIGIN}?room=${encodeURIComponent(roomCode)}`;
+}
 
 let authTutStep = 0;
 let cachedRooms = [];
@@ -124,6 +146,7 @@ export function openLobby() {
 
 function renderRoomsGrid(rooms) {
   cachedRooms = Array.isArray(rooms) ? rooms : [];
+  store.cachedRooms = cachedRooms;
   if ($("rooms-count")) $("rooms-count").textContent = String(cachedRooms.length);
   const grid = $("rooms-grid");
   if (!grid) return;
@@ -273,6 +296,7 @@ export function enterRoom(roomCode) {
   store.activeRoomCode = roomCode;
   store.activeRoom = null;
   store.currentMessages = [];
+  store.currentMoments = [];
   store.lastAppliedSeq = -1;
   store.loadedMediaKey = "";
   store.localPosMs = 0;
@@ -383,6 +407,22 @@ export function enterRoom(roomCode) {
     )
   );
 
+  const momentsQ = query(
+    collection(store.db, "rooms", roomCode, "moments"),
+    orderBy("createdAt", "asc"),
+    limitToLast(300)
+  );
+  store.roomUnsubs.push(
+    onSnapshot(
+      momentsQ,
+      (snap) => {
+        store.currentMoments = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        renderMoments(true);
+      },
+      (err) => console.warn("Moments listener error:", err)
+    )
+  );
+
   startTelemetryLoop();
 }
 
@@ -406,6 +446,8 @@ function teardownRoomListeners() {
   }
   store.isRemoteVoiceSpeaking = false;
   store.currentParticipants = [];
+  store.currentMoments = [];
+  renderMoments(true);
   store.voiceUiState = {
     connected: false,
     connecting: false,
@@ -434,6 +476,175 @@ export async function exitRoom() {
   store.activeRoomCode = null;
   store.activeRoom = null;
   history.replaceState(null, "", location.pathname);
+}
+
+async function cancelTvQrPairing() {
+  if (store.unsubTvPair) {
+    store.unsubTvPair();
+    store.unsubTvPair = null;
+  }
+  const code = store.tvPairCode;
+  store.tvPairCode = "";
+  if (code && store.currentUser && store.fsApi.deleteDoc && store.fsApi.doc) {
+    try {
+      await store.fsApi.deleteDoc(store.fsApi.doc(store.db, "tvPairings", code));
+    } catch {}
+  }
+  $("tv-qr-modal")?.classList.add("hidden");
+}
+
+async function startTvQrPairing() {
+  if (!store.currentUser) return;
+  const { doc, onSnapshot, serverTimestamp, setDoc, deleteDoc } = store.fsApi;
+  await cancelTvQrPairing();
+  showErrorBox("tv-qr-error", "");
+  $("tv-qr-retry-btn")?.classList.add("hidden");
+  $("tv-qr-status")?.classList.remove("paired");
+  if ($("tv-qr-status-text")) $("tv-qr-status-text").textContent = t("tv.qrWaiting");
+  $("tv-qr-modal")?.classList.remove("hidden");
+
+  const pairCode = generatePairCode();
+  store.tvPairCode = pairCode;
+  if ($("tv-qr-code-pill")) $("tv-qr-code-pill").textContent = pairCode;
+  try {
+    renderQrSvg($("tv-qr-svg-host"), tvPairingUrl(pairCode), { ariaLabel: t("tv.qrTitle") });
+  } catch (err) {
+    showErrorBox("tv-qr-error", err?.message || "Could not render QR code.");
+  }
+
+  const ref = doc(store.db, "tvPairings", pairCode);
+  try {
+    await setDoc(ref, {
+      pairCode,
+      tvUid: store.currentUser.uid,
+      status: "WAITING",
+      roomCode: "",
+      pairedByUid: "",
+      mediaUrl: "",
+      mediaTitle: "",
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    store.unsubTvPair = onSnapshot(
+      ref,
+      async (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() || {};
+        if (data.status === "PAIRED" && data.roomCode) {
+          $("tv-qr-status")?.classList.add("paired");
+          if ($("tv-qr-status-text")) {
+            $("tv-qr-status-text").textContent = t("tv.qrPairedJoining", { code: data.roomCode });
+          }
+          if (store.unsubTvPair) {
+            store.unsubTvPair();
+            store.unsubTvPair = null;
+          }
+          const joinedCode = data.roomCode;
+          store.tvPairCode = "";
+          try { await deleteDoc(ref); } catch {}
+          $("tv-qr-modal")?.classList.add("hidden");
+          await joinAndOpenRoom(joinedCode);
+        }
+      },
+      (err) => {
+        showErrorBox("tv-qr-error", err?.message || "TV pairing listener error.");
+        $("tv-qr-retry-btn")?.classList.remove("hidden");
+      }
+    );
+  } catch (err) {
+    showErrorBox("tv-qr-error", err?.message || "Could not start TV QR pairing.");
+    $("tv-qr-retry-btn")?.classList.remove("hidden");
+  }
+}
+
+async function approveTvPairWithRoom(rawRoomCode) {
+  const pairCode = normalizePairCode(store.tvPairApproveCode);
+  const roomCode = normalizeCode(rawRoomCode);
+  if (pairCode.length !== 8 || roomCode.length !== 6) {
+    showErrorBox("tv-pair-approve-error", t("err.codeLen"));
+    return;
+  }
+  const { arrayUnion, doc, getDoc, serverTimestamp, updateDoc } = store.fsApi;
+  showErrorBox("tv-pair-approve-error", "");
+  try {
+    const roomRef = doc(store.db, "rooms", roomCode);
+    const roomSnap = await getDoc(roomRef);
+    if (!roomSnap.exists()) {
+      showErrorBox("tv-pair-approve-error", t("err.roomNotFound", { code: roomCode }));
+      return;
+    }
+    const members = Array.isArray(roomSnap.data()?.memberUids) ? roomSnap.data().memberUids : [];
+    if (!members.includes(store.currentUser.uid)) {
+      await updateDoc(roomRef, {
+        memberUids: arrayUnion(store.currentUser.uid),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await updateDoc(doc(store.db, "tvPairings", pairCode), {
+      status: "PAIRED",
+      roomCode,
+      pairedByUid: store.currentUser.uid,
+      mediaUrl: String(roomSnap.data()?.mediaUrl || "").slice(0, 2048),
+      mediaTitle: String(roomSnap.data()?.mediaTitle || "").slice(0, 120),
+      updatedAt: serverTimestamp(),
+    });
+    store.tvPairApproveCode = "";
+    $("tv-pair-approve-modal")?.classList.add("hidden");
+    showToast(t("tv.qrPairedJoining", { code: roomCode }));
+  } catch (err) {
+    showErrorBox("tv-pair-approve-error", err?.message || "Could not pair TV.");
+  }
+}
+
+export async function openTvPairApproveModal(rawPairCode) {
+  const pairCode = normalizePairCode(rawPairCode);
+  if (pairCode.length !== 8 || !store.currentUser) return;
+  store.tvPairApproveCode = pairCode;
+  showErrorBox("tv-pair-approve-error", "");
+  if ($("tv-pair-approve-body")) {
+    $("tv-pair-approve-body").textContent = t("tv.approveBody", { code: pairCode });
+  }
+  if ($("tv-pair-manual-code")) $("tv-pair-manual-code").value = "";
+
+  const list = $("tv-pair-rooms-list");
+  if (list) {
+    list.replaceChildren();
+    let rooms = store.cachedRooms;
+    if (!rooms.length && store.fsApi.getDocs && store.fsApi.query) {
+      try {
+        const { collection, getDocs, query, where } = store.fsApi;
+        const snap = await getDocs(
+          query(collection(store.db, "rooms"), where("memberUids", "array-contains", store.currentUser.uid))
+        );
+        rooms = snap.docs.map((d) => ({ roomCode: d.id, ...d.data() }));
+      } catch {}
+    }
+    for (const room of rooms.slice(0, 8)) {
+      const btn = el("button", "tv-pair-room-btn");
+      btn.type = "button";
+      const left = el("span", "", room.title || room.roomCode);
+      const code = el("span", "meta-mono", room.roomCode);
+      code.style.color = "var(--accent)";
+      btn.append(left, code);
+      btn.addEventListener("click", () => approveTvPairWithRoom(room.roomCode));
+      list.appendChild(btn);
+    }
+  }
+  $("tv-pair-approve-modal")?.classList.remove("hidden");
+  history.replaceState(null, "", location.pathname);
+}
+
+function openRoomQrModal() {
+  if (!store.activeRoomCode) return;
+  const code = store.activeRoomCode;
+  if ($("room-qr-code-pill")) $("room-qr-code-pill").textContent = code;
+  try {
+    renderQrSvg($("room-qr-svg-host"), roomInviteUrl(code), { ariaLabel: t("room.qrTitle") });
+  } catch (err) {
+    showToast(err?.message || "Could not render QR code.");
+    return;
+  }
+  $("room-qr-modal")?.classList.remove("hidden");
 }
 
 export function initLobbyAndRoomBindings() {
@@ -644,6 +855,33 @@ export function initLobbyAndRoomBindings() {
       $("load-modal")?.classList.add("hidden");
     } catch (err) {
       showErrorBox("load-error", err.message);
+    }
+  });
+
+  $("open-tv-qr-btn")?.addEventListener("click", startTvQrPairing);
+  $("tv-qr-retry-btn")?.addEventListener("click", startTvQrPairing);
+  $("tv-qr-close-btn")?.addEventListener("click", cancelTvQrPairing);
+
+  $("tv-pair-manual-code")?.addEventListener("input", (e) => {
+    e.target.value = normalizeCode(e.target.value);
+  });
+  $("tv-pair-manual-btn")?.addEventListener("click", () => {
+    approveTvPairWithRoom($("tv-pair-manual-code")?.value);
+  });
+  $("tv-pair-approve-cancel")?.addEventListener("click", () => {
+    store.tvPairApproveCode = "";
+    $("tv-pair-approve-modal")?.classList.add("hidden");
+  });
+
+  $("room-qr-btn")?.addEventListener("click", openRoomQrModal);
+  $("room-qr-close-btn")?.addEventListener("click", () => $("room-qr-modal")?.classList.add("hidden"));
+  $("room-qr-copy-btn")?.addEventListener("click", async () => {
+    if (!store.activeRoomCode) return;
+    try {
+      await navigator.clipboard.writeText(roomInviteUrl(store.activeRoomCode));
+      showToast(t("toast.copiedInvite"));
+    } catch {
+      showToast(t("toast.copyFail"));
     }
   });
 }

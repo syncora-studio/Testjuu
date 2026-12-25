@@ -11,6 +11,7 @@
         "lastRoomCode": { "type": "string", "description": "Optional most recently joined room code." },
         "bio": { "type": "string", "description": "Optional user bio (0..160 chars)." },
         "friendCode": { "type": "string", "description": "Unique shareable friend code (6..8 uppercase alphanumeric)." },
+        "statusMood": { "type": "string", "enum": ["", "AVAILABLE", "WATCHING", "BUSY"] },
         "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
       },
@@ -176,6 +177,89 @@
         "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
       },
       "required": ["fromUid", "toUid", "signalType", "sdp", "candidate", "candidateMid", "candidateIndex", "createdAt"]
+    },
+    "RoomMoment": {
+      "title": "RoomMoment",
+      "description": "Reaction anchored to a video playback timestamp inside a watch room timeline.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "description": "Author Firebase Auth UID." },
+        "senderName": { "type": "string", "description": "Author display name (1..60 chars)." },
+        "emoji": { "type": "string", "description": "Reaction emoji or glyph (1..24 chars)." },
+        "label": { "type": "string", "description": "Optional short reaction label (0..60 chars)." },
+        "mediaUrl": { "type": "string", "description": "Active video URL or empty string (0..2048 chars)." },
+        "videoPositionMs": { "type": "integer", "description": "Anchored video playback timestamp in milliseconds (0..86400000)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["senderUid", "senderName", "emoji", "label", "mediaUrl", "videoPositionMs", "createdAt"]
+    },
+    "TvPairing": {
+      "title": "TvPairing",
+      "description": "Temporary TV QR pairing session scanned from a phone to open a watch room.",
+      "type": "object",
+      "properties": {
+        "pairCode": { "type": "string", "description": "8-char uppercase alphanumeric pairing code matching doc ID." },
+        "tvUid": { "type": "string", "description": "TV session Firebase Auth UID." },
+        "status": { "type": "string", "enum": ["WAITING", "PAIRED"] },
+        "roomCode": { "type": "string", "description": "Assigned 6-char room code when PAIRED, empty while WAITING." },
+        "pairedByUid": { "type": "string", "description": "Phone user UID that paired the TV, empty while WAITING." },
+        "mediaUrl": { "type": "string", "description": "Optional media URL or empty string (0..2048 chars)." },
+        "mediaTitle": { "type": "string", "description": "Optional media title (0..120 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["pairCode", "tvUid", "status", "roomCode", "pairedByUid", "mediaUrl", "mediaTitle", "createdAt", "updatedAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Mutual friend request between two authenticated users keyed by fromUid_toUid.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "toUid": { "type": "string" },
+        "fromName": { "type": "string" },
+        "fromPhotoUrl": { "type": "string" },
+        "fromFriendCode": { "type": "string" },
+        "fromUsername": { "type": "string" },
+        "toName": { "type": "string" },
+        "toPhotoUrl": { "type": "string" },
+        "toFriendCode": { "type": "string" },
+        "toUsername": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "toUid", "fromName", "toName", "status", "createdAt", "updatedAt"]
+    },
+    "RoomInvite": {
+      "title": "RoomInvite",
+      "description": "In-app watch room invite sent by a member to a friend keyed by roomCode_toUid.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string" },
+        "roomTitle": { "type": "string" },
+        "fromUid": { "type": "string" },
+        "toUid": { "type": "string" },
+        "fromName": { "type": "string" },
+        "fromPhotoUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DISMISSED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomCode", "roomTitle", "fromUid", "toUid", "fromName", "status", "createdAt", "updatedAt"]
+    },
+    "MessageReaction": {
+      "title": "MessageReaction",
+      "description": "Per-user emoji reaction on a chat message keyed by messageId_userId.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string" },
+        "userId": { "type": "string" },
+        "emoji": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["messageId", "userId", "emoji", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -218,6 +302,26 @@
     "/rooms/{roomCode}/signals/{signalId}": {
       "schema": { "$ref": "#/entities/VoiceSignal" },
       "description": "Peer-scoped WebRTC audio signaling messages."
+    },
+    "/rooms/{roomCode}/moments/{momentId}": {
+      "schema": { "$ref": "#/entities/RoomMoment" },
+      "description": "Timestamp-anchored timeline reaction moments inside a watch room."
+    },
+    "/tvPairings/{pairCode}": {
+      "schema": { "$ref": "#/entities/TvPairing" },
+      "description": "Temporary TV QR pairing sessions keyed by 8-char pair code."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Mutual friend requests between authenticated users."
+    },
+    "/roomInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/RoomInvite" },
+      "description": "Watch room invitations sent by members to friends."
+    },
+    "/rooms/{roomCode}/messageReactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/MessageReaction" },
+      "description": "Per-user emoji reactions anchored to room chat messages."
     }
   }
 }

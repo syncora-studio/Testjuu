@@ -60,6 +60,7 @@ import com.syncora.app.data.LocalPlayerTelemetry
 import com.syncora.app.data.PhaseSyncStickers
 import com.syncora.app.data.RoomMessage
 import com.syncora.app.data.SyncLockStatus
+import com.syncora.app.data.TimelineMomentCluster
 import com.syncora.app.data.VoiceNotePlaybackState
 import com.syncora.app.data.WatchRoom
 import com.syncora.app.data.formatDriftMs
@@ -238,7 +239,10 @@ internal fun FullscreenBottomTimelineDock(
     onStopSendVoice: () -> Unit,
     onOpenQuickReply: () -> Unit,
     onToggleStickers: () -> Unit,
-    onStartVoiceNote: () -> Unit
+    onStartVoiceNote: () -> Unit,
+    momentClusters: List<TimelineMomentCluster> = emptyList(),
+    onSendMoment: (QuickMomentReaction) -> Unit = {},
+    onSeekToMoment: (Long) -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -252,10 +256,32 @@ internal fun FullscreenBottomTimelineDock(
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
+        if (momentClusters.isNotEmpty() && telemetry.durationMs <= 0L) {
+            TimelineMomentsChipStrip(
+                clusters = momentClusters,
+                onSeekToMoment = { ms ->
+                    onSeekToMoment(ms)
+                    onWakeHud()
+                },
+                onDarkSurface = true,
+                modifier = Modifier.padding(bottom = 2.dp)
+            )
+        }
         if (telemetry.durationMs > 0L) {
             val liveFraction = (telemetry.positionMs.toFloat() / telemetry.durationMs.toFloat()).coerceIn(0f, 1f)
             val shownFraction = if (isScrubbing) scrubFraction else liveFraction
             val shownMs = (shownFraction * telemetry.durationMs).toLong()
+            if (momentClusters.isNotEmpty()) {
+                TimelineMomentsMarkerOverlay(
+                    clusters = momentClusters,
+                    durationMs = telemetry.durationMs,
+                    onSeekToMoment = { ms ->
+                        onSeekToMoment(ms)
+                        onWakeHud()
+                    },
+                    modifier = Modifier.padding(horizontal = 42.dp)
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -293,6 +319,15 @@ internal fun FullscreenBottomTimelineDock(
                 )
             }
         }
+
+        QuickMomentReactionsBar(
+            onReact = { reaction ->
+                onSendMoment(reaction)
+                onWakeHud()
+            },
+            onDarkSurface = true,
+            modifier = Modifier.padding(bottom = 2.dp)
+        )
 
         Row(
             modifier = Modifier.fillMaxWidth(),

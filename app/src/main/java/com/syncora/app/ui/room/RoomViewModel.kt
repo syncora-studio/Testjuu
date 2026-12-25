@@ -9,11 +9,13 @@ import com.syncora.app.data.LibraryItem
 import com.syncora.app.data.LocalPlayerTelemetry
 import com.syncora.app.data.MediaSourceType
 import com.syncora.app.data.MediaUrlParser
+import com.syncora.app.data.MessageReaction
 import com.syncora.app.data.Participant
 import com.syncora.app.data.PhaseSyncSticker
 import com.syncora.app.data.PlaybackSyncEngine
 import com.syncora.app.data.QueueItem
 import com.syncora.app.data.RoomMessage
+import com.syncora.app.data.RoomMoment
 import com.syncora.app.data.RoomRepository
 import com.syncora.app.data.SyncDiagnosticsRecorder
 import com.syncora.app.data.SyncDiagnosticsSnapshot
@@ -102,6 +104,17 @@ class RoomViewModel(
         .map(AudioRouteControl::filterVisibleMessages)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    val messageReactions: StateFlow<Map<String, List<MessageReaction>>> =
+        repository.observeMessageReactions(roomCode, currentUserId)
+            .map { list -> list.groupBy { it.messageId } }
+            .catch { err ->
+                val fsErr = generateSequence(err) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (fsErr == null && err is CancellationException) throw err
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyMap())
+
     val audioRoutedToPhone: StateFlow<Boolean> = messages
         .map { list -> AudioRouteControl.isAudioRoutedToPhone(list, currentUserId) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), false)
@@ -117,6 +130,24 @@ class RoomViewModel(
             if (fsErr == null && err is CancellationException) throw err
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val moments: StateFlow<List<RoomMoment>> = repository.observeMoments(roomCode, currentUserId)
+        .catch { err ->
+            val fsErr = generateSequence(err) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (fsErr == null && err is CancellationException) throw err
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val activeMoments: StateFlow<List<RoomMoment>> = combine(moments, _room) { allMoments, currentRoom ->
+        val activeUrl = currentRoom?.mediaUrl?.trim().orEmpty()
+        if (activeUrl.isEmpty()) {
+            allMoments
+        } else {
+            allMoments.filter { it.mediaUrl.isBlank() || it.mediaUrl.trim().equals(activeUrl, ignoreCase = true) }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val libraryItems: StateFlow<List<LibraryItem>> = repository.observeLibrary(currentUserId)
         .catch { err ->
@@ -597,13 +628,25 @@ class RoomViewModel(
         }
     }
 
-    fun sendChatMessage(text: String, attachTimestamp: Boolean) {
+    fun sendChatMessage(
+        text: String,
+        attachTimestamp: Boolean,
+        replyTo: RoomMessage? = null
+    ) {
         if (isSendingChat || text.isBlank()) return
         isSendingChat = true
         val ts = if (attachTimestamp) _localTelemetry.value.positionMs else null
         viewModelScope.launch {
             try {
-                repository.sendMessage(roomCode, text, kind = "CHAT", videoPositionMs = ts)
+                repository.sendMessage(
+                    roomCode = roomCode,
+                    text = text,
+                    kind = "CHAT",
+                    videoPositionMs = ts,
+                    replyToId = replyTo?.id.orEmpty(),
+                    replyToSender = replyTo?.senderName.orEmpty(),
+                    replyToText = replyTo?.text?.take(140).orEmpty()
+                )
                     .onFailure { err ->
                         _toastMessage.value = extractFirestoreMessage(err, "Message failed to send.")
                     }
@@ -613,22 +656,75 @@ class RoomViewModel(
         }
     }
 
+    fun deleteChatMessage(message: RoomMessage) {
+        if (message.id.isBlank()) return
+        viewModelScope.launch {
+            repository.deleteMessage(roomCode, message.id)
+                .onFailure { err ->
+                    _toastMessage.value = extractFirestoreMessage(err, "Could not delete message.")
+                }
+        }
+    }
+
+    fun toggleMessageReaction(messageId: String, emoji: String) {
+        viewModelScope.launch {
+            repository.toggleMessageReaction(roomCode, messageId, emoji)
+                .onFailure { err ->
+                    _toastMessage.value = extractFirestoreMessage(err, "Could not react.")
+                }
+        }
+    }
+
+    fun pinMessageAsMoment(message: RoomMessage) {
+        val pos = if (message.hasTimestamp) message.videoPositionMs else _localTelemetry.value.positionMs
+        sendMoment("📌", message.text.take(60), pos)
+        _toastMessage.value = "Saved to moments"
+    }
+
     fun sendSticker(sticker: PhaseSyncSticker) {
         if (isSendingSticker) return
         isSendingSticker = true
+        val posMs = _localTelemetry.value.positionMs.coerceAtLeast(0L)
+        val mediaUrl = _room.value?.mediaUrl.orEmpty()
         viewModelScope.launch {
             try {
                 repository.sendMessage(
                     roomCode = roomCode,
                     text = "[Sticker: ${sticker.label}]",
                     kind = "STICKER",
-                    videoPositionMs = null,
+                    videoPositionMs = posMs,
                     stickerId = sticker.id
-                ).onFailure { err ->
+                ).onSuccess {
+                    if (mediaUrl.isNotBlank() || posMs > 0L) {
+                        repository.addMoment(
+                            roomCode = roomCode,
+                            emoji = sticker.glyph,
+                            label = sticker.label,
+                            mediaUrl = mediaUrl,
+                            videoPositionMs = posMs
+                        )
+                    }
+                }.onFailure { err ->
                     _toastMessage.value = extractFirestoreMessage(err, "Sticker failed to send.")
                 }
             } finally {
                 isSendingSticker = false
+            }
+        }
+    }
+
+    fun sendMoment(emoji: String, label: String, positionMs: Long = _localTelemetry.value.positionMs) {
+        val safePos = positionMs.coerceIn(0L, 86_400_000L)
+        val mediaUrl = _room.value?.mediaUrl.orEmpty()
+        viewModelScope.launch {
+            repository.addMoment(
+                roomCode = roomCode,
+                emoji = emoji,
+                label = label,
+                mediaUrl = mediaUrl,
+                videoPositionMs = safePos
+            ).onFailure { err ->
+                _toastMessage.value = extractFirestoreMessage(err, "Could not save reaction moment.")
             }
         }
     }
@@ -681,10 +777,10 @@ class RoomViewModel(
     fun addParticipantAsFriend(peer: Participant) {
         if (peer.userId.isBlank() || peer.userId == currentUserId) return
         viewModelScope.launch {
-            repository.addFriendFromParticipant(peer)
-                .onSuccess { _toastMessage.value = "${peer.displayName} added to Friends" }
+            repository.sendFriendRequestFromParticipant(peer, senderProfile = null)
+                .onSuccess { _toastMessage.value = "Friend request sent to ${peer.displayName}" }
                 .onFailure { err ->
-                    _toastMessage.value = extractFirestoreMessage(err, "Unable to add friend.")
+                    _toastMessage.value = extractFirestoreMessage(err, "Unable to send friend request.")
                 }
         }
     }

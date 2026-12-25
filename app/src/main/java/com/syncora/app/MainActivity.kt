@@ -141,7 +141,8 @@ class MainActivity : ComponentActivity() {
                         settings = settings,
                         settingsStore = settingsStore,
                         incomingMedia = incomingMedia,
-                        onConsumeIncomingMedia = { _pendingIncomingMedia.value = null }
+                        onConsumeIncomingMedia = { _pendingIncomingMedia.value = null },
+                        onActiveRoomChanged = { code -> presence?.setActiveRoom(code) }
                     )
                 }
             }
@@ -194,7 +195,8 @@ fun AppNavigation(
     settings: AppSettings,
     settingsStore: AppSettingsStore,
     incomingMedia: IncomingMediaIntent? = null,
-    onConsumeIncomingMedia: () -> Unit = {}
+    onConsumeIncomingMedia: () -> Unit = {},
+    onActiveRoomChanged: (String) -> Unit = {}
 ) {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
 
@@ -227,7 +229,8 @@ fun AppNavigation(
                     settings = settings,
                     settingsStore = settingsStore,
                     incomingMedia = incomingMedia,
-                    onConsumeIncomingMedia = onConsumeIncomingMedia
+                    onConsumeIncomingMedia = onConsumeIncomingMedia,
+                    onActiveRoomChanged = onActiveRoomChanged
                 )
             }
         }
@@ -240,7 +243,8 @@ private fun AuthenticatedNavGraph(
     settings: AppSettings,
     settingsStore: AppSettingsStore,
     incomingMedia: IncomingMediaIntent?,
-    onConsumeIncomingMedia: () -> Unit
+    onConsumeIncomingMedia: () -> Unit,
+    onActiveRoomChanged: (String) -> Unit
 ) {
     val navController = rememberNavController()
 
@@ -249,6 +253,10 @@ private fun AuthenticatedNavGraph(
         startDestination = ROUTE_LOBBY
     ) {
         composable(ROUTE_LOBBY) {
+            DisposableEffect(Unit) {
+                onActiveRoomChanged("")
+                onDispose { }
+            }
             val lobbyVm: LobbyViewModel = viewModel(
                 key = "lobby_$currentUserId",
                 factory = viewModelFactory {
@@ -278,6 +286,10 @@ private fun AuthenticatedNavGraph(
             arguments = listOf(navArgument("roomCode") { type = NavType.StringType })
         ) { entry ->
             val roomCode = entry.arguments?.getString("roomCode").orEmpty()
+            DisposableEffect(roomCode) {
+                onActiveRoomChanged(roomCode)
+                onDispose { onActiveRoomChanged("") }
+            }
             val roomVm: RoomViewModel = viewModel(
                 key = "room_${currentUserId}_$roomCode",
                 factory = viewModelFactory {

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.DropdownMenu
@@ -53,6 +54,7 @@ internal fun RoomTopBar(
     onBack: () -> Unit,
     onEnterFullscreen: () -> Unit,
     onOpenLoadSheet: () -> Unit,
+    onOpenRoomQr: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     TopAppBar(
@@ -131,6 +133,19 @@ internal fun RoomTopBar(
                     )
                 }
                 IconButton(
+                    onClick = onOpenRoomQr,
+                    modifier = Modifier
+                        .tvFocusHalo(CircleShape)
+                        .testTag("room_qr_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.QrCode2,
+                        contentDescription = stringResource(R.string.cd_room_qr),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
                     onClick = {
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
@@ -186,6 +201,14 @@ internal fun RoomTopBar(
                             onClick = {
                                 onOverflowChange(false)
                                 clipboard.setText(AnnotatedString(roomCode))
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.room_qr_title)) },
+                            leadingIcon = { Icon(Icons.Outlined.QrCode2, contentDescription = null) },
+                            onClick = {
+                                onOverflowChange(false)
+                                onOpenRoomQr()
                             }
                         )
                         DropdownMenuItem(
