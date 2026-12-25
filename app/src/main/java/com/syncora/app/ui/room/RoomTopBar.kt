@@ -9,7 +9,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.QrCode2
@@ -59,7 +58,7 @@ internal fun RoomTopBar(
 ) {
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+            containerColor = MaterialTheme.colorScheme.background,
             titleContentColor = MaterialTheme.colorScheme.onSurface
         ),
         navigationIcon = {
@@ -86,26 +85,13 @@ internal fun RoomTopBar(
                 Text(
                     text = stringResource(R.string.room_subtitle_fmt, roomCode, participantCount),
                     style = MonoMicroLabel,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         },
         actions = {
-            IconButton(
-                onClick = onEnterFullscreen,
-                modifier = Modifier
-                    .tvFocusHalo(CircleShape)
-                    .testTag("room_fullscreen_topbar_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Fullscreen,
-                    contentDescription = stringResource(R.string.cd_fullscreen),
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
             IconButton(
                 onClick = onOpenLoadSheet,
                 modifier = Modifier

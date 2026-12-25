@@ -297,26 +297,19 @@ fun LobbyScreen(
                 }
             },
             floatingActionButton = {
-                if (!useSideRail && (activeTab == 0 || activeTab == 2)) {
+                if (!useSideRail && activeTab == 2) {
                     FloatingActionButton(
-                        onClick = {
-                            if (activeTab == 0) showCreateDialog = true
-                            else showAddLibrarySheet = true
-                        },
+                        onClick = { showAddLibrarySheet = true },
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                         shape = CircleShape,
                         modifier = Modifier
                             .tvFocusHalo(CircleShape)
-                            .testTag(if (activeTab == 0) "create_room_fab" else "add_library_fab")
+                            .testTag("add_library_fab")
                     ) {
                         Icon(
-                            imageVector = if (activeTab == 0) Icons.Outlined.Add else Icons.Outlined.Movie,
-                            contentDescription = if (activeTab == 0) {
-                                stringResource(R.string.create_room)
-                            } else {
-                                stringResource(R.string.cd_add_library)
-                            }
+                            imageVector = Icons.Outlined.Movie,
+                            contentDescription = stringResource(R.string.cd_add_library)
                         )
                     }
                 }

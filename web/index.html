@@ -3,9 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#121418" />
+  <meta name="theme-color" content="#121316" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Syncora — Watch Together</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
   <link rel="stylesheet" href="./styles/base.css" />
   <link rel="stylesheet" href="./styles/mobile.css" />
   <link rel="stylesheet" href="./styles/cinema.css" />
@@ -54,7 +57,7 @@
           <source media="(max-width: 700px)" srcset="./assets/friends-movie-night-760.webp" />
           <img src="./assets/friends-movie-night-1400.webp" alt="" width="1400" height="933" fetchpriority="high" />
         </picture>
-        <span class="studio-photo-caption" data-i18n="hero.photoCaption">SYNCORA / SHARED VIEWING</span>
+        <span class="studio-photo-caption" data-i18n="hero.photoCaption">Syncora · Watch together</span>
       </div>
       <div class="studio-hero-copy">
         <p class="studio-kicker"><span></span> <span data-i18n="hero.kicker">SYNCORA WATCH ROOMS</span></p>
@@ -70,7 +73,7 @@
 
     <section id="features" class="studio-section">
       <div class="studio-section-heading">
-        <p class="studio-kicker" data-i18n="features.workspace">THE WORKSPACE</p>
+        <p class="studio-kicker" data-i18n="features.workspace">Built for watch nights</p>
         <h2 data-i18n="features.madeFor">Made for shared viewing.</h2>
       </div>
       <div class="studio-features">
@@ -169,7 +172,7 @@
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.78 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
         <button id="open-profile-btn" class="user-chip user-chip-btn" type="button" title="Open profile & friend code">
-          <img id="lobby-avatar" class="avatar hidden" alt="" />
+          <img id="lobby-avatar" class="avatar hidden" alt="" loading="lazy" decoding="async" />
           <div id="lobby-avatar-fallback" class="avatar">G</div>
           <span id="lobby-user-name" class="user-label">Guest</span>
         </button>
@@ -324,7 +327,7 @@
           <div id="fs-hud-top" class="fs-hud-top">
             <div class="fs-hud-left">
               <span id="fs-room-title" class="fs-title">Watch Party</span>
-              <span id="fs-sync-pill" class="sync-badge"><span class="dot"></span>Idle</span>
+              <span id="fs-sync-pill" class="sync-badge"><span class="dot"></span>Ready</span>
               <span id="fs-drift-readout" class="meta-mono fs-drift">0ms</span>
               <span id="fs-shield-pill" class="fs-shield-tag">Shield On</span>
               <span id="fs-duck-pill" class="fs-duck-tag hidden">Ducking</span>
@@ -452,7 +455,7 @@
             <span id="media-title-readout" class="media-name-inline" data-i18n="room.noVideo">No video loaded</span>
 
             <div class="ctrl-right">
-              <span id="sync-status-pill" class="sync-badge"><span class="dot"></span>Idle</span>
+              <span id="sync-status-pill" class="sync-badge"><span class="dot"></span>Ready</span>
               <span id="audio-duck-pill" class="sync-badge amber hidden" title="Video volume lowered for clear voice audio"><span class="dot"></span>Ducking</span>
               <span id="drift-readout" class="meta-mono drift-inline hide-sm">0ms</span>
               <canvas id="phase-wave-canvas" class="phase-canvas hide-md" aria-hidden="true"></canvas>
@@ -637,7 +640,7 @@
       </div>
       <div class="lib-modal-grid">
         <div class="lib-poster-preview-box">
-          <img id="lib-poster-preview" class="hidden" alt="Poster preview" />
+          <img id="lib-poster-preview" class="hidden" alt="Poster preview" loading="lazy" decoding="async" />
           <div id="lib-poster-placeholder" class="lib-poster-empty">
             <span class="meta-label" data-i18n="modal.lib.poster23">Poster 2:3</span>
           </div>

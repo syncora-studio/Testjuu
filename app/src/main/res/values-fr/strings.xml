@@ -66,8 +66,8 @@
     <string name="play_update_restart">Redémarrer et mettre à jour</string>
 
     <string name="auth_watch_together">Regarder ensemble</string>
-    <string name="auth_live_pill">SYNCHRO PRÊTE</string>
-    <string name="auth_eyebrow">SALONS PRIVÉS · WEB &amp; ANDROID</string>
+    <string name="auth_live_pill">Prêt à regarder</string>
+    <string name="auth_eyebrow">Salons privés</string>
     <string name="auth_hero_title">Regardez ensemble, en synchro.</string>
     <string name="auth_hero_body">Salons ciné pour YouTube, films et flux depuis plusieurs plateformes avec correction automatique du décalage, voix et chat flottant.</string>
     <string name="auth_feat_sync_title">Lecture synchronisée</string>
@@ -77,8 +77,8 @@
     <string name="auth_feat_voice_title">Voix &amp; chat en direct</string>
     <string name="auth_feat_voice_sub">Atténuation audio, vocaux, chat flottant</string>
     <string name="auth_footer_note">Vos salons et votre bibliothèque restent synchronisés sur mobile, TV et bureau.</string>
-    <string name="auth_preview_room">SALON · 4F8K2A</string>
-    <string name="auth_preview_locked">SYNCHRO</string>
+    <string name="auth_preview_room">Salon · 4F8K2A</string>
+    <string name="auth_preview_locked">Synchronisé</string>
     <string name="auth_preview_chat_sender">Noor</string>
     <string name="auth_preview_chat_msg">Prêt pour la scène suivante !</string>
     <string name="auth_preview_voice">Vocal · Atténuation active</string>
@@ -92,6 +92,7 @@
     <string name="lobby_tab_rooms">Salons</string>
     <string name="lobby_tab_library">Bibliothèque</string>
     <string name="lobby_tab_library_count">Bibliothèque (%1$d)</string>
+    <string name="lobby_hero_title">Lancer une soirée</string>
     <string name="lobby_join_title">Rejoindre un salon</string>
     <string name="lobby_join_subtitle">Saisissez un code d\'invitation à 6 caractères</string>
     <string name="lobby_your_rooms">Vos salons</string>
@@ -139,7 +140,7 @@
     <string name="chat_placeholder">Écrire un message&#8230;</string>
     <string name="chat_placeholder_ts">Note à %1$s&#8230;</string>
     <string name="chat_jump">Aller à %1$s</string>
-    <string name="voice_header">Intercom vocal · WebRTC</string>
+    <string name="voice_header">Canal vocal en direct</string>
     <string name="voice_open_channel">Ouvrir le canal vocal</string>
     <string name="voice_participants">Participants (%1$d)</string>
     <string name="voice_text_only">Texte seul</string>
@@ -444,4 +445,11 @@
     <string name="chat_action_reply">Répondre</string>
     <string name="chat_action_pin_moment">Enregistrer en moment</string>
     <string name="chat_action_delete">Supprimer</string>
+
+    <string name="sync_state_synced">Synchronisé</string>
+    <string name="sync_state_adjusting">Ajustement</string>
+    <string name="sync_state_drift">Léger décalage</string>
+    <string name="sync_state_syncing">Synchronisation</string>
+    <string name="sync_state_free">Lecture libre</string>
+    <string name="sync_state_ready">Prêt</string>
 </resources>

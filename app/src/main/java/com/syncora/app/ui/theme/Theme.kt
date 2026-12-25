@@ -6,6 +6,8 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 
 private val CinemaDarkColorScheme = darkColorScheme(
@@ -72,7 +74,7 @@ private val CinemaLightColorScheme = lightColorScheme(
     onErrorContainer = SignalCrimson
 )
 
-// Smooth Liquid Glass tactile corners
+// Smooth cinema corners
 val PhaseSyncShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
@@ -86,11 +88,14 @@ fun PhaseSyncTheme(
     darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
+    val configuration = LocalConfiguration.current
+    val isArabic = configuration.locales.get(0)?.language == "ar"
+    val typography = remember(isArabic) { buildSyncoraTypography(isArabic) }
     val colorScheme = if (darkTheme) CinemaDarkColorScheme else CinemaLightColorScheme
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = PhaseSyncTypography,
+        typography = typography,
         shapes = PhaseSyncShapes,
         content = content
     )

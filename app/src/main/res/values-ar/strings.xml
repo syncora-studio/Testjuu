@@ -66,8 +66,8 @@
     <string name="play_update_restart">إعادة التشغيل والتحديث</string>
 
     <string name="auth_watch_together">شاهد معاً</string>
-    <string name="auth_live_pill">جاهز للمزامنة</string>
-    <string name="auth_eyebrow">غرف مشاهدة خاصة · ويب وأندرويد</string>
+    <string name="auth_live_pill">جاهز للمشاهدة</string>
+    <string name="auth_eyebrow">غرف مشاهدة خاصة</string>
     <string name="auth_hero_title">شاهدوا معاً بمزامنة مع تصحيح تلقائي للفروقات.</string>
     <string name="auth_hero_body">غرف مشاهدة ليوتيوب والأفلام والبث من منصات متعددة مع تصحيح تلقائي للفروقات، وقنوات صوتية، ودردشة عائمة فوق الفيديو.</string>
     <string name="auth_feat_sync_title">مزامنة مع تصحيح تلقائي</string>
@@ -92,6 +92,7 @@
     <string name="lobby_tab_rooms">الغرف</string>
     <string name="lobby_tab_library">المكتبة</string>
     <string name="lobby_tab_library_count">المكتبة (%1$d)</string>
+    <string name="lobby_hero_title">ابدأ سهرة جديدة</string>
     <string name="lobby_join_title">الانضمام إلى غرفة</string>
     <string name="lobby_join_subtitle">أدخل رمز الدعوة المكوّن من 6 أحرف</string>
     <string name="lobby_your_rooms">غرفك</string>
@@ -139,7 +140,7 @@
     <string name="chat_placeholder">اكتب رسالة&#8230;</string>
     <string name="chat_placeholder_ts">ملاحظة عند %1$s&#8230;</string>
     <string name="chat_jump">انتقل إلى %1$s</string>
-    <string name="voice_header">اتصال صوتي · WebRTC</string>
+    <string name="voice_header">قناة صوتية مباشرة</string>
     <string name="voice_open_channel">فتح القناة الصوتية</string>
     <string name="voice_participants">الأعضاء في الغرفة (%1$d)</string>
     <string name="voice_text_only">نص فقط</string>
@@ -455,4 +456,12 @@
     <string name="chat_action_reply">رد</string>
     <string name="chat_action_pin_moment">حفظ كلحظة</string>
     <string name="chat_action_delete">حذف</string>
+
+    <!-- Human sync status labels -->
+    <string name="sync_state_synced">متزامن</string>
+    <string name="sync_state_adjusting">جارٍ الضبط</string>
+    <string name="sync_state_drift">فارق بسيط</string>
+    <string name="sync_state_syncing">جارٍ المزامنة</string>
+    <string name="sync_state_free">مشاهدة حرة</string>
+    <string name="sync_state_ready">جاهز</string>
 </resources>

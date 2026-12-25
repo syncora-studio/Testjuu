@@ -233,21 +233,21 @@ fun StatusPill(
     Row(
         modifier = modifier
             .background(containerColor, CircleShape)
-            .border(1.dp, color.copy(alpha = 0.45f), CircleShape)
-            .padding(horizontal = 9.dp, vertical = 4.dp),
+            .border(1.dp, color.copy(alpha = 0.30f), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (dotActive) {
             Box(
                 modifier = Modifier
-                    .size(6.dp)
+                    .size(7.dp)
                     .background(color, CircleShape)
             )
         }
         Text(
             text = label,
-            style = MonoMicroLabel,
+            style = MaterialTheme.typography.labelSmall,
             color = color
         )
     }

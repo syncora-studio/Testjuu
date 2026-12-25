@@ -41,9 +41,8 @@ import com.syncora.app.R
 import com.syncora.app.data.UiState
 import com.syncora.app.data.WatchRoom
 import com.syncora.app.data.parseRoomInvite
-import com.syncora.app.ui.components.liquidGlass
+import com.syncora.app.ui.components.matteSurface
 import com.syncora.app.ui.components.tvFocusHalo
-import com.syncora.app.ui.theme.MonoMicroLabel
 
 @Composable
 internal fun LobbyRoomsTab(
@@ -88,7 +87,8 @@ internal fun LobbyRoomsTab(
                     }
                     onJoinCodeChange(normalized)
                 },
-                onJoinSubmit = onJoinSubmit
+                onJoinSubmit = onJoinSubmit,
+                onCreateRoomClick = onShowCreateDialog
             )
         }
 
@@ -134,14 +134,15 @@ internal fun LobbyRoomsTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = stringResource(R.string.lobby_your_rooms).uppercase(),
-                        style = MonoMicroLabel,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = stringResource(R.string.lobby_your_rooms),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     val count = (roomsState as? UiState.Success)?.data?.size ?: 0
                     Text(
                         text = stringResource(R.string.lobby_active_count, count),
-                        style = MonoMicroLabel,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -190,7 +191,7 @@ internal fun LobbyRoomsTab(
                             shape = MaterialTheme.shapes.medium,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .liquidGlass(shape = MaterialTheme.shapes.medium, elevated = false)
+                                .matteSurface(shape = MaterialTheme.shapes.medium, elevated = false)
                         ) {
                             Column(
                                 modifier = Modifier

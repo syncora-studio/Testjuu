@@ -83,7 +83,6 @@ import com.syncora.app.ui.components.liquidGlass
 import com.syncora.app.ui.components.matteSurface
 import com.syncora.app.ui.components.rememberFoldAwareLayoutState
 import com.syncora.app.ui.components.tvFocusHalo
-import com.syncora.app.ui.theme.MonoMicroLabel
 
 private fun Context.findActivity(): Activity? {
     var ctx = this
@@ -466,8 +465,8 @@ fun RoomScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Text(stringResource(R.string.room_tab_chat), style = MonoMicroLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text(stringResource(R.string.room_tab_chat), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         Tab(
@@ -476,14 +475,14 @@ fun RoomScreen(
                             modifier = Modifier.tvFocusHalo(RoundedCornerShape(8.dp)).testTag("tab_queue")
                         ) {
                             Row(
-                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 2.dp),
+                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Icon(Icons.Outlined.PlaylistPlay, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Outlined.PlaylistPlay, contentDescription = null, modifier = Modifier.size(17.dp))
                                 Text(
                                     text = if (queue.isNotEmpty()) stringResource(R.string.room_tab_queue_count, queue.size) else stringResource(R.string.room_tab_queue),
-                                    style = MonoMicroLabel,
+                                    style = MaterialTheme.typography.labelMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -495,12 +494,12 @@ fun RoomScreen(
                             modifier = Modifier.tvFocusHalo(RoundedCornerShape(8.dp)).testTag("tab_library")
                         ) {
                             Row(
-                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 2.dp),
+                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Icon(Icons.Outlined.Movie, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Text(stringResource(R.string.room_tab_library), style = MonoMicroLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Icon(Icons.Outlined.Movie, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text(stringResource(R.string.room_tab_library), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }

@@ -69,8 +69,8 @@
 
     <!-- Auth screen -->
     <string name="auth_watch_together">Watch together</string>
-    <string name="auth_live_pill">SYNC READY</string>
-    <string name="auth_eyebrow">PRIVATE WATCH ROOMS · WEB &amp; ANDROID</string>
+    <string name="auth_live_pill">Ready to watch</string>
+    <string name="auth_eyebrow">Private watch rooms</string>
     <string name="auth_hero_title">Watch together, in sync.</string>
     <string name="auth_hero_body">Frosted screening rooms for YouTube, movies, and streams with automatic drift correction, voice channels, and live overlay chat.</string>
     <string name="auth_feat_sync_title">Synchronized playback</string>
@@ -80,8 +80,8 @@
     <string name="auth_feat_voice_title">Voice &amp; live overlay</string>
     <string name="auth_feat_voice_sub">Smart ducking, notes, floating chat</string>
     <string name="auth_footer_note">Your rooms, saved library, and voice stay synced between Android, TV, and desktop.</string>
-    <string name="auth_preview_room">ROOM · 4F8K2A</string>
-    <string name="auth_preview_locked">SYNCED</string>
+    <string name="auth_preview_room">Room · 4F8K2A</string>
+    <string name="auth_preview_locked">In sync</string>
     <string name="auth_preview_chat_sender">Noor</string>
     <string name="auth_preview_chat_msg">Ready for the next scene!</string>
     <string name="auth_preview_voice">Voice · Ducking active</string>
@@ -96,6 +96,7 @@
     <string name="lobby_tab_rooms">Rooms</string>
     <string name="lobby_tab_library">Library</string>
     <string name="lobby_tab_library_count">Library (%1$d)</string>
+    <string name="lobby_hero_title">Start a watch night</string>
     <string name="lobby_join_title">Join a room</string>
     <string name="lobby_join_subtitle">Enter a 6-character invite code</string>
     <string name="lobby_your_rooms">Your rooms</string>
@@ -145,7 +146,7 @@
     <string name="chat_placeholder">Message room&#8230;</string>
     <string name="chat_placeholder_ts">Note at %1$s&#8230;</string>
     <string name="chat_jump">Jump %1$s</string>
-    <string name="voice_header">Voice intercom · WebRTC</string>
+    <string name="voice_header">Live voice channel</string>
     <string name="voice_open_channel">Open voice channel</string>
     <string name="voice_participants">People in room (%1$d)</string>
     <string name="voice_text_only">Text only</string>
@@ -464,4 +465,12 @@
     <string name="chat_action_reply">Reply</string>
     <string name="chat_action_pin_moment">Save as moment</string>
     <string name="chat_action_delete">Delete</string>
+
+    <!-- Human sync status labels -->
+    <string name="sync_state_synced">In sync</string>
+    <string name="sync_state_adjusting">Adjusting</string>
+    <string name="sync_state_drift">Slight lag</string>
+    <string name="sync_state_syncing">Syncing</string>
+    <string name="sync_state_free">Free watch</string>
+    <string name="sync_state_ready">Ready</string>
 </resources>
