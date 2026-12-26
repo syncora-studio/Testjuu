@@ -11,18 +11,18 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 
 private val CinemaDarkColorScheme = darkColorScheme(
-    primary = OpticalCyan,
-    onPrimary = OnOpticalCyan,
-    primaryContainer = OpticalCyanContainer,
+    primary = PrimaryIvory,
+    onPrimary = OnPrimaryIvory,
+    primaryContainer = PrimaryIvoryContainer,
     onPrimaryContainer = InkPrimary,
     secondary = LockEmerald,
     onSecondary = OnLockEmerald,
     secondaryContainer = LockEmeraldContainer,
     onSecondaryContainer = LockEmerald,
-    tertiary = DriftAmber,
-    onTertiary = CarbonVoid,
-    tertiaryContainer = DriftAmberContainer,
-    onTertiaryContainer = DriftAmber,
+    tertiary = OpticalCyan,
+    onTertiary = OnOpticalCyan,
+    tertiaryContainer = OpticalCyanContainer,
+    onTertiaryContainer = InkPrimary,
     background = ObsidianBg,
     onBackground = InkPrimary,
     surface = GraphiteSurface,
@@ -43,7 +43,7 @@ private val CinemaDarkColorScheme = darkColorScheme(
 )
 
 private val CinemaLightColorScheme = lightColorScheme(
-    primary = LabCyan,
+    primary = LabInk,
     onPrimary = LabSurface,
     primaryContainer = LabSurfaceHigh,
     onPrimaryContainer = LabInk,
@@ -51,7 +51,7 @@ private val CinemaLightColorScheme = lightColorScheme(
     onSecondary = LabSurface,
     secondaryContainer = LabSurfaceHigh,
     onSecondaryContainer = LabInk,
-    tertiary = LabLink,
+    tertiary = LabCyan,
     onTertiary = LabSurface,
     tertiaryContainer = LabSurfaceHigh,
     onTertiaryContainer = LabInk,

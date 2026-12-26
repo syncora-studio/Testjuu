@@ -37,7 +37,7 @@ export function applyThemePref(pref) {
   const resolved = resolveTheme(safePref);
   document.documentElement.dataset.theme = resolved;
   const themeMeta = document.querySelector('meta[name="theme-color"]');
-  if (themeMeta) themeMeta.setAttribute("content", resolved === "light" ? "#f5f5f7" : "#121418");
+  if (themeMeta) themeMeta.setAttribute("content", resolved === "light" ? "#f6f6f4" : "#0b0c0e");
   document.querySelectorAll("[data-theme-pref]").forEach((btn) => {
     btn.classList.toggle("active", btn.getAttribute("data-theme-pref") === safePref);
   });

@@ -80,7 +80,7 @@
     <string name="auth_preview_room">Sala · 4F8K2A</string>
     <string name="auth_preview_locked">Sincronizado</string>
     <string name="auth_preview_chat_sender">Noor</string>
-    <string name="auth_preview_chat_msg">¡Listos para la siguiente escena!</string>
+    <string name="auth_preview_chat_msg">Listos para la siguiente escena</string>
     <string name="auth_preview_voice">Voz · Atenuación activa</string>
     <string name="auth_err_no_activity">No se pudo iniciar sesión con Google en esta pantalla. Reabre la app e inténtalo de nuevo.</string>
     <string name="auth_err_missing_config">Falta la configuración de Google Sign-In en esta compilación.</string>
@@ -383,7 +383,7 @@
     <string name="tv_qr_title">Conectar TV con QR</string>
     <string name="tv_qr_subtitle">Escanea este código desde tu teléfono para abrir una sala sin escribir con el control remoto.</string>
     <string name="tv_qr_waiting">Esperando confirmación del teléfono…</string>
-    <string name="tv_qr_paired_joining">¡Vinculado! Abriendo sala %1$s…</string>
+    <string name="tv_qr_paired_joining">Vinculado — abriendo sala %1$s</string>
     <string name="tv_pair_approve_title">Enviar sala a la TV</string>
     <string name="tv_pair_approve_body">Elige una sala para abrir en la TV (%1$s).</string>
     <string name="tv_pair_pick_room">Tus salas</string>

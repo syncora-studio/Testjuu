@@ -1,20 +1,23 @@
 # Syncora design system
 
-Syncora uses a unified **Smoked Gray Liquid Glass** design language across Phone, Foldable, Tablet, Android TV, and Desktop/Web, informed by modern streaming ergonomics (Apple TV / tvOS Liquid Glass, Infuse, Netflix, and Material 3 Adaptive).
+Syncora uses a unified cinema-neutral design language synthesized from **Linear**, **Runway**, **Apple**, and **Spotify** patterns (`awesome-design-md`) and refined with **unslop** craft rules across Phone, Foldable, Tablet, Android TV, and Desktop/Web.
 
-## Surfaces
+The full specification lives in [`DESIGN.md`](../DESIGN.md).
 
-- Base canvas: smoked charcoal gray (`#121418` web, `#16191F` Android) with subtle ambient depth — no stark white or crushed pure black backgrounds.
-- Glass panels: translucent smoked gray (`rgba(38, 43, 52, 0.72)` web, `GlassDarkSurface` / `GlassDarkElevated` on Android) with `1px` specular top edge highlights and frosted blur on the web.
-- Soft metallic gray alternative: Android's secondary light mode option uses calm metallic gray (`#D4D8E0` / `#E0E3EA`) instead of harsh white.
-- Accents: brushed silver (`#D8DEE8`) for primary actions and TV/keyboard focus halos; emerald (`#34D399`) strictly for live sync/connection status; crimson (`#EF4444`) strictly for errors, destructive actions, and recording indicators.
+## Surfaces & accents
+
+- **Dark canvas (default)**: obsidian-graphite ladder (`#0B0C0E` canvas → `#121417` surface → `#181B20` raised → `#21252C` hover) with `1px` quiet hairlines (`rgba(244, 242, 238, 0.08)`).
+- **Light canvas**: calm warm paper (`#F6F6F4` canvas → `#FFFFFF` surface → `#ECECE8` raised → `#141517` ink).
+- **Primary action**: high-contrast warm ivory (`#F4F2EE` / `#0B0C0E` ink) in dark mode and deep graphite (`#141517` / `#FFFFFF` ink) in light mode.
+- **Accent**: restrained cinema vermilion (`#E85D3F` dark / `#C84326` light) reserved strictly for the brand mark, progress scrubber fill, active tab indicator, and selected states.
+- **Semantic colors**: emerald (`#2EC282`) strictly for live sync/connection status; amber (`#E5A43B`) strictly for drift/ducking; crimson (`#E05252`) strictly for errors, destructive actions, and recording indicators.
 
 ## Adaptive navigation & controls
 
-- **Phone (`< 680dp` Android / `<= 900px` Web)**: floating smoked-glass bottom navigation capsule within thumb reach, minimal top bar, and a single corner action button.
-- **Foldable & Tablet (`>= 680dp` Android)**: adaptive frosted glass side `NavigationRail` (icon rail on medium, expanded labeled rail on large screens) and multi-column room grids.
-- **Android TV (`UI_MODE_TYPE_TELEVISION`)**: expanded glass side rail, `48dp+` D-pad targets, high-contrast luminous silver `tvFocusHalo`, and clean auto-hiding player controls.
-- **Desktop / Web (`>= 901px`)**: fixed translucent smoked-glass sidebar, blurred topbar, rounded glass room stage with consolidated player controls, and high-visibility `:focus-visible` outlines.
-- **Settings**: grouped calm glass cards with collapsible advanced TURN relay configuration so everyday settings remain effortless to scan.
+- **Phone (`< 680dp` Android / `<= 679px` Web)**: single-column layout, `44px+` touch targets, minimal top bar, and safe-area-aware bottom controls.
+- **Foldable (Book & Tabletop)**: Jetpack WindowManager (`FOLDABLE_TABLETOP` / `FOLDABLE_BOOK`) on Android and CSS viewport-segment media queries on Web respect the physical hinge gap.
+- **Tablet (`>= 680dp` Android / `680px – 1279px` Web)**: adaptive side `NavigationRail` on Android and multi-column room grids.
+- **Android TV / 10-foot (`UI_MODE_TYPE_TELEVISION` / `>= 1920px` / `data-tv-mode="true"`)**: expanded rail, `48dp+` D-pad targets, crisp `#F4F2EE` focus halo, overscan-safe padding, and auto-hiding player controls.
+- **Desktop / Web (`>= 1280px`)**: asymmetric split hero, `1440px` max-width workspace shell, clean keyboard shortcut keycaps, and restrained GSAP motion (`web/scripts/motion-gsap.js`).
 
-Web overrides live in `web/styles/reference-theme.css`. Android colors, glass modifiers, and adaptive navigation live in `app/src/main/java/com/example/ui/`.
+Web tokens, responsive breakpoints, and component overrides live in `web/styles/design-system.css`. Android colors, typography, motion, and adaptive navigation live in `app/src/main/java/com/syncora/app/ui/`.

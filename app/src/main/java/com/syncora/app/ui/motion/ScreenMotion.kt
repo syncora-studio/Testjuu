@@ -2,14 +2,7 @@ package com.syncora.app.ui.motion
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
@@ -36,13 +28,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-/** A short, single-pass entrance. Graphics-layer updates leave layout untouched. */
+/** Short, single-pass entrance using the unified easing curve. Graphics-layer only. */
 @Composable
 fun Modifier.screenEntrance(): Modifier {
     val progress = remember { Animatable(0f) }
-    val travel = with(LocalDensity.current) { 10.dp.toPx() }
+    val travel = with(LocalDensity.current) { 8.dp.toPx() }
     LaunchedEffect(progress) {
-        progress.animateTo(1f, tween(durationMillis = 260, easing = FastOutSlowInEasing))
+        progress.animateTo(1f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
     }
     return graphicsLayer {
         alpha = progress.value
@@ -50,37 +42,31 @@ fun Modifier.screenEntrance(): Modifier {
     }
 }
 
-/** Staggered card entrance capped at 220ms so scrolling lists stay snappy. */
+/** Staggered card entrance capped at 180ms so scrolling lists stay calm and responsive. */
 fun Modifier.staggeredEntrance(index: Int): Modifier = composed {
     val progress = remember { Animatable(0f) }
-    val travel = with(LocalDensity.current) { 14.dp.toPx() }
-    val staggerMs = (index * 45L).coerceAtMost(220L)
+    val travel = with(LocalDensity.current) { 10.dp.toPx() }
+    val staggerMs = (index * 35L).coerceAtMost(180L)
     LaunchedEffect(Unit) {
         if (staggerMs > 0L) delay(staggerMs)
-        progress.animateTo(1f, tween(durationMillis = 280, easing = FastOutSlowInEasing))
+        progress.animateTo(1f, tween(durationMillis = 240, easing = FastOutSlowInEasing))
     }
     graphicsLayer {
         alpha = progress.value
         translationY = (1f - progress.value) * travel
-        val s = 0.985f + 0.015f * progress.value
-        scaleX = s
-        scaleY = s
     }
 }
 
-/** Tactile Cinema Pulse spring press feedback for primary buttons and cards. */
+/** Calm tactile press feedback without bouncy overshoot. */
 fun Modifier.cinemaPressScale(
     interactionSource: MutableInteractionSource,
-    pressedScale: Float = 0.96f
+    pressedScale: Float = 0.985f
 ): Modifier = composed {
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed) pressedScale else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "cp_press_scale"
+        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+        label = "ds_press_scale"
     )
     graphicsLayer {
         scaleX = scale
@@ -89,15 +75,15 @@ fun Modifier.cinemaPressScale(
 }
 
 /**
- * Cinema Pulse animated interlocking S-ribbon emblem drawn natively on Canvas.
- * Performs a one-shot stroke draw-in + fill reveal on mount with a gentle ambient pulse ring.
+ * Clean, flat Syncora ribbon emblem drawn on Canvas.
+ * Restrained one-shot stroke draw-in + solid vermilion fill (no infinite pulse ring, no glow halo).
  */
 @Composable
 fun SyncoraAnimatedEmblem(
     modifier: Modifier = Modifier,
-    size: Dp = 64.dp,
+    size: Dp = 56.dp,
     animateOnMount: Boolean = true,
-    showPulseRing: Boolean = true
+    @Suppress("UNUSED_PARAMETER") showPulseRing: Boolean = false
 ) {
     val drawProgress = remember { Animatable(if (animateOnMount) 0f else 1f) }
     val fillAlpha = remember { Animatable(if (animateOnMount) 0f else 1f) }
@@ -106,34 +92,14 @@ fun SyncoraAnimatedEmblem(
         if (animateOnMount) {
             drawProgress.animateTo(
                 1f,
-                animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
             )
             fillAlpha.animateTo(
                 1f,
-                animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
             )
         }
     }
-
-    val pulseTransition = rememberInfiniteTransition(label = "cp_emblem_pulse")
-    val ringScale by pulseTransition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.18f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "cp_ring_scale"
-    )
-    val ringAlpha by pulseTransition.animateFloat(
-        initialValue = 0.42f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "cp_ring_alpha"
-    )
 
     val ribbonPath = remember {
         Path().apply {
@@ -166,40 +132,17 @@ fun SyncoraAnimatedEmblem(
     }
     val pathMeasure = remember { PathMeasure().apply { setPath(ribbonPath, true) } }
     val segmentPath = remember { Path() }
+    val brandSolid = Color(0xFFE85D3F)
 
     Canvas(modifier = modifier.size(size)) {
         val sx = this.size.width / 64f
         val sy = this.size.height / 64f
 
-        if (showPulseRing) {
-            drawCircle(
-                color = Color(0xFFFF5C3D).copy(alpha = ringAlpha),
-                radius = (this.size.minDimension * 0.46f) * ringScale,
-                style = Stroke(width = (1.5f * sx).coerceAtLeast(1.2f))
-            )
-        }
-
-        // Soft warm core halo
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0x47FF5C3D), Color(0x00FF5C3D)),
-                center = center,
-                radius = this.size.minDimension * 0.56f
-            ),
-            radius = this.size.minDimension * 0.56f
-        )
-
-        val gradient = Brush.linearGradient(
-            colors = listOf(Color(0xFFFF5C3D), Color(0xFFFF934F), Color(0xFFFFD166)),
-            start = Offset(10f * sx, 8f * sy),
-            end = Offset(54f * sx, 56f * sy)
-        )
-
         scale(scaleX = sx, scaleY = sy, pivot = Offset.Zero) {
             val fillA = fillAlpha.value
             if (fillA > 0f) {
-                drawPath(path = ribbonPath, brush = gradient, alpha = fillA)
-                drawPath(path = playPath, color = Color(0x730E0F13), alpha = fillA)
+                drawPath(path = ribbonPath, color = brandSolid, alpha = fillA)
+                drawPath(path = playPath, color = Color(0xFF0B0C0E).copy(alpha = 0.72f * fillA))
             }
 
             if (drawProgress.value < 0.999f || fillA < 0.999f) {
@@ -212,9 +155,9 @@ fun SyncoraAnimatedEmblem(
                 )
                 drawPath(
                     path = segmentPath,
-                    brush = gradient,
+                    color = brandSolid,
                     style = Stroke(
-                        width = 2.4f,
+                        width = 2.2f,
                         cap = StrokeCap.Round,
                         join = StrokeJoin.Round
                     )

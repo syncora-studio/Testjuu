@@ -81,7 +81,7 @@ fun buildSyncoraTypography(isArabic: Boolean): Typography {
     return Typography(
         displayLarge = TextStyle(
             fontFamily = uiFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             fontSize = 32.sp,
             lineHeight = 40.sp,
             letterSpacing = displayTrack

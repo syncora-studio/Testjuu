@@ -176,8 +176,8 @@ fun Modifier.tvCardFocus(
     var focused by remember { mutableStateOf(false) }
     val ringColor = focusColor ?: MaterialTheme.colorScheme.primary
     val scale by animateFloatAsState(
-        targetValue = if (focused && isTv) 1.035f else 1f,
-        animationSpec = tween(durationMillis = 150),
+        targetValue = if (focused && isTv) 1.022f else 1f,
+        animationSpec = tween(durationMillis = 140),
         label = "tv_focus_scale"
     )
     this
@@ -188,7 +188,7 @@ fun Modifier.tvCardFocus(
         .onFocusChanged { focused = it.isFocused }
         .then(
             if (focused) {
-                Modifier.border(width = if (isTv) 3.dp else 2.dp, color = ringColor, shape = shape)
+                Modifier.border(width = if (isTv) 2.5.dp else 2.dp, color = ringColor, shape = shape)
             } else {
                 Modifier
             }

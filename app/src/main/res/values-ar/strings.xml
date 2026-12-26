@@ -80,7 +80,7 @@
     <string name="auth_preview_room">غرفة · 4F8K2A</string>
     <string name="auth_preview_locked">متزامن</string>
     <string name="auth_preview_chat_sender">نور</string>
-    <string name="auth_preview_chat_msg">جاهز للمشهد القادم!</string>
+    <string name="auth_preview_chat_msg">جاهز للمشهد القادم</string>
     <string name="auth_preview_voice">الصوت · خفض ذكي نشط</string>
     <string name="auth_err_no_activity">تعذر ربط تسجيل الدخول عبر Google بالشاشة الحالية. أعد فتح التطبيق وحاول مجدداً.</string>
     <string name="auth_err_missing_config">إعدادات تسجيل الدخول عبر Google غير مكتملة في هذه النسخة.</string>
@@ -390,7 +390,7 @@
     <string name="tv_qr_title">ربط التلفاز عبر QR</string>
     <string name="tv_qr_subtitle">امسح الرمز من هاتفك لفتح الغرفة هنا بدون الكتابة بالريموت.</string>
     <string name="tv_qr_waiting">بانتظار التأكيد من الهاتف…</string>
-    <string name="tv_qr_paired_joining">تم الربط! جارٍ فتح الغرفة %1$s…</string>
+    <string name="tv_qr_paired_joining">تم الربط — جارٍ فتح الغرفة %1$s</string>
     <string name="tv_pair_approve_title">إرسال غرفة إلى التلفاز</string>
     <string name="tv_pair_approve_body">اختر غرفة لفتحها على التلفاز (%1$s).</string>
     <string name="tv_pair_pick_room">غرفك</string>
